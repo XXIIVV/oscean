@@ -47,29 +47,30 @@
 	( desc ) "Spreadsheet 20 "Editor 0a
 	( auth ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
 	( date ) "28 20 "Nov 20 "2026 00
-	( . ) 02
+	( . ) 03
 	( - ) 56 =Varvara/version
 	( - ) 83 =appicon
+	( - ) a0 =manifest/dat
 
 @manifest/dat ( . )
-	={ =dict/nebu
+	_{ =dict/nebu
 	( - ) 01 "n =project/<new> =dict/new
 	( - ) 01 "o =project/<load> =dict/load
-	( - ) 01 "/ =project/<load-parent> =dict/load
-	( - ) 01 0d =project/<load-selection> =dict/load
-	( - ) 05 0d =project/<load-in-place> =dict/load
+	( - ) 01 "/ =project/<load-parent> =dict/load-parent
+	( - ) 01 0d =project/<load-selection> =dict/load-selection
+	( - ) 05 0d =project/<load-in-place> =dict/load-in-place
 	( - ) 01 "s =project/<save> =dict/save
 	( - ) 01 "q =project/<quit> =dict/quit }
-	={ =dict/edit
+	_{ =dict/edit
 	( - ) 01 "c =snarf/<copy> =dict/copy
 	( - ) 01 "v =snarf/<paste> =dict/paste
 	( - ) 01 "x =snarf/<cut> =dict/cut
 	( - ) 04 0d =cmd/<inject-rect> =dict/inject
 	( - ) 00 08 =cmd/<erase> =dict/erase
 	( - ) 00 7f =cmd/<delete> =dict/delete }
-	={ =dict/view
+	_{ =dict/view
 	( - ) 01 "m =window/<toggle-size> =dict/toggle-size }
-	={ =dict/move
+	_{ =dict/move
 	( - ) 00 0d =select/<next> =dict/next
 	( - ) 00 1b =select/<reset> =dict/deselect
 	( - ) 10 00 =select/<move-u> =dict/move-u
@@ -80,7 +81,7 @@
 	( - ) 24 00 =select/<size-d> =dict/size-d
 	( - ) 44 00 =select/<size-l> =dict/size-l
 	( - ) 84 00 =select/<size-r> =dict/size-r }
-	( ) $1
+	( ) 00
 
 (
 @|Src )
@@ -622,6 +623,7 @@
 @calc/run-num ( rect* -- res** )
 	( opc ) DUP2 #0004 ADD2 LDA
 	( | special handlers )
+	DUP [ LIT "? ] EQU ?/run-nan
 	DUP [ LIT "# ] EQU ?/run-len
 	STH
 	( opc ini acc** ) [ LITr 00 LIT2r $2 LIT2r $2 ]
@@ -650,6 +652,17 @@
 		POP2 INC GTHk ?/>lvl
 	POP2 POP2 STHr !x32-from-u8
 
+@calc/run-nan ( rect* op -- res** )
+	POP rect-unpack [ LIT2r 0000 ]
+	&>lvn
+		OVR2
+		&>lhn
+			DUP OVR2 POP /get-num x32-is-nan #00 EQU ?{ INC2r }
+			INC GTHk ?/>lhn
+		POP2 INC GTHk ?/>lvn
+	POP2 POP2 ORAr STHr ?{ #00 !x32-from-u8 }
+	#01 !x32-from-u8
+
 @calc/get-cat ( x y -- )
 	DUP2 /parse-rect OVR2 /validate exists ?{
 		( ) POP2 cells/get-addr [ LIT2 &fn-cat $2 ] JMP2 }
@@ -669,6 +682,9 @@
 @calc/is-num ( val** -- val** f )
 	OVR2 #8000 NEQ2 ?{ ORAk ?{ #00 JMP2r } }
 	#01 JMP2r
+
+@calc/is-nan ( x/** -- bool** )
+	x32-is-nan !x32-from-u8
 
 @calc/run-op ( acc** val** c -- res** )
 	[ STH /is-num ] ?{
@@ -953,6 +969,9 @@
 	&move "Move 00
 	&view "View 00
 	&toggle-size "Toggle 20 "Size 00
+	&load-parent "Load 20 "Parent 00
+	&load-selection "Load 20 "Selection 00
+	&load-in-place "Load 20 "In 20 "Place 00
 	&move-u "Move 20 "Up 00
 	&move-d "Move 20 "Down 00
 	&move-l "Move 20 "Left 00
@@ -1133,12 +1152,12 @@
 	,&bk STR2
 	;&dat
 	&>cat
-		LDA2k OVR2 #0004 ADD2
+		DUP2 LDAk #00 SWP INC ADD2 SWP2 #0003 ADD2
 		&>opt
 			LDA2k [ LIT2 &bk $2 ] NEQ2 ?{
-				NIP2 NIP2 INC2 INC2 LDA2 JMP2r }
+				NIP2 INC2 INC2 LDA2 JMP2r }
 			#0006 ADD2 GTH2k ?/>opt
-		POP2 POP2 LDA2 LDAk ?/>cat
+		POP2 INC2 LDAk ?/>cat
 	POP2 #ffff JMP2r
 
 (
