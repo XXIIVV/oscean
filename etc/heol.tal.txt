@@ -24,7 +24,7 @@
 |4000 @meta 00 "HEOL! 0a
 	( details ) "A 20 "Lisp 20 "interpreter 0a
 	( author ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( date ) "11 20 "Sep 20 "2026 $2
+	( date ) "29 20 "Sep 20 "2026 $2
 
 (
 @|Box )
@@ -73,6 +73,8 @@
 	[ LIT "[ ] seeing ?/special
 	[ LIT "] ] seeing ?/special
 	[ LIT "' ] seeing ?/special
+	[ LIT "` ] seeing ?/special
+	[ LIT ", ] seeing ?/special
 	( | body )
 	&>w
 		get
@@ -84,12 +86,11 @@
 		[ LIT 20 ] seeing ?/cap
 		!/>w
 
-	&special ( -- c )
+	&special ( -- )
 	get
 	( >> )
-	&cap ( -- c )
-	#00
-	( >> )
+	&cap ( -- )
+	JMP2r
 
 @token/<push> ( c -- )
 	DUP #20 GTH ?{ POP JMP2r }
@@ -152,6 +153,8 @@
 	.token/buf LDZ LIT "( EQU ?/list
 	.token/buf LDZ LIT "' EQU ?/quote
 	.token/buf LDZ LIT "[ EQU ?/data
+	.token/buf LDZ LIT "` EQU ?/quasi
+	.token/buf LDZ LIT ", EQU ?/unquote
 	( | atomic )
 	;token/buf DUP2 str/is-dec ?str/to-dec
 	atom JMP2r
@@ -165,6 +168,12 @@
 
 	&quote ( -- cell* )
 	;prefab/nil read cons ;dict/quote atom !cons
+
+	&quasi ( -- cell* )
+	;prefab/nil read cons ;dict/quasiquote atom !cons
+
+	&unquote ( -- cell* )
+	;prefab/nil read cons ;dict/unquote atom !cons
 
 	&data ( -- cell* )
 	data/new
@@ -194,8 +203,13 @@
 	STH2k car OVR2r STH2r car pair STH2r cdr STH2r cdr !bind
 
 @reduce ( env* t* f* -- res* )
+	DUP2 cdr tag ORA ?{
+		( env* t* f* -- res* ) ROT2 STH2
+		.env LDZ2 ROT2 ROT2 STH2k car car bind STH2r car cdr eval STH2r SWP2 !eval }
 	STH2k STH2kr car tag ;types/cons NEQ2 ?/prim-apply
-	/seg ROT2 ROT2 evlis STH2kr car car bind STH2r car cdr !eval
+	/seg ROT2 ROT2 evlis
+	&apply ( cenv* args* . f* -- res* )
+	STH2kr car car bind STH2r car cdr !eval
 
 	&seg ( cell* -- cell* )
 	cdr DUP2 not ?{ JMP2r }
@@ -236,8 +250,7 @@
 
 @prim/<boot> ( -- )
 	;dict/err atom .err STZ2
-	;prefab/nil ;prefab/tru DUP2 pair .env STZ2
-	;prefab/nil DUP2 pair .env STZ2
+	;prefab/nil DUP2k pair .env STZ2
 	;&lutend ;&lut [ LIT2r 0000 ]
 	&>l
 		LDA2k atom .env LDZ2 ;prefab/nil STH2kr cons ord ;types/clos ORA2 ROT2 pair .env STZ2
@@ -276,10 +289,20 @@
 @f-quote ( env* t* -- res* )
 	car NIP2 JMP2r
 
+@f-quasi ( env* t* -- res* )
+	car
+	&walk ( env* x* -- res* )
+	DUP2 tag ;types/cons EQU2 ?{ NIP2 JMP2r }
+	DUP2 car ;dict/unquote atom EQU2 ?{
+		OVR2 OVR2 car /walk STH2
+		cdr /walk STH2r !cons }
+	cdr car !eval
+
 @f-if ( env* t* -- res* )
 	STH2
 	DUP2 STH2kr car eval not ?{ STH2r cdr car !eval }
-	STH2r cdr cdr car !eval
+	STH2r cdr cdr DUP2 not-nil ?{ NIP2 JMP2r }
+	car !eval
 
 @f-define ( env* t* -- res* )
 	STH2k cdr car eval .env LDZ2 SWP2 STH2kr car pair .env STZ2
@@ -339,7 +362,7 @@
 	POP2 POP2 STH2r JMP2r
 
 @f-or ( env* t* -- res* )
-	[ LIT2r =prefab/tru ]
+	[ LIT2r =prefab/nil ]
 	&>w
 		DUP2 not ?{
 			OVR2 OVR2 car eval POP2r STH2k not-nil ?{ cdr !/>w } }
@@ -383,6 +406,10 @@
 	[ LIT2 18 _<emit>/port ] STR
 	car eval DUP2 <pretty-print>
 	[ LIT2 19 _<emit>/port ] STR
+	JMP2r
+
+@f-macro ( env* t* -- res* )
+	f-lambda #0000 OVR2 ord STA2
 	JMP2r
 
 @<emit> ( c -- )
@@ -472,8 +499,8 @@
 	#20 JMP2r
 
 @chr/hex ( c -- val )
-	( dec ) [ LIT "0 ] SUB DUP #09 GTH [ JMP JMP2r ]
-	( hex ) #27 SUB DUP #0a SUB #05 GTH [ JMP JMP2r ]
+	( dec ) [ LIT "0 ] SUB DUP #09 GTH ?{ JMP2r }
+	( hex ) #27 SUB DUP #0a SUB #05 GTH ?{ JMP2r }
 	( nil ) POP #ff JMP2r
 
 @str/<print> ( str* -- )
@@ -526,8 +553,8 @@
 	#0000 SWP2 SUB2 JMP2r
 
 @s16/normalize ( s16* -- s16* mask )
-	OVR #10 AND ?{ #00 JMP2r }
-	#0000 SWP2 SUB2 #0fff AND2 #10 JMP2r
+	OVR #20 AND ?{ #00 JMP2r }
+	#0000 SWP2 SUB2 #3fff AND2 #20 JMP2r
 
 %dec/is-pos ( short* -- short* t ) {
 	DUP2 #2000 AND2 EQU }
@@ -563,6 +590,9 @@
 	&or "or 00
 	&if "if 00
 	&deo "deo 00
+	&quasiquote "quasiquote 00
+	&unquote "unquote 00
+	&macro "macro 00
 	&block "block* 00
 	&dotimes "dotimes 00
 	&+ "+ 00
@@ -596,7 +626,9 @@
 	=f-div =dict/%
 	=f-mod =dict/dotimes
 	=f-dotimes =dict/deo
-	=f-deo =dict/block
+	=f-deo =dict/macro
+	=f-macro =dict/quasiquote
+	=f-quasi =dict/block
 	=f-block ] &lutend
 
 @data/bufmap $200 &buf
