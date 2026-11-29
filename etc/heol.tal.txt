@@ -7,6 +7,7 @@
 |c000 @types/clos
 |4109 @prefab/nil
 |410c @prefab/tru
+|410f @prefab/unquote
 
 |000
 
@@ -19,12 +20,15 @@
 @on-reset ( -> )
 	;meta #06 DEO2 !prim/<boot>
 
-@sym/mem "() 00 "#t 00 &mempre
+@sym/mem "() 00 "#t 00 "unquote 00 &mempre
 |3ffe @cons/mem
-|4000 @meta 00 "HEOL! 0a
+|4000
+
+(
+@|Pad ) @meta 00 "HEOL! 0a
 	( details ) "A 20 "Lisp 20 "interpreter 0a
 	( author ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( date ) "29 20 "Sep 20 "2026 $2
+	( date ) "29 20 "Nov 20 "2026 $2
 
 (
 @|Box )
@@ -173,7 +177,7 @@
 	;prefab/nil read cons ;dict/quasiquote atom !cons
 
 	&unquote ( -- cell* )
-	;prefab/nil read cons ;dict/unquote atom !cons
+	;prefab/nil read cons ;prefab/unquote !cons
 
 	&data ( -- cell* )
 	data/new
@@ -228,7 +232,6 @@
 	( e x.cdr ) STH2k cdr
 	( e x.car eval ) OVR2 STH2r car eval
 	( | apply )
-	( | apply )
 	DUP2 tag ;types/clos EQU2 ?reduce
 	POP2 POP2 POP2 .err LDZ2 JMP2r
 
@@ -266,10 +269,14 @@
 	evlis DUP2 cdr car SWP2 car !cons
 
 @f-car ( env* t* -- res* )
-	evlis car car JMP2r
+	evlis car
+	( err ) DUP2 tag ;types/cons EQU2 ?{ POP2 ;prefab/nil JMP2r }
+	car JMP2r
 
 @f-cdr ( env* t* -- res* )
-	evlis car cdr JMP2r
+	evlis car
+	( err ) DUP2 tag ;types/cons EQU2 ?{ POP2 ;prefab/nil JMP2r }
+	cdr JMP2r
 
 @f-pair ( env* t* -- res* )
 	evlis car tag ;types/cons EQU2 !bool
@@ -293,7 +300,7 @@
 	car
 	&walk ( env* x* -- res* )
 	DUP2 tag ;types/cons EQU2 ?{ NIP2 JMP2r }
-	DUP2 car ;dict/unquote atom EQU2 ?{
+	DUP2 car ;prefab/unquote EQU2 ?{
 		OVR2 OVR2 car /walk STH2
 		cdr /walk STH2r !cons }
 	cdr car !eval
@@ -343,8 +350,7 @@
 	evlis DUP2 car STH2
 	&>w
 		cdr DUP2 not ?{
-			DUP2 car STH2
-			DIV2kr MUL2r SUB2r !/>w }
+			DUP2 car STH2r OVR2 OVR2 s16/div ROT2 MUL2 SUB2 STH2 !/>w }
 	POP2 STH2r ord JMP2r
 
 @f-leta ( env* t* -- res* )
@@ -591,7 +597,6 @@
 	&if "if 00
 	&deo "deo 00
 	&quasiquote "quasiquote 00
-	&unquote "unquote 00
 	&macro "macro 00
 	&block "block* 00
 	&dotimes "dotimes 00
