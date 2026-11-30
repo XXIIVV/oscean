@@ -94,6 +94,34 @@ expression as a value.</p>
 
 <img src='../media/refs/kauffman_themselves.png' width='160'/>
 
+<h3 id='macros'>Macros</h3>
+
+<p>A <kbd>(macro args exp)</kbd> expression evaluates to a macro. It looks like a procedure, but its arguments are not evaluated, they are passed as-is, and the expression it returns is then evaluated in place of the call. The <kbd>`</kbd> (quasiquote) form returns an expression unevaluated, except for the parts marked with <kbd>,</kbd> (unquote), which are evaluated and spliced in.</p>
+
+<pre>
+(define unless
+	(macro (test body)
+		`(if ,test () ,body)))
+
+(unless (< 3 2) 'ok) <i>; expands to (if (< 3 2) () (quote ok))</i>
+</pre>
+
+<p>This is something a procedure cannot do. Since <kbd>unless</kbd> controls whether its body is evaluated at all, it can guard the recursive call in <kbd>count-down</kbd>:</p>
+
+<pre style='margin-bottom:1px'>
+(define count-down
+	(lambda (n)
+		(unless (< n 0)
+			(and
+				(print n)
+				(count-down (- n 1))))))
+
+(count-down 9)
+</pre>
+<pre>9876543210</pre>
+
+<p>Macros are defined globally and expanded each time they are evaluated, so a macro that is called often in a loop costs an expansion on every pass.</p>
+
 <h3>Programs</h3>
 
 <p>If we put it all together now:</p>
@@ -133,6 +161,9 @@ expression as a value.</p>
 	<li><kbd>(not x)</kbd> #t if x is (), otherwise ()</li>
 	<li><kbd>(dotimes (i x) fn)</kbd> run fn for x times</li>
 	<li><kbd>(print x)</kbd> print value of x, returns x</li>
+	<li><kbd>(macro v x)</kbd> construct a macro, arguments are passed unevaluated</li>
+	<li><kbd>`x</kbd> quasiquote, returns x unevaluated, except for <kbd>,y</kbd> parts</li>
+	<li><kbd>,x</kbd> unquote, evaluate x inside a quasiquote</li>
 	<li><kbd>(deo port x)</kbd> send x to a <a href='varvara.html'>Varvara port</a></li>
 </ul>
 
