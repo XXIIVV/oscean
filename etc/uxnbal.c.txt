@@ -8,9 +8,11 @@ typedef struct {
 	char name[0x80], *body;
 	int wst_neg, wst_pos, rst_neg, rst_pos;
 	int vector, macro, defined, lambda, depth_err;
+	int gen, wst_at, rst_at;
 } Label;
 
 static unsigned int lambda_length = 0;
+static int walk_gen = 0;
 static char scope[0x80];
 static Label labels[0x400], *_labels = labels;
 
@@ -78,9 +80,10 @@ print_token(char *t)
 }
 
 static int
-print_error_token(char *t)
+print_error_token(char *t, int display)
 {
-	printf("Unknown token: "), print_token(t), printf("\n");
+	if(display)
+		printf("Unknown token: "), print_token(t), printf("\n");
 	return 0;
 }
 
@@ -215,10 +218,21 @@ walk_short(char *s)
 }
 
 static Label *
+find_lambda_end(char *t)
+{
+	Label *l = labels;
+	while(l != _labels) {
+		if(l->lambda && l->body == t)
+			return l;
+		l++;
+	}
+	return NULL;
+}
+
+static Label *
 find_lambda(char *t)
 {
 	int depth = 0;
-	Label *l = labels;
 	/* scan lambdas */
 	while(*t) {
 		if(t[0] == '{' || (t[0] != '"' && t[1] == '{')) depth++;
@@ -231,13 +245,7 @@ find_lambda(char *t)
 		}
 		t = walk_token(t);
 	}
-	/* find actual label */
-	while(l != _labels) {
-		if(l->body == t)
-			return l;
-		l++;
-	}
-	return NULL;
+	return find_lambda_end(t);
 }
 
 static Label *
@@ -355,27 +363,6 @@ copy_balance(Balance *a, Balance *b)
 	b->rst = a->rst, b->rst_min = a->rst_min;
 }
 
-static int validate_label(Label *l, Balance *bal, int display);
-
-static int
-branch_out(char *t, Label *l, Balance *b, Label *goal, int display)
-{
-	int res;
-	Balance balfork = {0};
-	copy_balance(b, &balfork);
-	if(l->defined) {
-		balance_wst(l, t + 1, &balfork, l->wst_neg, l->wst_pos, display);
-		return balfork.wst == goal->wst_pos - goal->wst_neg;
-	}
-	balfork.depth = b->depth + 1;
-	if(balfork.depth > 64) {
-		printf("error: infinite loop at "), print_token(t);
-		return 0;
-	}
-	res = validate_label(l, &balfork, display);
-	return res;
-}
-
 static int
 compare_balance(Label *l, Balance *bal)
 {
@@ -383,13 +370,62 @@ compare_balance(Label *l, Balance *bal)
 }
 
 static int
-validate_label(Label *l, Balance *bal, int display)
+exit_check(Label *l, Balance *bal, int display)
 {
-	char *t = l->body;
-	if(!l->lambda)
-		set_scope(l->name);
-	if(!l->vector)
-		balance_rst(l, l->name, bal, 2, 0, display);
+	if(compare_balance(l, bal)) return 1;
+	if(display) {
+		if(l->wst_pos - l->wst_neg != bal->wst)
+			printf("\t%02d   %02d Working-stack imbalance of %d\n\n", l->wst_pos - l->wst_neg, bal->wst, -(l->wst_pos - l->wst_neg - bal->wst));
+		else
+			printf("\t%02d . %02d Return-stack Error\n\n", l->rst_pos - l->rst_neg, bal->rst);
+	}
+	return 0;
+}
+
+static int
+join(Label *j, char *t, Balance *bal, int display, int *fresh)
+{
+	*fresh = j->gen != walk_gen;
+	if(*fresh) {
+		j->gen = walk_gen, j->wst_at = bal->wst, j->rst_at = bal->rst;
+		return 1;
+	}
+	if(j->wst_at == bal->wst && j->rst_at == bal->rst) return 1;
+	if(display) {
+		printf("\tBalance mismatch at %s via ", j->lambda ? "}" : j->name);
+		print_token(t);
+		printf(": wst %d, rst %d here, but wst %d, rst %d on an earlier path\n\n", bal->wst, bal->rst, j->wst_at, j->rst_at);
+	}
+	return 0;
+}
+
+static int walk(Label *l, char *t, Balance *bal, int display);
+
+static int
+goto_label(Label *l, Label *to, char *t, Balance *bal, int display)
+{
+	int fresh, res;
+	char saved[0x80];
+	Balance fork = {0};
+	copy_balance(bal, &fork);
+	if(to->defined) {
+		balance_wst(l, t, &fork, to->wst_neg, to->wst_pos, display);
+		balance_rst(l, t, &fork, to->rst_neg - (to->vector ? 0 : 2), to->rst_pos, display);
+		return exit_check(l, &fork, display);
+	}
+	if(!join(to, t, &fork, display, &fresh)) return 0;
+	if(!fresh) return 1;
+	fork.depth = bal->depth + 1;
+	copy_token(scope, saved);
+	if(!to->lambda) set_scope(to->name);
+	res = walk(l, to->body, &fork, display);
+	copy_token(saved, scope);
+	return res;
+}
+
+static int
+walk(Label *l, char *t, Balance *bal, int display)
+{
 	while(*t) {
 		/* Special Tokens */
 		if(is_comment(t)) {
@@ -400,6 +436,13 @@ validate_label(Label *l, Balance *bal, int display)
 		else if(*t == '@')
 			set_scope(t + 1);
 		else if(*t == '&' || *t == '}') {
+			/* fall-through.. */
+			Label *j = *t == '}' ? find_lambda_end(walk_token(t)) : find_label(t);
+			if(j && !j->defined) {
+				int fresh;
+				if(!join(j, t, bal, display, &fresh)) return 0;
+				if(!fresh) return 1;
+			}
 		}
 		/* Refs */
 		else if(t[0] == '.')
@@ -414,26 +457,24 @@ validate_label(Label *l, Balance *bal, int display)
 			balance_wst(l, t, bal, 0, 2, display);
 		/* Vectors Halt */
 		else if(l->vector && is_brk(t))
-			return compare_balance(l, bal);
+			return exit_check(l, bal, display);
 		/* Subroutine Halt */
 		else if(!l->vector && is_jmp(t)) {
 			if(*t == '!') {
 				Label *call = find_label(t + 1);
-				if(!call) return print_error_token(t);
-				if(!call->defined && t[2] == '>') return 1;
-				balance_wst(l, t, bal, call->wst_neg, call->wst_pos, display);
+				if(!call) return print_error_token(t, display);
+				return goto_label(l, call, t, bal, display);
 			}
-			/* Exit(success) */
-			return compare_balance(l, bal);
+			/* Exit */
+			return exit_check(l, bal, display);
 		}
 		/* Branch */
 		else if(*t == '?') {
 			Label *call = find_label(t + 1);
-			if(!call) return print_error_token(t);
+			if(!call) return print_error_token(t, display);
 			/* pop byte */
 			balance_wst(l, "?", bal, 1, 0, display);
-			if(t[2] != '>')
-				branch_out(t, call, bal, l, display);
+			if(!goto_label(l, call, t, bal, display)) return 0;
 		}
 		/* LIT */
 		else if(is_lit(t)) {
@@ -465,12 +506,23 @@ validate_label(Label *l, Balance *bal, int display)
 				if(call->defined)
 					balance_rst(l, t, bal, call->rst_neg - (call->vector ? 0 : 2), call->rst_pos, display);
 			} else
-				return print_error_token(t);
+				return print_error_token(t, display);
 		}
 		t = walk_token(t);
 	}
-	printf("Incomplete evaluation.\n");
+	if(display) printf("Incomplete evaluation.\n\n");
 	return 0;
+}
+
+static int
+validate_label(Label *l, Balance *bal, int display)
+{
+	walk_gen++;
+	if(!l->lambda)
+		set_scope(l->name);
+	if(!l->vector)
+		balance_rst(l, l->name, bal, 2, 0, display);
+	return walk(l, l->body, bal, display);
 }
 
 static void
@@ -485,10 +537,6 @@ validate(void)
 				print_label(l);
 				bal.wst = bal.rst = bal.wst_min = bal.rst_min = 0;
 				validate_label(l, &bal, 1);
-				if(l->wst_pos - l->wst_neg != bal.wst)
-					printf("\t%02d   %02d Working-stack imbalance of %d\n\n", l->wst_pos - l->wst_neg, bal.wst, -(l->wst_pos - l->wst_neg - bal.wst));
-				else
-					printf("\t%02d . %02d Return-stack Error\n\n", l->rst_pos - l->rst_neg, bal.rst);
 				err++;
 			} else if(l->depth_err) {
 				print_label(l);

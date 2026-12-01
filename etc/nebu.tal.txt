@@ -46,7 +46,7 @@
 	( name ) "Nebu 0a
 	( desc ) "Spreadsheet 20 "Editor 0a
 	( auth ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( date ) "28 20 "Nov 20 "2026 00
+	( date ) "1 20 "Dec 20 "2026 00
 	( . ) 03
 	( - ) 56 =Varvara/version
 	( - ) 83 =appicon
@@ -560,14 +560,26 @@
 	[ LIT2 15 -Screen/auto ] DEO
 	;chicago/<draw-left> ;calc/fn-cat STA2
 	DUP2 #0004 ADD2 LDA [ LIT "" ] EQU ?calc/run-cat
+	DUP2 #0004 ADD2 LDA [ LIT "@ ] EQU ?calc/run-index
 	calc/run-num ;chicago/<draw-char> !x32-draw
 
 @cell/get-res ( rect* -- str* )
 	res/<reset>
-	DUP2 #0004 ADD2 LDA [ LIT "" ] EQU ?{
-		calc/run-num ;res/<push> x32-draw ;res/buf JMP2r }
+	DUP2 #0004 ADD2 LDA [ LIT "" ] EQU ?/get-res-cat
+	DUP2 #0004 ADD2 LDA [ LIT "@ ] EQU ?/get-res-index
+	calc/run-num ;res/<push> x32-draw ;res/buf JMP2r
+
+@cell/get-res-cat ( rect* -- str* )
 	;res/<push-str> ;calc/fn-cat STA2
 	calc/run-cat ;res/buf JMP2r
+
+@cell/get-res-index ( rect* -- str* )
+	( | TODO )
+	;res/<push-str> ;calc/fn-cat STA2
+	calc/run-cat ;res/buf JMP2r
+
+(
+@|Res )
 
 @res/<reset> ( -- )
 	;&buf ,&ptr STR2
@@ -678,6 +690,34 @@
 			( ) INC GTHk ?/>lch
 		POP2 INC GTHk ?/>lcv
 	POP2 POP2 JMP2r
+
+@calc/run-index ( rect* -- )
+	rect-unpack
+	( y ) ,&py STR2
+	( x ) ,&px STR2
+	( | parse first cell )
+	,&pax LDR ,&pay LDR /get-num #0000 #03e8 u32-div [ STH2 POP2 ]
+	( x ) [ LIT2 &px &pbx $1 &pax $1 ]
+	( y ) [ LIT2 &py &pby $1 &pay $1 ] INC2r STH2r /get-at-index INC2k ORA ?/get-cat
+	POP2 ;dict/err-cell !chicago/<draw-left>
+
+@calc/get-at-index ( bx ax by ay id* -- x y )
+	STH2
+	[ LIT2r 0000 ]
+	&>liv
+		OVR2
+		&>lih
+			NEQ2kr STHr ?{
+				( Found cell ) POP2r POP2r
+				( . x ) STH
+				( . x y ) POP STH
+				POP POP2 STH2r JMP2r }
+			INC2r
+			( ) INC GTHk ?/>lih
+		POP2 INC GTHk ?/>liv
+	POP2 POP2
+	( | Out of range )
+	POP2r POP2r #ffff JMP2r
 
 @calc/is-num ( val** -- val** f )
 	OVR2 #8000 NEQ2 ?{ ORAk ?{ #00 JMP2r } }
