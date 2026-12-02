@@ -46,7 +46,7 @@
 	( name ) "Nebu 0a
 	( desc ) "Spreadsheet 20 "Editor 0a
 	( auth ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( date ) "1 20 "Dec 20 "2026 00
+	( date ) "2 20 "Dec 20 "2026 00
 	( . ) 03
 	( - ) 56 =Varvara/version
 	( - ) 83 =appicon
@@ -693,12 +693,12 @@
 
 @calc/run-index ( rect* -- )
 	rect-unpack
-	( y ) ,&py STR2
-	( x ) ,&px STR2
+	( y ) STHk ,&py STR2
+	( x ) STHk ,&px STR2
 	( | parse first cell )
-	,&pax LDR ,&pay LDR /get-num #0000 #03e8 u32-div [ STH2 POP2 ]
-	( x ) [ LIT2 &px &pbx $1 &pax $1 ]
-	( y ) [ LIT2 &py &pby $1 &pay $1 ] INC2r STH2r /get-at-index INC2k ORA ?/get-cat
+	STHr STHr /get-num #0000 ;x32/denom16 u32-div [ STH2 POP2 ]
+	( x ) [ LIT2 &px $2 ]
+	( y ) [ LIT2 &py $2 ] INC2r STH2r /get-at-index INC2k ORA ?/get-cat
 	POP2 ;dict/err-cell !chicago/<draw-left>
 
 @calc/get-at-index ( bx ax by ay id* -- x y )
@@ -1312,8 +1312,10 @@
 %POP8 { POP2 POP2 POP2 POP2 }
 %STH4 { STH2 STH2 }
 %STH4r { STH2r STH2r }
-%DENOM16 { #03e8 }
-%DENOM32 { #0000 #03e8 }
+
+@x32/consts
+|03e8 &denom16
+|&consts
 
 ( numerical constants )
 ( )
@@ -1325,7 +1327,7 @@
 %x32-hundredth { #0000 #000a } (  0.01 )
 %x32-tenth     { #0000 #0064 } (  0.1 )
 %x32-half      { #0000 #01f4 } (  0.5 )
-%x32-one       { #0000 #03e8 } (  1.0 )
+%x32-one       { #0000 ;x32/denom16 } (  1.0 )
 %x32-two       { #0000 #07d0 } (  2.0 )
 %x32-three     { #0000 #0bb8 } (  3.0 )
 %x32-four      { #0000 #0fa0 } (  4.0 )
@@ -1370,14 +1372,14 @@
 @x32-from-u16 ( x* -> x/** )
     #0000 SWP2 ( >> )
 @x32-from-u32 ( x** -> x/** )
-    DENOM32 !u32-mul
+    x32-one !u32-mul
 
 @x32-from-s8 ( x^ -> x/** )
     DUP #80 AND #07 SFT #ff MUL SWP ( >> )
 @x32-from-s16 ( x* -> x/** )
     DUP2 #8000 AND2 #0f SFT2 #ffff MUL2 SWP2 ( >> )
 @x32-from-s32 ( x** -> x/** )
-    DENOM32 !u32-mul
+    x32-one !u32-mul
 
 @x32-signed-op ( x** y** f* -> f[x,y]** )
     STH2 LIT2r 0001                      ( x** y** [f* 0^ 1^] )
@@ -1446,9 +1448,9 @@
 
 ( [x*y]/1000 = floor[x/1000] + [[x%1000]*y]/1000 )
 @x32-mul-unsigned ( x/** y/** -> z/** )
-    STH4 DENOM32 u32-divmod     ( q=x/1000** r=x%1000** [ylo* yhi*] )
+    STH4 x32-one u32-divmod     ( q=x/1000** r=x%1000** [ylo* yhi*] )
     STH2kr OVR2r STH2r u32-mul  ( q** ry** [ylo* yhi*] )
-    DENOM32 u32-divmod          ( q** rq=ry/1000** rr=ry%1000** [ylo* yhi*] )
+    x32-one u32-divmod          ( q** rq=ry/1000** rr=ry%1000** [ylo* yhi*] )
     NIP2 ,&r1 STR2              ( q** rq** [ylo* yhi*] ; <-rr1 )
     ROT2 STH2 ROT2 STH2r        ( ry/1000** q** [ylo* yhi*] )
     STH4r u32-mul               ( ry/1000** qy** )
@@ -1456,7 +1458,7 @@
     DUP2 #0001 AND2 STH2        ( z** [odd*] )
     #0000 [ LIT2 &r1 $2 ]       ( z** rr** [odd*] )
     STH2r ADD2 #01f3 ADD2       ( z** rr+odd+499** )
-    DENOM32 u32-div             ( z** b=rr+odd+499/1000** )
+    x32-one u32-div             ( z** b=rr+odd+499/1000** )
     !u32-add                    ( z+b** )
 
 @x32-div ( x/** y/** -> z/** )
@@ -1467,11 +1469,11 @@
 @x32-div-unsigned ( x/** y/** -> z/** )
     STH2k OVR2 STH2                 ( x/** y/** [ylo* yhi*] )
     u32-divmod                      ( q=x/y** r=x%y** [ylo* yhi*] )
-    DENOM32 u32-mul                 ( q** r1000** [ylo* yhi*] )
+    x32-one u32-mul                 ( q** r1000** [ylo* yhi*] )
     STH2kr OVR2r STH2r u32-divmod   ( q** rq** rr** [ylo* yhi*] )
     ,&r1 STR2 ,&r0 STR2             ( q** rq** ; <-rr0 <-rr1 [ylo* yhi*] )
     ROT2 STH2 ROT2 STH2r            ( rq** q** [ylo* yhi*] )
-    DENOM32 u32-mul                 ( rq** q1000** [ylo* yhi*] )
+    x32-one u32-mul                 ( rq** q1000** [ylo* yhi*] )
     u32-add                         ( z=rq+q1000** [ylo* yhi*] )
     DUP ,&e STR                     ( z** ; e<-z3^ [ylo* yhi*] )
     [ LIT2 &r0 $2 ] [ LIT2 &r1 $2 ] ( z** rr** [ylo* yhi*] )

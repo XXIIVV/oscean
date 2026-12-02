@@ -2,6 +2,7 @@
 
 |00 @System/vector $2 &wst $1 &rst $1 &pad $4 &r $2 &g $2 &b $2 &debug $1 &halt $1
 |20 @Screen/vector $2 &width $2 &height $2 &auto $1 &pad $1 &x $2 &y $2 &addr $2 &pixel $1 &sprite $1
+|80 @Controller/vector $2 &button $1 &key $1
 |a0 @File/vector $2 &success $1 &success-lb $1 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
 |c0 @DateTime/year $2 &month $1 &day $1 &hour $1 &minute $1 &second $1 &dotw $1 &doty $2 &isdst $1
 |0050 @Varvara/version
@@ -25,16 +26,26 @@
 	#08 ;head-icn body/<draw>
 	#05 ;body-icn body/<draw>
 	;on-frame .Screen/vector DEO2
+	;on-button .Controller/vector DEO2
 	BRK
 
 @meta $1
 	( ) "Catclock 0a
 	( ) "Tic 20 "Tac 20 "Cat 20 "Clock 0a
 	( ) "By 20 "Hundred 20 "Rabbits 0a
-	( ) "30 20 "Nov 20 "2026 $1
-	( . ) 02
+	( ) "2 20 "Dec 20 "2026 00
+	( . ) 03
 	( - ) 56 =Varvara/version
 	( - ) 83 =appicon
+	( - ) a0 =manifest/dat
+
+@manifest/dat ( . )
+	_{ =dict/catclock
+	( - ) 00 1b =<quit> =dict/quit } 00
+
+@on-button ( -> )
+	.Controller/button DEI2 DUP2 manifest/scan INC2k ORA ?{ POP2 POP2 BRK }
+	( * ) JSR2 POP2 BRK
 
 @on-frame ( -> )
 	[ LIT2 05 &frame 05 ] INCk ,&frame STR
@@ -47,6 +58,10 @@
 		AND body/<animate>
 		[ LIT2 00 _&frame ] STR }
 	BRK
+
+@<quit> ( -- )
+	#800f DEO
+	JMP2r
 
 (
 @|body )
@@ -88,14 +103,14 @@
 (
 @|needles )
 
-%abs2 ( a* -- res* ) {
+%s16/abs ( a* -- res* ) {
 	DUP2k #1f SFT2 MUL2 SUB2 }
 
-%lts2 ( a* b* -- f ) {
+%s16/lth ( a* b* -- f ) {
 	SUB2 POP #07 SFT }
 
-%gts2 ( a* b* -- f ) {
-	SWP2 lts2 }
+%s16/gth ( a* b* -- f ) {
+	SWP2 s16/lth }
 
 @plot ( cx cy radius* -- x* y* )
 	STH2
@@ -131,15 +146,14 @@
 	STH2
 	STH2
 	( | x )
-	[ LIT2 ADD2r SUB2r ] ,&x2 LDR2 STH2kr SUB2k abs2 ,&dx STR2
-	gts2 [ JMP SWP POP ] ,&sx STR
+	[ LIT2 ADD2r SUB2r ] ,&x2 LDR2 STH2kr SUB2k s16/abs ,&dx STR2
+	s16/gth [ JMP SWP POP ] ,&sx STR
 	SWP2r
 	( | y )
-	[ LIT2 ADD2r SUB2r ] ,&y2 LDR2 STH2kr SUB2k abs2 #0000 SWP2 SUB2 ,&dy STR2
-	gts2 [ JMP SWP POP ] ,&sy STR
+	[ LIT2 ADD2r SUB2r ] ,&y2 LDR2 STH2kr SUB2k s16/abs #0000 SWP2 SUB2 ,&dy STR2
+	s16/gth [ JMP SWP POP ] ,&sy STR
 	,&dx LDR2 ,&dy LDR2 ADD2
 	&>w
-	
 		&>ww
 			DUP2r [ LITr -Screen/y ] DEO2r
 			OVR2r [ LITr -Screen/x ] DEO2r
@@ -148,15 +162,15 @@
 				( x ) OVR2r STH2r [ LIT2 &x2 $2 ] NEQ2 ?{
 					( stop ) POP2 POP2r POP2r JMP2r } }
 			( e -> e2 ) DUP2k ADD2 DUP2
-			( y ) [ LIT2 &dy $2 ] lts2 ?{
+			( y ) [ LIT2 &dy $2 ] s16/lth ?{
 				( e+dy ) SWP2 ,&dy LDR2 ADD2 SWP2
 				( x1+sx ) SWP2r [ LIT2r 0001 ] [ &sx $1 ] SWP2r }
-			( x ) [ LIT2 &dx $2 ] gts2 ?/>ww
+			( x ) [ LIT2 &dx $2 ] s16/gth ?/>ww
 		( e+dx ) ,&dx LDR2 ADD2
 		( y1+sy ) [ LIT2r 0001 ] [ &sy $1 ] !/>w
 
 (
-@|theme )
+@|Stdlib )
 
 @theme/<reset> ( -- )
 	#f0ff #f0f0 DUP2
@@ -179,6 +193,22 @@
 
 	&path ".theme $1
 
+@manifest/scan ( but key -- fn* )
+	ORAk ?{ POP2 #ffff JMP2r }
+	,&bk STR2
+	;&dat
+	&>cat
+		DUP2 LDAk #00 SWP INC ADD2 SWP2 #0003 ADD2
+		&>opt
+			LDA2k [ LIT2 &bk $2 ] NEQ2 ?{
+				NIP2 INC2 INC2 LDA2 JMP2r }
+			#0006 ADD2 GTH2k ?/>opt
+		POP2 INC2 LDAk ?/>cat
+	POP2 #ffff JMP2r
+
+@dict/catclock "Catclock 00
+	&quit "Quit 00
+
 
 
 ( Assets )
@@ -188,7 +218,7 @@
 	0000 8142 3c00 0000 0000 0081 c3ff ffff
 	0080 4040 2020 1010 0000 8080 c0c0 e0e0
 	1010 2020 2020 1010 0f0f 1f1f 1f1f 0f0f
-	42e7 e742 0000 423c bd5a 5abd ffff bdc3
+	0000 8181 0000 817e ffff 7e7e ffff 7e81
 	0808 0404 0404 0808 f0f0 f8f8 f8f8 f0f0
 	0808 0601 0000 0000 0707 0100 0000 0000
 	0000 0081 7e00 0000 ffff ff7e 0000 0000
