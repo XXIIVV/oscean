@@ -7,7 +7,8 @@ typedef struct {
 typedef struct {
 	char name[0x80], *body;
 	int wst_neg, wst_pos, rst_neg, rst_pos;
-	int vector, macro, defined, lambda, depth_err;
+	int vector, macro, defined, lambda;
+	char *wst_depth_at, *rst_depth_at;
 	int gen, wst_at, rst_at;
 } Label;
 
@@ -90,7 +91,8 @@ print_error_token(char *t, int display)
 static void
 print_balance(Label *l, Balance *bal, const int depth, const int change, char *t, int ret)
 {
-	int i;
+	int i, depth_err = ret ? l->rst_depth_at == t : l->wst_depth_at == t;
+	if(!change && !depth_err) return;
 	for(i = 0; i < depth + 1; i++)
 		printf("\t");
 	if(change < 0)
@@ -100,7 +102,7 @@ print_balance(Label *l, Balance *bal, const int depth, const int change, char *t
 	else
 		printf("  ");
 	printf(" %c %02d ", ret ? '.' : ' ', ret ? bal->rst : bal->wst), print_token(t);
-	if(l->depth_err)
+	if(depth_err)
 		printf(", depth error");
 	printf("\n");
 }
@@ -108,16 +110,20 @@ print_balance(Label *l, Balance *bal, const int depth, const int change, char *t
 static void
 print_label(const Label *l)
 {
+	int rst_neg = l->rst_neg - (l->vector ? 0 : 2);
+	printf("@%s (", l->name);
 	if(l->vector)
-		printf("@%s ( %d -> %d )\n", l->name, l->wst_neg, l->wst_pos);
-	else if(l->wst_neg && l->wst_pos)
-		printf("@%s ( %d -- %d )\n", l->name, l->wst_neg, l->wst_pos);
+		printf(" %d", l->wst_neg);
 	else if(l->wst_neg)
-		printf("@%s ( %d -- )\n", l->name, l->wst_neg);
-	else if(l->wst_pos)
-		printf("@%s ( -- %d )\n", l->name, l->wst_pos);
-	else
-		printf("@%s ( -- )\n", l->name);
+		printf(" %d", l->wst_neg);
+	if(rst_neg)
+		printf(" . %d", rst_neg);
+	printf(l->vector ? " ->" : " --");
+	if(l->vector || l->wst_pos)
+		printf(" %d", l->wst_pos);
+	if(l->rst_pos)
+		printf(" . %d", l->rst_pos);
+	printf(" )\n");
 }
 
 static int
@@ -335,10 +341,13 @@ static void
 balance_rst(Label *l, char *t, Balance *bal, int neg, int pos, int display)
 {
 	bal->rst -= neg;
-	if(bal->rst < bal->rst_min)
+	if(bal->rst < bal->rst_min) {
 		bal->rst_min = bal->rst;
+		if(bal->rst_min < -l->rst_neg && !l->rst_depth_at)
+			l->rst_depth_at = t;
+	}
 	bal->rst += pos;
-	if(pos - neg && display)
+	if(display)
 		print_balance(l, bal, bal->depth, pos - neg, t, 1);
 }
 
@@ -348,11 +357,11 @@ balance_wst(Label *l, char *t, Balance *bal, int neg, int pos, int display)
 	bal->wst -= neg;
 	if(bal->wst < bal->wst_min) {
 		bal->wst_min = bal->wst;
-		if(bal->wst_min < -l->wst_neg)
-			l->depth_err = 1;
+		if(bal->wst_min < -l->wst_neg && !l->wst_depth_at)
+			l->wst_depth_at = t;
 	}
 	bal->wst += pos;
-	if(pos - neg && display)
+	if(display)
 		print_balance(l, bal, bal->depth, pos - neg, t, 0);
 }
 
@@ -364,20 +373,17 @@ copy_balance(Balance *a, Balance *b)
 }
 
 static int
-compare_balance(Label *l, Balance *bal)
-{
-	return l->wst_pos - l->wst_neg == bal->wst && l->rst_pos - l->rst_neg == bal->rst;
-}
-
-static int
 exit_check(Label *l, Balance *bal, int display)
 {
-	if(compare_balance(l, bal)) return 1;
+	int wst_ok = l->wst_pos - l->wst_neg == bal->wst;
+	int rst_ok = l->rst_pos - l->rst_neg == bal->rst;
+	if(wst_ok && rst_ok) return 1;
 	if(display) {
-		if(l->wst_pos - l->wst_neg != bal->wst)
-			printf("\t%02d   %02d Working-stack imbalance of %d\n\n", l->wst_pos - l->wst_neg, bal->wst, -(l->wst_pos - l->wst_neg - bal->wst));
-		else
-			printf("\t%02d . %02d Return-stack Error\n\n", l->rst_pos - l->rst_neg, bal->rst);
+		if(!wst_ok)
+			printf("\t%02d   %02d Working-stack imbalance of %d\n", l->wst_pos - l->wst_neg, bal->wst, -(l->wst_pos - l->wst_neg - bal->wst));
+		if(!rst_ok)
+			printf("\t%02d . %02d Return-stack imbalance of %d\n", l->rst_pos - l->rst_neg, bal->rst, -(l->rst_pos - l->rst_neg - bal->rst));
+		printf("\n");
 	}
 	return 0;
 }
@@ -546,7 +552,7 @@ walk(Label *l, char *t, Balance *bal, int display)
 			Label *call = find_label(t + 1);
 			if(!call) return print_error_token(t, display);
 			/* pop byte */
-			balance_wst(l, "?", bal, 1, 0, display);
+			balance_wst(l, t, bal, 1, 0, display);
 			if(!goto_label(l, call, t, bal, has_eff ? &eff : NULL, display)) return 0;
 		}
 		/* LIT */
@@ -616,7 +622,7 @@ validate(void)
 				bal.wst = bal.rst = bal.wst_min = bal.rst_min = 0;
 				validate_label(l, &bal, 1);
 				err++;
-			} else if(l->depth_err) {
+			} else if(l->wst_depth_at || l->rst_depth_at) {
 				print_label(l);
 				bal.wst = bal.rst = bal.wst_min = bal.rst_min = 0;
 				validate_label(l, &bal, 1);
