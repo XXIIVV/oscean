@@ -14,7 +14,7 @@
 %x16/bias ( x* y* -- x* y* ) {
 	#8000 EOR2 SWP2 #8000 EOR2 SWP2 }
 
-%x16/neg ( x* -- -x* ) {
+%x16/neg ( x* -- negated* ) {
 	#0000 SWP2 SUB2 }
 
 @x16/is-non-neg ( x* -- bool )
@@ -49,15 +49,17 @@
 @x16/gteq ( x* y* -- x>=y )
 	/bias LTH2 #00 EQU JMP2r
 
-@x16/min ( x* y* -- min[x, y]* )
-	OVR2 OVR2 /lt [ JMP SWP2 ] POP2 JMP2r
+@x16/min ( x* y* -- min* )
+	OVR2 OVR2 /lt ?{ SWP2 }
+	POP2 JMP2r
 
-@x16/clamp ( n* min* max* -- clamp )
+@x16/clamp ( n* min* max* -- clamp* )
 	ROT2 /min
 	( >> )
 
-@x16/max ( x* y* -- max[x, y]* )
-	OVR2 OVR2 /gt [ JMP SWP2 ] POP2 JMP2r
+@x16/max ( x* y* -- max* )
+	OVR2 OVR2 /gt ?{ SWP2 }
+	POP2 JMP2r
 
 @x16/is-whole ( x* -- bool )
 	NIP #00 EQU JMP2r
@@ -87,7 +89,7 @@
 		#8001 JMP2r }
 	ADD2 JMP2r
 
-@x16/negate ( x* -- -x* )
+@x16/negate ( x* -- negated* )
 	/neg JMP2r
 
 @x16/recip ( n* -- 1/n* )
@@ -104,13 +106,14 @@
 	;&mul-unsigned
 	( >> )
 
-@x16/signed-op ( x* y* f* -- f[x,y] )
+@x16/signed-op ( x* y* f* -- f[x,y]* )
 	STH2
 	[ LIT2r 0001 ]
 	( y ) OVR #80 LTH ?{ /neg SWPr }
 	SWP2
 	( x ) OVR #80 LTH ?{ /neg SWPr }
-	SWP2 SWP2r STH2r JSR2 STHr ?{ /neg }
+	SWP2 SWP2r STH2r
+	( x* y* <> result* ) JSR2 STHr ?{ /neg }
 	POPr JMP2r
 
 @x16/mul-unsigned ( ab* cd* -- ab*cd* )
