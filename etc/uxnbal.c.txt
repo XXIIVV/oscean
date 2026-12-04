@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 
 typedef struct {
 	int wst, rst, wst_min, rst_min, depth;
@@ -17,14 +18,28 @@ static int walk_gen = 0;
 static char scope[0x80];
 static Label labels[0x400], *_labels = labels;
 
+static void
+fail(const char *msg)
+{
+	fprintf(stderr, "uxnbal: %s\n", msg);
+	exit(1);
+}
+
+static Label *
+new_label(void)
+{
+	if(_labels - labels >= 0x400) fail("Too many labels");
+	return _labels++;
+}
+
 /* clang-format off */
 
-#define is_opcode(x) (find_opcode(x) || scmp(x, "BRK", 4))
+#define is_opcode(x) (find_opcode(x) || is_brk(x))
 #define is_label(s) (s[0] == '@' || s[0] == '&')
-#define is_comment(s) (s[0] == '(')
-#define is_brk(s) (s[0] == 'B' && s[1] == 'R' && s[2] == 'K')
-#define is_lit(s) (s[0] == 'L' && s[1] == 'I' && s[2] == 'T')
-#define is_jmp(s) ((s[0] == '!') || (s[0] == 'J' && s[1] == 'M' && s[2] == 'P') || is_brk(s))
+#define is_comment(s) (s[0] == '(' && s[1] <= 0x20)
+#define is_brk(s) (scmp(s, "BRK", 3) && s[3] <= 0x20)
+#define is_lit(s) (find_opcode(s) && !(find_opcode(s) & 0x1f))
+#define is_jmp(s) ((s[0] == '!') || is_brk(s) || ((find_opcode(s) & 0x3f) == 0x2c))
 #define hexc(s) ("0123456789abcdef"[(s) & 0xf])
 #define chex(c) ((c >= 'a' && c <= 'f') ? c - 'a' : (c >= '0' && c <= '9') ? c - '0' : -1)
 #define token_length(s) (walk_token(s) - (s) - 1)
@@ -147,8 +162,11 @@ scmp(char *a, char *b, int len)
 static char *
 copy_token(char *src, char *dst)
 {
-	while(*src > 0x20)
+	int n = 0;
+	while(*src > 0x20) {
+		if(++n >= 0x80) fail("Token too long");
 		*dst++ = *src++;
+	}
 	*dst = 0;
 	return dst;
 }
@@ -157,8 +175,10 @@ static void
 set_scope(char *s)
 {
 	char *_scope = scope;
-	while(*s > 0x20 && *s != '/')
+	while(*s > 0x20 && *s != '/') {
+		if(_scope - scope >= 0x7f) fail("Scope too long");
 		*_scope++ = *s++;
+	}
 	*_scope = 0;
 }
 
@@ -183,31 +203,31 @@ walk_token(char *s)
 static char *
 walk_comment(char *s)
 {
-	char c;
-	while((c = *s++) && c != ')');
-	return s + 1;
+	int depth = 0;
+	while(*s) {
+		if(s[0] == '(' && s[1] <= 0x20)
+			depth++;
+		else if(s[0] == ')' && s[1] <= 0x20 && --depth < 1)
+			return walk_token(s);
+		s = walk_token(s);
+	}
+	return s;
 }
 
 static char *
 walk_byte(char *s)
 {
+	if(!s) return NULL;
 	if(s[0] == '&') s = walk_token(s);
-	if(is_hex(s)) {
-		if(token_length(s) == 2)
-			return walk_token(s);
-		else {
-			printf("error: %s\n", s);
-			return walk_token(s);
-		}
-	}
+	if(is_hex(s))
+		return token_length(s) == 2 ? walk_token(s) : NULL;
 	if(s[0] == '$' && s[1] == '1')
 		return walk_token(s);
 	if(s[0] == '-' || s[0] == '_')
 		return walk_token(s);
 	if(s[0] == '"' && token_length(s + 1) == 1)
 		return walk_token(s);
-	printf("error: %s\n", s);
-	return walk_token(s);
+	return NULL;
 }
 
 static char *
@@ -241,6 +261,10 @@ find_lambda(char *t)
 	int depth = 0;
 	/* scan lambdas */
 	while(*t) {
+		if(is_comment(t)) {
+			t = walk_comment(t);
+			continue;
+		}
 		if(t[0] == '{' || (t[0] != '"' && t[1] == '{')) depth++;
 		if(t[0] == '}') {
 			depth--;
@@ -492,9 +516,21 @@ goto_label(Label *l, Label *to, char *t, Balance *bal, Label *eff, int display)
 }
 
 static int
+is_relative_skip(char *prev, char *t)
+{
+	unsigned char prior = prev ? find_opcode(prev) : 0;
+	unsigned char opc = find_opcode(t), next = find_opcode(walk_token(t));
+	if(opc != 0x0c || !next || (prior & 0x1f) < 0x08 || (prior & 0x1f) > 0x0b) return 0;
+	if(next == 0x6c) return 2;
+	if(next == 0x0c || next == 0x2c || next == 0x4c || next == 0x6c) return 0;
+	return (opc_wst[next] >> 4) == (opc_wst[next] & 0x0f) && (opc_rst[next] >> 4) == (opc_rst[next] & 0x0f);
+}
+
+static int
 walk(Label *l, char *t, Balance *bal, int display)
 {
 	Label eff = {0};
+	char *prev = NULL;
 	int has_eff = 0;
 	while(*t) {
 		if(has_eff && !is_comment(t) && !is_call(t)) {
@@ -533,18 +569,18 @@ walk(Label *l, char *t, Balance *bal, int display)
 		/* Vectors Halt */
 		else if(l->vector && is_brk(t))
 			return exit_check(l, bal, display);
-		/* Subroutine Halt */
+		/* Absolute Jumps */
+		else if(*t == '!') {
+			Label *call = find_label(t + 1);
+			if(!call) return print_error_token(t, display);
+			return goto_label(l, call, t, bal, has_eff ? &eff : NULL, display);
+		}
+		/* Subroutine halt */
 		else if(!l->vector && is_jmp(t)) {
-			if(*t == '!') {
-				Label *call = find_label(t + 1);
-				if(!call) return print_error_token(t, display);
-				return goto_label(l, call, t, bal, has_eff ? &eff : NULL, display);
-			}
 			if(find_opcode(t) == 0x2c) {
 				balance_wst(l, t, bal, 2, 0, display);
 				if(has_eff) apply_effect(l, t, bal, &eff, display);
 			}
-			/* Exit */
 			return exit_check(l, bal, display);
 		}
 		/* Branch */
@@ -557,6 +593,7 @@ walk(Label *l, char *t, Balance *bal, int display)
 		}
 		/* LIT */
 		else if(is_lit(t)) {
+			char *lit = t;
 			int len = token_length(t);
 			int is_2 = (len > 3 && t[3] == '2') || (len > 4 && t[4] == '2');
 			int is_r = (len > 3 && t[3] == 'r') || (len > 4 && t[4] == 'r');
@@ -564,17 +601,33 @@ walk(Label *l, char *t, Balance *bal, int display)
 				balance_rst(l, t, bal, 0, 1 + is_2, display);
 			else
 				balance_wst(l, t, bal, 0, 1 + is_2, display);
+			prev = t;
 			t = walk_token(t);
-			if(is_2)
-				t = walk_short(t);
-			else
-				t = walk_byte(t);
+			t = is_2 ? walk_short(t) : walk_byte(t);
+			if(!t) {
+				if(display) printf("Malformed literal: "), print_token(lit), printf(" "), print_token(walk_token(lit)), printf("\n\n");
+				return 0;
+			}
 			continue;
 		}
 		/* Opcodes */
 		else if(is_opcode(t)) {
 			unsigned char opc = find_opcode(t);
-			balance_wst(l, t, bal, opc_wst[opc] >> 4, opc_wst[opc] & 0xf, display);
+			if(opc == 0x0c) {
+				int skip = is_relative_skip(prev, t);
+				if(!skip) {
+					balance_wst(l, t, bal, 1, 0, display);
+					return exit_check(l, bal, display);
+				}
+				balance_wst(l, t, bal, 1, 0, display);
+				if(skip == 2) {
+					char *next = walk_token(t);
+					if(!exit_check(l, bal, display)) return 0;
+					t = walk_token(next);
+					continue;
+				}
+			} else
+				balance_wst(l, t, bal, opc_wst[opc] >> 4, opc_wst[opc] & 0xf, display);
 			if(!is_jsr(opc))
 				balance_rst(l, t, bal, opc_rst[opc] >> 4, opc_rst[opc] & 0xf, display);
 			else if(has_eff)
@@ -592,6 +645,7 @@ walk(Label *l, char *t, Balance *bal, int display)
 				return print_error_token(t, display);
 		}
 		has_eff = 0;
+		prev = t;
 		t = walk_token(t);
 	}
 	if(display) printf("Incomplete evaluation.\n\n");
@@ -609,14 +663,15 @@ validate_label(Label *l, Balance *bal, int display)
 	return walk(l, l->body, bal, display);
 }
 
-static void
+static int
 validate(void)
 {
-	int err = 0;
+	int err = 0, count = 0;
 	Label *l = labels;
 	while(l != _labels) {
 		if(!l->macro && l->defined) {
 			Balance bal = {0};
+			count++;
 			if(!validate_label(l, &bal, 0)) {
 				print_label(l);
 				bal.wst = bal.rst = bal.wst_min = bal.rst_min = 0;
@@ -631,7 +686,8 @@ validate(void)
 		}
 		l++;
 	}
-	printf("Validated %ld routines, found %d errors.\n", l - labels, err);
+	printf("Validated %d routines, found %d errors.\n", count, err);
+	return err;
 }
 
 static char *
@@ -644,7 +700,7 @@ parse_label(char *s)
 		set_scope(s + 1);
 	/* is defined */
 	if(*ss == '(' && has_arity(ss)) {
-		Label *l = _labels++;
+		Label *l = new_label();
 		copy_token(make_name(s, fullname), l->name);
 		ss = walk_comment(parse_arity(l, walk_token(ss)));
 		l->body = ss;
@@ -652,7 +708,7 @@ parse_label(char *s)
 		l->defined = 1;
 		return ss;
 	} else {
-		Label *l = _labels++;
+		Label *l = new_label();
 		copy_token(make_name(s, fullname), l->name);
 		l->macro = s[0] == '%';
 		l->body = ss;
@@ -673,7 +729,7 @@ parse_macro(char *s)
 static char *
 parse_lambda(char *s)
 {
-	Label *l = _labels++;
+	Label *l = new_label();
 	l->name[0] = '_';
 	l->name[1] = '_';
 	l->name[2] = hexc(lambda_length >> 4);
@@ -705,14 +761,16 @@ parse(char *s)
 	}
 }
 
-static void load(const char *path);
+static int load(const char *path);
 
 static void
 read_include(FILE *f)
 {
 	char buf, path[0x100], *_path = path;
-	while(fread(&buf, 1, 1, f) && buf > 0x20)
+	while(fread(&buf, 1, 1, f) && buf > 0x20) {
+		if(_path - path >= 0xff) fail("Include path too long");
 		*_path++ = buf;
+	}
 	*_path = 0;
 	load(path);
 }
@@ -720,13 +778,20 @@ read_include(FILE *f)
 static char body[0x10000], *_body = body;
 
 static void
+put(char c)
+{
+	if(_body - body >= (int)sizeof(body) - 2) fail("Source too large");
+	*_body++ = c;
+}
+
+static int
 load(const char *path)
 {
 	FILE *f;
-	char buf, last = 0;
+	char buf, last = 0x20;
 	if(!(f = fopen(path, "rb"))) {
-		fprintf(stderr, "uxnmin: %s not found.\n", path);
-		return;
+		fprintf(stderr, "uxnbal: %s not found.\n", path);
+		return 0;
 	}
 	while(fread(&buf, 1, 1, f)) {
 		if(buf < 0x20) buf = 0x20;
@@ -735,9 +800,11 @@ load(const char *path)
 		if(last == 0x20 && buf == '~')
 			read_include(f);
 		else
-			*_body++ = last = buf;
+			put(last = buf);
 	}
-	if(f) fclose(f);
+	if(last != 0x20) put(0x20);
+	fclose(f);
+	return 1;
 }
 
 int
@@ -745,8 +812,7 @@ main(int argc, char **argv)
 {
 	if(argc < 2)
 		return !!fprintf(stdout, "usage: %s file.tal\n", argv[0]);
-	load(argv[1]);
+	if(!load(argv[1])) return 1;
 	parse(body);
-	validate();
-	return 0;
+	return !!validate();
 }

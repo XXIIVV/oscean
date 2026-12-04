@@ -5,10 +5,11 @@
 |0324 &pi
 |04b6 &3pi-half
 |0648 &2pi
+|5183 &256-pi
 |7fff &maximum
 |8000 &err
 |8001 &minimum
-|/constants %uxnfor-fix { }
+|/constants
 
 %x16/bias ( x* y* -- x* y* ) {
 	#8000 EOR2 SWP2 #8000 EOR2 SWP2 }
@@ -51,11 +52,20 @@
 @x16/min ( x* y* -- min[x, y]* )
 	OVR2 OVR2 /lt [ JMP SWP2 ] POP2 JMP2r
 
+@x16/clamp ( n* min* max* -- clamp )
+	ROT2 /min
+	( >> )
+
 @x16/max ( x* y* -- max[x, y]* )
 	OVR2 OVR2 /gt [ JMP SWP2 ] POP2 JMP2r
 
 @x16/is-whole ( x* -- bool )
 	NIP #00 EQU JMP2r
+
+@x16/is-inf ( n* -- n==inf||n==-inf? )
+	DUP2 #7fff EQU2 STH
+	#8001 EQU2 STH
+	ORAr STHr JMP2r
 
 @x16/remainder ( x* y* -- x%y* )
 	OVR #80 LTH ?{ /neg }
@@ -79,6 +89,10 @@
 
 @x16/negate ( x* -- -x* )
 	/neg JMP2r
+
+@x16/recip ( n* -- 1/n* )
+	#0100 SWP2
+	( >> )
 
 @x16/div ( x* y* -- x/y* )
 	;&div-unsigned !/signed-op
@@ -123,6 +137,10 @@
 	STH
 	#08 SFT2 #00 STHkr MUL2 #08 SFT2 ROT #00 SWP #00 STHr MUL2 ADD2 JMP2r
 
+@x16/normalize-angle ( n* -- n'* )
+	;&256-pi
+	( >> )
+
 @x16/div-unsigned ( x* y* -- x/y* )
 	ORAk ?{
 		POP2 ORA ?{ #0000 JMP2r }
@@ -136,8 +154,8 @@
 		LIT2r 0001
 		&>lp
 			#10 SFT2 DUP2r ADD2r GTH2k ?{ OVR2 SUB2 INC2r }
-			STH2kr POP ?{ !/>lp }
-		POP2 POP2 STH2r NIP STHr SWP JMP2r }
+			OVRr STHr ?{ !/>lp }
+		POP2 POP2 STHr POPr STHr SWP JMP2r }
 	#40 SFT2 OVR2 DIV2k STHk MUL2 SUB2 #40 SFT2 OVR2 DIV2k STHk MUL2 SUB2 POP2 POP2
 	( ) STHr STHr #40 SFT ORA STHr SWP JMP2r
 
@@ -211,6 +229,12 @@
 	&atan2-error ( y* x* -- angle* )
 	POP2 POP2 ;&err JMP2r
 
+@x16/from-u16-rem ( n* -- n'* rem* )
+	LITr 00
+	&>lr
+		DUP2 #ff80 AND2 #0000 EQU2 ?{ #01 SFT2 INCr !/>lr }
+	NIP #00 #0001 STHr #40 SFT SFT2 JMP2r
+
 @x16/from-s8 ( n -- x* )
 	#00 JMP2r
 
@@ -234,6 +258,7 @@
 	POP JMP2r
 
 @x16/sqrt ( x* -- sqrt[x]* )
+	DUP2 #7fff NEQ2 ?{ JMP2r }
 	ORAk ?{ JMP2r }
 	DUP2 #0020
 	&>sqrt-l1
@@ -258,7 +283,8 @@
 		#02 SFT2 INCr !/>norm
 
 @x16/<emit> ( x* -- )
-	OVR #80 LTH ?{ #2d18 DEO
+	OVR #80 LTH ?{
+		[ LIT2 2d18 ] DEO
 		/neg }
 	SWP DUP #64 LTH ?/<100
 	#64 DIVk DUP /<emit-dec-digit>
@@ -267,7 +293,7 @@
 	&>=10
 		#0a DIVk DUP /<emit-dec-digit>
 		MUL SUB &<10 /<emit-dec-digit>
-		#2e18 DEO
+		[ LIT2 2e18 ] DEO
 		#00 SWP DUP2 #0027 MUL2 SWP2 #0008 ADD2 #04 SFT2 ADD2
 		( 1000 ) #03e8 DIV2k DUP /<emit-dec-digit>
 		MUL2 SUB2

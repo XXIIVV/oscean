@@ -373,7 +373,9 @@
 		/get-to-from SUB2 DUP2 #001f GTH2 ?{ POP2 JMP2r }
 		;&widget-fn #05 !widget/<draw> }
 	JMP2r
-	&widget-fn #04 !ank/<draw-dec>
+
+	&widget-fn ( addr* -- )
+	#04 !ank/<draw-dec>
 
 (
 @|search )
@@ -424,9 +426,11 @@
 	POP2 POP2 JMP2r
 
 @search/<draw-widget> ( -- )
-	caret/is-invisible ?{ ;&widget-fn #05 !widget/<draw> }
+	caret/is-invisible ?{ ;&buf ;&widget-fn #05 !widget/<draw> }
 	JMP2r
-	&widget-fn ;&buf #04 !ank/<draw-left-color>
+
+	&widget-fn ( addr* -- )
+	#04 !ank/<draw-left-color>
 
 (
 @|autocomplete )
@@ -438,9 +442,12 @@
 	.&addr LDZ2 !textarea/<put-word>
 
 @autocomplete/<draw-widget> ( -- )
-	caret/is-invisible ?{ ;&widget-fn #0a !widget/<draw> }
+	caret/is-invisible ?{
+		.&addr LDZ2 ;&widget-fn #0a !widget/<draw> }
 	JMP2r
-	&widget-fn .&addr LDZ2 DUP2 find-next-spacer SWP2 #08 !ank/<draw-range-color>
+
+	&widget-fn ( addr* -- )
+	DUP2 find-next-spacer SWP2 #08 !ank/<draw-range-color>
 
 @autocomplete/update ( -- )
 	/<reset>
@@ -1390,7 +1397,7 @@
 @format/strip ( -- )
 	;&do-strip !/<apply-sub>
 
-@format/do-strip ( to* from* -- to* from* )
+@format/do-strip ( to* from* . i* -- to* from* . i* )
 	LDA2k #0920 EQU2 ?/strip-next
 	LDA2k #0a20 EQU2 ?/strip-next
 	LDA2k #2020 EQU2 ?/strip-next
@@ -1399,16 +1406,16 @@
 	LDA2k #090a EQU2 ?/strip-back
 	JMP2r
 
-	&strip-back ( to* from* -- to* from* )
+	&strip-back ( to* from* . i* -- to* from* . i* )
 	SWP2r INC2r SWP2r DUP2 !textarea/<cut-char>
 
-	&strip-next ( to* from* -- to* from* )
+	&strip-next ( to* from* . i* -- to* from* . i* )
 	SWP2r INC2r SWP2r INC2k !textarea/<cut-char>
 
 @format/clip ( -- )
 	;&do-clip !/<apply>
 
-@format/do-clip ( to* from* -- to* from* )
+@format/do-clip ( to* from* . i* -- to* from* . i* )
 	SWP2r LDAk #20 NEQ ?{
 		INC2k wlen STH2kr ADD2 #0050 LTH2 ?{
 			( replace ) LITr 0a STH2k STAr
@@ -1418,7 +1425,7 @@
 @format/join ( -- )
 	;&do-join !/<apply>
 
-@format/do-join ( addr* -- addr* )
+@format/do-join ( addr* . i* -- addr* . i* )
 	addr-not-ws ?{ LITr 20 STH2k STAr }
 	JMP2r
 
@@ -1426,7 +1433,7 @@
 	sel/<expand>
 	;&do-tab !/<apply-sub>
 
-@format/do-tab ( to* from* -- to* from* )
+@format/do-tab ( to* from* . i* -- to* from* . i* )
 	DUP2 #0001 SUB2 LDA #0a NEQ ?{
 		SWP2 INC2 SWP2
 		( put ) STH2k #09 STH2r !textarea/<put-char> }
@@ -1436,7 +1443,7 @@
 	sel/<expand>
 	;&do-untab !/<apply-sub>
 
-@format/do-untab ( to* from* -- to* from* )
+@format/do-untab ( to* from* . i* -- to* from* . i* )
 	LDAk #09 NEQ ?{
 		DUP2 #0001 SUB2 LDA #0a NEQ ?{
 			( inc ) SWP2r INC2r SWP2r
@@ -1446,7 +1453,7 @@
 @format/trim ( -- )
 	;&do-trim !/<apply-sub>
 
-@format/do-trim ( str* -- str* )
+@format/do-trim ( str* . i* -- str* . i* )
 	&>w
 		LDA2k #2020 NEQ2 ?{
 			DUP2 textarea/<cut-char>
@@ -1510,7 +1517,7 @@
 	menu/<draw>
 	nav/<redraw> !textarea/<redraw>
 
-@widget/<draw> ( {fn}* color -- )
+@widget/<draw> ( value* {fn}* color -- )
 	( | left )
 	STHk .Screen/x DEI2 textarea/get-anchor #0008 ADD2 u16/min .Screen/x DEO2
 	[ LIT2 02 -Screen/auto ] DEO
@@ -1521,10 +1528,7 @@
 	[ LIT2 25 -Screen/auto ] DEO
 	;marker-icns .Screen/addr DEO2
 	DEO
-	( | function )
-	JSR2
-	( | right )
-	STHr .Screen/x DEI2k INC2 INC2 ROT DEO2
+	( addr* <> ) JSR2 STHr .Screen/x DEI2k INC2 INC2 ROT DEO2
 	;marker-icns .Screen/addr DEO2
 	#10 ORA .Screen/sprite DEO
 	JMP2r

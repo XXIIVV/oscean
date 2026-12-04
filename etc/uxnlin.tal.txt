@@ -689,8 +689,6 @@
 	"LDA2 00 "NIP 00 =&inc2lda
 	"POP 00 "POP 00 =&pop2
 	"NIP 00 "POP 00 =&pop2
-	"NIP 00 "STH 00 =&latestack
-	"NIP2 00 "STH2 00 =&latestack
 	"POPr 00 "POPr 00 =&pop2r
 	"OVR 00 "OVR 00 =&dup2
 	"STHk 00 "STHr 00 =&dup
@@ -767,8 +765,6 @@
 	"{1} 00 "JCN 00 =&uncalled
 	"{2} 00 "JSR2 00 =&uncalled
 	"{1} 00 "JSR 00 =&uncalled
-	"<any-12> 00 "NIP 00 =&redundance
-	"<any-12> 00 "POP 00 =&redundance
 
 	"STH2 00 "<anyr-2x> 00 =&eagerstack
 	"STH2r 00 "<any-2x> 00 =&eagerstack
@@ -807,8 +803,14 @@
 	"STH2 00 "LDAr 00 =&eagerstack
 	"STH2 00 "INC2r 00 =&eagerstack
 
+	"STH2r 00 "NIP 00 =&eagerstack
+	"STH2r 00 "POP 00 =&eagerstack
+
 	"<any-12> 00 "STH2 00 =&latestack
 	"{1} 00 "STH2 00 =&latestack
+	"NIP 00 "STH 00 =&latestack
+	"NIP2 00 "STH2 00 =&latestack
+
 	"SWP 00 "<noswp> 00 =&redundance
 	"SWP2 00 "<noswp2> 00 =&redundance
 	"<any-12> 00 "NIP 00 =&redundance
@@ -880,22 +882,6 @@
 	"STH2kr 00 "AND 00 =&keep
 	"STH2kr 00 "ORA 00 =&keep
 	"STH2kr 00 "EOR 00 =&keep
-
-	( | Consumes two bytes from rst )
-	"DUP2r 00 "OVRr 00 =&keep
-	"DUP2r 00 "POPr 00 =&keep
-	"DUP2r 00 "NIPr 00 =&keep
-	"DUP2r 00 "EQUr 00 =&keep
-	"DUP2r 00 "NEQr 00 =&keep
-	"DUP2r 00 "GTHr 00 =&keep
-	"DUP2r 00 "LTHr 00 =&keep
-	"DUP2r 00 "ADDr 00 =&keep
-	"DUP2r 00 "SUBr 00 =&keep
-	"DUP2r 00 "MULr 00 =&keep
-	"DUP2r 00 "DIVr 00 =&keep
-	"DUP2r 00 "ANDr 00 =&keep
-	"DUP2r 00 "ORAr 00 =&keep
-	"DUP2r 00 "EORr 00 =&keep
 
 	( | Stash/copy two bytes from rst )
 	"STH2k 00 "OVRr 00 =&keep
@@ -982,6 +968,8 @@
 	"#00 00 "GTH 00 "?* 00 =&redundance
 	"SFT 00 "DUP 00 "ADD 00 =&redundance
 	"SFT2 00 "DUP2 00 "ADD2 00 =&redundance
+	"STH 00 "<noswpr> 00 "STHr 00 =&redundance
+	"STH2 00 "<noswp2r> 00 "STH2r 00 =&redundance
 
 	"ROT 00 "SWP 00 "ROT 00 =&swp
 	"ROT2 00 "SWP2 00 "ROT2 00 =&swp2
@@ -1019,6 +1007,8 @@
 	"{1} 00 "SWP 00 "STH 00 =&latestack
 	"{1} 00 "DEI 00 "STH 00 =&latestack
 	"{1} 00 "DEI2 00 "STH2 00 =&latestack
+	"STHr 00 "STHr 00 "SWP 00 =&latestack
+	"STH 00 "STH 00 "SWPr 00 =&latestack
 	"NIP 00 "{1} 00 "STR 00 =&eagerstack
 	"NIP 00 "{1} 00 "STZ 00 =&eagerstack
 	"NIP 00 "{1} 00 "DEO 00 =&eagerstack
@@ -1259,14 +1249,16 @@
 	=anyk-20/id =anyk-20/lut
 	=any2-2x/id =any2-2x/lut
 	=any-12/id =any-12/lut
-	=noswp/id =noswp/lut
-	=noswp2/id =noswp2/lut
 	=any1-11/id =any1-11/lut
 	=ari1-2x/id =ari1-2x/lut
 	=ari2-2x/id =ari2-2x/lut
-	=logic =logic/lut ] &end
+	=noswp/id =noswp/lut
+	=noswp2/id =noswp2/lut
+	=noswpr/id =noswpr/lut
+	=noswp2r/id =noswp2r/lut
+	=logic/id =logic/lut  ] &end
 
-@logic "<logic> 00
+@logic/id "<logic> 00
 	&lut [8
 	"GTH 00 "LTH 00 "EQU 00 "NEQ 00 ] 00
 	( consume 1 byte )
@@ -1351,6 +1343,16 @@
 	"GTH2 00 "LTH2 00 "EQU2 00 "NEQ2 00
 	"AND2 00 "ORA2 00 "EOR2 00 "NIP2 00
 	"SWP2 00 ] 00
+
+@noswpr/id "<noswpr> 00
+	&lut [8
+	"ADDr 00 "MULr 00 "EQUr 00 "NEQr 00
+	"ORAr 00 "ANDr 00 "EORr 00 ] 00
+
+@noswp2r/id "<noswp2r> 00
+	&lut [8
+	"ADD2r 00 "MUL2r 00 "EQU2r 00 "NEQ2r 00
+	"ORA2r 00 "AND2r 00 "EOR2r 00 ] 00
 
 @opcodes [8
 	"LIT "INC "POP "NIP "SWP "ROT "DUP "OVR
