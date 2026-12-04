@@ -1,0 +1,223 @@
+( 54K . csv2id3
+| usage: in.mp3 tags.csv out.mp3 )
+
+|00 @System/vector $2 &expansion $2 &wst $1 &rst $1 &metadata $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|10 @Console/vector $2 &read $5 &type $1 &write $1 &error $1
+|a0 @File/vector $2 &success $1 &success-lb $1 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
+|b0 @File2/vector $2 &success $1 &success-lb $1 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
+
+|000
+
+	@src/buf $c0
+
+|100
+
+@on-reset ( -> )
+	[ LIT2 03 -Console/type ] DEI AND ?{ ;dict/usage str/<error> !<quit> }
+	;src/on-console .Console/vector DEO2
+	BRK
+
+@<quit> ( -- )
+	#800f DEO
+	BRK
+
+(
+@|Src )
+
+@src/on-console ( -> )
+	[ LIT2 03 -Console/type ] DEI LTH ?{
+		.Console/read DEI DUP #0a NEQ ?{ POP #00 }
+		/<push>
+		BRK }
+	#0000 .Console/vector DEO2
+	;&buf main/<run> !<quit>
+
+@src/<push> ( c -- )
+	[ LIT2 00 &ptr -&buf ] INCk ,&ptr STR
+	STZ2
+	JMP2r
+
+(
+@|Main )
+
+@main/<run> ( in* -- )
+	DUP2 str/get-next DUP2 str/get-next LDAk ?{
+		POP2 POP2 POP2 ;dict/usage !str/<error> }
+	.File2/name DEO2
+	csv/<load>
+	tag/<build>
+	tag/<seal>
+	.File/name DEO2
+	;id3/hdr #000a file/<read>
+	[ LIT2 0a -File/success-lb ] DEI NEQ ?id3/<invalid>
+	;tag/hdr tag/get-length out/<write>
+	id3/is-tag ?{ ;id3/hdr #000a out/<write> !file/<copy> }
+	id3/get-tag-size file/<skip32> !file/<copy>
+
+(
+@|Csv )
+
+@csv/<load> ( name* -- )
+	.File/name DEO2
+	&>h
+		file/get-byte DUP ?{ POP JMP2r }
+		#0a NEQ ?/>h
+	;fields/buf
+	&>f
+		DUP2 /<field>
+		STH
+		#0100 ADD2 STHr ?{ POP2 JMP2r }
+		DUP2 ;fields/end NEQ2 ?/>f
+	POP2 JMP2r
+
+@csv/<field> ( dst* -- more )
+	DUP2 #00ff ADD2 ,&end STR2
+	STH2
+	&>c
+		file/get-byte DUP ?{ POP !/eol }
+		DUP #0a NEQ ?{ POP !/eol }
+		DUP #2c NEQ ?{ POP !/com }
+		DUP #1f GTH ?{ POP !/>c }
+	STH2kr [ LIT2 &end $2 ] LTH2 ?{ POP !/>c }
+	STH2kr STA
+	INC2r !/>c
+
+	&eol ( -- 0 )
+	POP2r #00 JMP2r
+
+	&com ( -- 1 )
+	POP2r #01 JMP2r
+
+(
+@|Tag )
+
+@tag/<build> ( -- )
+	;dict/ids ;fields/buf
+	&>f
+		OVR2 OVR2 /<frame>
+		#0100 ADD2 SWP2 #0004 ADD2 SWP2 OVR2 LDA ?/>f
+	POP2 POP2 JMP2r
+
+@tag/<frame> ( id* str* -- )
+	LDAk ?{ POP2 POP2 JMP2r }
+	STH2
+	( id ) LDAk /<push>
+	INC2 LDAk /<push>
+	INC2 LDAk /<push>
+	INC2 LDA /<push>
+	( size ) #00 /<push>
+	#00 /<push>
+	STH2kr str/get-end STH2kr SUB2 INC2 DUP2 #07 SFT2 NIP /<push>
+	NIP #7f AND /<push>
+	( flags ) #00 /<push>
+	#00 /<push>
+	( utf-8 ) #03 /<push>
+	STH2r !/<push-str>
+
+@tag/<push-str> ( str* -- )
+	LDAk DUP ?{ POP POP2 JMP2r }
+	/<push>
+	INC2 !/<push-str>
+
+@tag/<push> ( b -- )
+	[ LIT2 &ptr =&frames ] INC2k ,&ptr STR2
+	STA
+	JMP2r
+
+@tag/<seal> ( -- )
+	;&ptr LDA2 ;&frames SUB2 DUP2 #07 SFT2 NIP ;&hdr #0008 ADD2 STA
+	NIP #7f AND ;&hdr #0009 ADD2 STA
+	JMP2r
+
+@tag/get-length ( -- len* )
+	;&ptr LDA2 ;&hdr SUB2 JMP2r
+
+(
+@|Id3 )
+
+@id3/<invalid> ( -- )
+	;dict/invalid !str/<error>
+
+@id3/is-tag ( -- flag )
+	;&hdr LDA2 [ LIT2 "ID ] EQU2 #02 /get-byte LIT "3 EQU AND JMP2r
+
+@id3/get-byte ( i -- b )
+	#00 SWP ;&hdr ADD2 LDA JMP2r
+
+@id3/get-tag-size ( -- hi* lo* )
+	( | synchsafe )
+	( a ) #0006 /get-byte #50 SFT2
+	( b ) #0007 /get-byte #02 SFT2 ORA2
+	( c ) #0007 /get-byte #03 AND #e0 SFT2
+	( d ) #0008 /get-byte #70 SFT2 ORA2
+	( e ) #0009 /get-byte ORA2 JMP2r
+
+(
+@|Stdlib )
+
+@file/<read> ( dst* len* -- )
+	.File/length DEO2
+	.File/read DEO2
+	JMP2r
+
+@file/<skip> ( len* -- )
+	#0001 .File/length DEO2
+	&>s
+		ORAk ?{ POP2 JMP2r }
+		;&b .File/read DEO2
+		#0001 SUB2 !/>s
+	&b $1
+
+@file/<skip32> ( hi* lo* -- )
+	/<skip>
+	&>h
+		ORAk ?{ POP2 JMP2r }
+		#ffff /<skip>
+		#0001 /<skip>
+		#0001 SUB2 !/>h
+
+@file/get-byte ( -- b )
+	#0001 .File/length DEO2
+	;&b .File/read DEO2
+	.File/success-lb DEI ?{ #00 JMP2r }
+	;&b LDA JMP2r
+
+@file/<copy> ( -- )
+	&>k
+		;&buf #0100 /<read>
+		.File/success DEI2 ORAk ?{ POP2 JMP2r }
+		;&buf SWP2 out/<write> !/>k
+
+@out/<write> ( src* len* -- )
+	.File2/length DEO2
+	.File2/write DEO2
+	JMP2r
+
+@str/<error> ( str* -- )
+	LDAk DUP ?{ POP POP2 JMP2r }
+	#19 DEO
+	INC2 !/<error>
+
+@str/get-next ( str* -- next* )
+	LDAk ?{ INC2 JMP2r }
+	INC2 !/get-next
+
+@str/get-end ( str* -- end* )
+	LDAk ?{ JMP2r }
+	INC2 !/get-end
+
+(
+@|Assets )
+
+@dict/ids "TIT2 "TPE1 "TALB "TDRC "TRCK "TCON 00
+	&usage "Usage: 20 "csv2id3 20 "in.mp3 20 "tags.csv 20 "out.mp3 0a 00
+	&invalid "Invalid 20 "input 20 "file. 0a 00
+
+@tag/hdr "ID3 04 00 00 00 00 00 00 &frames $800
+
+@id3/hdr $a
+
+@file/buf $100
+
+@fields/buf $600 &end
+

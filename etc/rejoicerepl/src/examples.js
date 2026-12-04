@@ -74,12 +74,12 @@ examples.reversible_product=`( The inverse of a multiplication )
 
 [x^4 y^5]
 
-@mul ( x y -- x r t )
-	[r^x t]/y->mul
+@Mul ( x y -- x r t )
+	[r^x t]/y->Mul
 =>"r^{r} <> "
 
-@lum ( x r t -- x y )
-	y/[r^x t]->lum
+@Lum ( x r t -- x y )
+	y/[r^x t]->Lum
 =>"x^{x} y^{y}"
 `
 examples.gcd=`( A program to find the GCD of two numbers,
@@ -168,7 +168,7 @@ examples.sierpinski=`( Draw the Sierpiński Triangle )
 y4 y3 y2 y1 y0 width height^31
 
 @Rows ( width height -- )
-	c^width times^height ->pad @pad-ret
+	c^width times^height ->Pad @Pad-ret
 	@Cols ( c -- )
 		x^c/x^x []/x
 		y4/[c y4 x^16]->Cols=>"  " []/x^16
@@ -182,13 +182,14 @@ y4 y3 y2 y1 y0 width height^31
 	[width y1 y0]/[height y2]->Rows=>"\\n"
 	[width y2 y1 y0]/[height y3]->Rows=>"\\n"
 	[width y3 y2 y1 y0]/[height y4]->Rows=>"\\n"
-	->end
+	->End
 
-@pad ( times -- )
-	/times->pad=>" "
-	->pad-ret
+@Pad ( times -- )
+	/times->Pad=>" "
+	->Pad-ret
 
-@end`
+@End
+`
 examples.stack_machine=`( Operate a 3-cells stack machine )
 
 n^56 ( 56 )       [b^a a^n c^b]/[a^a b^b c^c n^n]

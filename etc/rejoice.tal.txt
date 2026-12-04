@@ -18,7 +18,8 @@
 @on-reset ( -> )
 	;meta #06 DEO2
 	( | Prefabs )
-	;dict/identity syms/find-alloc-force POP2
+	( id ) ;dict/identity syms/find-alloc-force POP2
+	( pc ) ;dict/pc syms/find-alloc-force POP2
 	( | Modes )
 	.Console/type DEI ?{ ;token/on-console-interactive .Console/vector DEO2
 		BRK }
@@ -29,7 +30,7 @@
 	( name ) "Rejoice 0a
 	( desc ) "A 20 "Rejoice 20 "Interpreter 0a
 	( auth ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( date ) "2 20 "Dec 20 "2026 0000
+	( date ) "4 20 "Dec 20 "2026 0000
 
 %char/is-dec ( c -- t ) {
 	LIT "0 SUB #0a LTH }
@@ -322,7 +323,9 @@
 
 @world/<eval> ( -- )
 	tote/<clear>
-	;&buf [ LIT2r 0001 ]
+	tote/<load-labels>
+	;&buf goto/<set-pc>
+	[ LIT2r 0001 ]
 	&>w
 		LDA2k ORA ?{
 			POP2 tote/<print>
@@ -335,11 +338,18 @@
 		DUP2 tote/apply STH
 		DUP2 fraction/<print>
 		#0a19 DEO
-		STHr goto/step INC2r !/>w
+		STHr goto/step goto/<set-pc>
+		INC2r !/>w
+
+@goto/<set-pc> ( addr* -- addr* )
+	DUP2 ;tote/buf+pc STA2
+	JMP2r
 
 @goto/step ( addr* applied -- addr* )
 	?{ !/next }
-	LDA2k LDA2 LDA2 ORAk ?{ POP2 !/next }
+	LDA2k LDA2 LDA2 ORAk ?{
+		POP2 DUP2 ;tote/buf+pc LDA2 NEQ2 ?{ !/next }
+		POP2 ;tote/buf+pc LDA2 JMP2r }
 	( self ) INC2k ORA ?{ POP2 JMP2r }
 	NIP2 label/get ORAk ?{ POP2 !world/get-ptr }
 	JMP2r
@@ -400,9 +410,10 @@
 	[ LIT2r ff00 ] /get-range
 	&>lp
 		LDA2k #0000 EQU2 ?{
-			OVRr STHr ?{ #2019 DEO }
-			LDA2k #00 STHkr item/<print-count-id>
-			LIT2r 00ff AND2r }
+			#00 STHkr symbol/is-hidden ?{
+				( Spacer ) OVRr STHr ?{ #2019 DEO }
+				( Name ) LDA2k #00 STHkr item/<print-count-id>
+				LIT2r 00ff AND2r } }
 		/next-cell INCr GTH2k ?/>lp
 	POP2 POP2 POP2r [ LIT2 "] 19 ] DEO
 	#2019 DEO
@@ -414,6 +425,17 @@
 		#0000 OVR2 STA2
 		/next-cell GTH2k ?/>lc
 	POP2 POP2 JMP2r
+
+@tote/<load-labels> ( -- )
+	;label/buf ,&src STR2
+	;label/buf syms/get-length ADD2 ,&end STR2
+	;&buf ,&dst STR2
+	&>ll
+		,&src LDR2 ,&end LDR2 NEQ2 ?{ JMP2r }
+		,&src LDR2 LDA2 ,&dst LDR2 STA2
+		,&src LDR2 INC2 INC2 ,&src STR2
+		,&dst LDR2 INC2 INC2 ,&dst STR2 !/>ll
+	&src $2 &end $2 &dst $2
 
 @queue/<take> ( item* -- )
 	LDA2k ORAk ?{
@@ -504,6 +526,9 @@
 (
 @|Dict )
 
+@symbol/is-hidden ( id* -- bool )
+	syms/get-name LDA [ LIT "A ] SUB #1a LTH JMP2r
+
 @symbol/is-spacer ( c c -- t )
 	DUP2 LIT2 "-> NEQ2 ?{ POP2 #01 JMP2r }
 	DUP2 LIT2 "=> NEQ2 ?{ POP2 #01 JMP2r }
@@ -580,6 +605,7 @@
 		INC2 !/>w
 
 @dict/identity "[] 00
+	&pc "PC 00
 	&reached-a 0a "Reached 20 "in 20 00
 	&reached-b 20 "steps, 20 "with 20 00
 	&reached-c 20 "symbols. 0a00
@@ -691,7 +717,7 @@
 	$200 &bufend
 
 @tote/buf ( length*, length*, length*.. )
-	$200 &bufend
+	$2 &buf+pc $200 &bufend
 
 @label/buf ( addr*, addr*, addr*, addr*.. )
 	$200 &bufend
