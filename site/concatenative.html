@@ -398,7 +398,7 @@ pigs: 3</pre>
 
 <p>A <code>@label</code> names a position in the program. Its symbol is given the encoded position of the fraction immediately following the label, and label values are loaded into the bag before evaluation. The reserved <code>PC</code> symbol and labels are resources: their values can be read through dynamic exponents just like other symbols.</p>
 
-<p>The small arrow <code>->Label</code> is shorthand for exchanging the pending program counter as part of the fraction. For example, <code>cat/dog-&gt;Finish</code> is equivalent to <code>cat PC^Finish/dog PC^PC</code>. For example, here is a FizzBuzz program:</p>
+<p>The small arrow <code>-&gt;Label</code> is shorthand for replacing the program counter with a new value. For example, <code>cat/dog-&gt;Finish</code> is equivalent to <code>[cat PC^Finish]/[dog PC^PC]</code>.</p>
 
 <pre>
 <b>@Loop</b> <i>( -- f b )</i>
@@ -413,12 +413,26 @@ pigs: 3</pre>
 <pre style='margin-top:-29px'>
 1, 2, Fizz, 4, Buzz, Fizz, 7, 8, Fizz, Buzz, 11, Fizz, 13, 14, FizzBuzz ..</pre>
 
-<p>The capitalization of labels is merely a convention. The default bag display omits symbols whose names begin with an uppercase letter, so <code>PC</code> and conventionally capitalized labels are normally hidden even though they remain in the bag.</p>
+<p>The reverse arrow <code>&lt;-Label</code> is the consuming counterpart of the small arrow: it jumps to the position held by <code>Label</code> and removes <code>Label</code> from the bag, so <code>&lt;-Ret</code> is equivalent to <code>PC^Ret/[PC^PC Ret^Ret]</code>. Because <code>PC</code> already points at the next fraction while a fraction is applied, <code>Ret^PC-&gt;Label</code> saves a return address and jumps in a single step, and <code>&lt;-Ret</code> spends it to come back.</p>
 
-<article>
-	<p>Argument binding might be the original sin of sequential thinking, it exists purely to route arguments into operands. Tacit programing removes that indirection by using order instead of names.</p>
-	<p>Finally, multiset programming gets rid of order itself.</p>
-</article>
+<pre>
+n^3 
+Ret^PC->Double <i>( Store Ret, jump to Double )</i>
+	=>"{n}\n"
+	->End
+<b>@Double</b> <i>( n -- n^2 )</i>
+	n^n
+	&lt;-Ret <i>( Jump to Ret, drain Ret )</i>
+<b>@End</b>
+</pre>
+<pre style='margin-top:-29px'>
+[n^3] Ret^PC->Double
+[n^3] n^n
+[n^6] &lt;-Ret
+[n^6] =>"{n}\n"
+6</pre>
+
+<p>The capitalization of labels is merely a convention. The default bag display omits symbols whose names begin with an uppercase letter, so <code>PC</code> and conventionally capitalized labels are normally hidden even though they remain in the bag.</p>
 
 <p>To dive deeper, have a look at the <a href='rejoice_devlog.html'>Rejoice devlog</a>.</p>
 
@@ -429,16 +443,22 @@ pigs: 3</pre>
 	<li><a href='https://lists.sr.ht/~rabbits/horadric' target='_blank'>Rewriting Mailing list</a></li>
 </ul>
 
-<q>[] es nihil, identitat. 
-/n es predecesor.<br />
-n es sucesor.</q>
+<article>
+	<p>Argument binding might be the original sin of sequential thinking, it exists purely to route arguments into operands. Tacit programing removes that indirection by using order instead of names.</p>
+	<p>Finally, multiset programming gets rid of order itself.</p>
+</article>
+
 
 <!--
 syntactically concatenative but semantically commutative
 -->
 
 <img src='../media/generic/rrrr.png' width='170'/>
-<h2>Forth is a programming language that uses two stacks and a dictionary of words.</h2>
+
+
+<q>[] es nihil, identitat. 
+/n es predecesor.<br />
+n es sucesor.</q><h2>Forth is a programming language that uses two stacks and a dictionary of words.</h2>
 
 <p>A Forth environment combines the compiler with an interactive shell, where the user defines and runs subroutines called words. Words can be tested, redefined, and debugged as the source is entered without recompiling or restarting the whole program.</p>
 
