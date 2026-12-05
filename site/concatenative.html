@@ -195,6 +195,8 @@ device</a>:</p>
 
 <p>A program is a sequence of instructions, separated by spaces, written in the <a href='notation.html'>postfix notation</a>. Each instruction is a fraction that corresponds to an exchange of resources on a <a href='multisets.html'>list of unsorted symbols</a>. The caret notation is used to represent multiple instances of a symbol. For example, <code>x^5</code> indicates five instances of x. The empty bag <code>[]</code> is identity; <code>x/[]</code> always applies, and <code>[]/x</code> only applies when <code>x</code> is found in the bag.</p>
 
+<p>The bag carries the evaluator's <i>program counter</i>, <code>PC</code> is an invisible resource whose value identifies the next execution position and each <a href='#labels'>label</a> is a symbol whose count identifies its position in the program. These are ordinary entries in the bag, not a separate control-flow mechanism.</p>
+
 <pre>
 3 4 + 2 - . <i style='float:right'>( In Forth )</i>
 </pre>
@@ -202,7 +204,7 @@ device</a>:</p>
 n^3 n^4 /n^2 =>{n}<i style='float:right'>( In Rejoice )</i>
 </pre>
 
-<p>Evaluation consists of applying each fraction in a sequence, when the contents of the denominator are found in the bag: these are removed from the bag and the contents of the numerator are added to the bag; otherwise the fraction is skipped having had no effect.</p>
+<p>Evaluation consists of applying the fraction found at the address equal to the value of the <code>PC</code>, when the contents of the denominator are found in the bag: these are removed from the bag and the contents of the numerator are added to the bag; otherwise the fraction is skipped having had no effect. </p>
 
 <pre>
 [cat bat rat^2]      <i>( I have 1 cat, 1 bat and 2 rats )</i>
@@ -394,7 +396,9 @@ pigs: 3</pre>
 
 <h3 id='labels'>Labels</h3>
 
-<p>A @label is a special syntax that represents position in the program. A fraction can point to that label and continue execution there if the fraction fires. The capitalization of labels is merely a convention. For example, here is a FizzBuzz program:</p>
+<p>A <code>@label</code> names a position in the program. Its symbol is given the encoded position of the fraction immediately following the label, and label values are loaded into the bag before evaluation. The reserved <code>PC</code> symbol and labels are resources: their values can be read through dynamic exponents just like other symbols.</p>
+
+<p>The small arrow <code>->Label</code> is shorthand for exchanging the pending program counter as part of the fraction. For example, <code>cat/dog-&gt;Finish</code> is equivalent to <code>cat PC^Finish/dog PC^PC</code>. For example, here is a FizzBuzz program:</p>
 
 <pre>
 <b>@Loop</b> <i>( -- f b )</i>
@@ -408,6 +412,8 @@ pigs: 3</pre>
 </pre>
 <pre style='margin-top:-29px'>
 1, 2, Fizz, 4, Buzz, Fizz, 7, 8, Fizz, Buzz, 11, Fizz, 13, 14, FizzBuzz ..</pre>
+
+<p>The capitalization of labels is merely a convention. The default bag display omits symbols whose names begin with an uppercase letter, so <code>PC</code> and conventionally capitalized labels are normally hidden even though they remain in the bag.</p>
 
 <article>
 	<p>Argument binding might be the original sin of sequential thinking, it exists purely to route arguments into operands. Tacit programing removes that indirection by using order instead of names.</p>
