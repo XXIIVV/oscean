@@ -186,12 +186,12 @@
 @label/<parse-quote> ( ztr -- )
 	INC LDZk ?{ POP JMP2r }
 	DUP token/<find-jump>
-	ORAk ?{ POP2 world/get-ptr }
+	ORAk ?{ POP2 world/get-ptr world/enc }
 	;token/jump STA2
 	world/<push-scope> !token/<parse-fraction>
 
 @label/<parse> ( ztr -- )
-	#00 SWP INC syms/find-alloc /get-addr world/get-ptr SWP2 STA2
+	#00 SWP INC syms/find-alloc /get-addr world/get-ptr world/enc SWP2 STA2
 	JMP2r
 
 (
@@ -337,10 +337,16 @@
 			syms/get-length #01 SFT2 #0002 SUB2 u16/<print-dec>
 			;dict/reached-c !str/<print> }
 		tote/<print>
-		DUP2 fraction/next tote/<set-pc>
+		DUP2 fraction/next /enc tote/<set-pc>
 		DUP2 tote/apply POP DUP2 fraction/<print>
 		#0a19 DEO
 		POP2 tote/get-pc INC2r !/>w
+
+@world/enc ( addr* -- pc* )
+	;&buf SUB2 #01 SFT2 INC2 JMP2r
+
+@world/dec ( pc* -- addr* )
+	#0001 SUB2 #10 SFT2 ;&buf ADD2 JMP2r
 
 @fraction/next ( addr* -- next* )
 	LDA2 LDA2 INC2 INC2 JMP2r
@@ -365,8 +371,8 @@
 	JMP2r
 
 @tote/get-pc ( -- addr* )
-	/pc LDA2 DUP2 ;world/buf LTH2 ?{
-		DUP2 world/get-ptr GTH2 ?{ JMP2r } }
+	/pc LDA2 ORAk ?{ POP2 !world/get-ptr }
+	DUP2 world/get-ptr world/enc GTH2 ?{ !world/dec }
 	POP2 !world/get-ptr
 
 @tote/<load-labels> ( -- )
@@ -726,4 +732,4 @@
 
 @world/buf ( id*, count*, id*, count*.. )
 
-|7ffe &bufend 
+|fffe &bufend 
