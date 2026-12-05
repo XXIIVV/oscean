@@ -202,7 +202,7 @@
 	( >> )
 
 @item/<print-count-id> ( count* name* -- )
-	syms/<print-count-id>
+	syms/get-name str/<print>
 	DUP2 #0002 LTH2 ?{
 		[ LIT2 "^ 19 ] DEO
 		OVR #80 AND ?{
@@ -256,9 +256,45 @@
 	LDZ2k ;inf/glyph NEQ2 ?{ INC INC ;inf JMP2r }
 	DUP symbol/walk #00 ROT syms/find-alloc #8000 ORA2 JMP2r
 
+%fraction/num ( f* -- to* from* ) {
+	LDA2k SWP2 INC2 INC2 }
+
+%fraction/den ( f* -- to* from* ) {
+	LDA2 LDA2k SWP2 INC2 INC2 }
+
+%fraction/effect ( f* -- str* ) {
+	LDA2 LDA2 LDA2 }
+
+%fraction/next ( addr* -- next* ) {
+	LDA2 LDA2 INC2 INC2 }
+
+@fraction/<apply> ( f* -- )
+	( | take )
+	queue/<reset>
+	DUP2 /den
+	&>lac
+		DUP2 queue/<take>
+		item/next GTH2k ?/>lac
+	POP2 POP2
+	( | validate )
+	queue/can-apply ?{ POP2 JMP2r }
+	( | effect )
+	DUP2 /<effect>
+	( | put )
+	DUP2 /num
+	&>lap
+		DUP2 queue/<put>
+		item/next GTH2k ?/>lap
+	POP2 POP2 POP2 !queue/<apply>
+
+@fraction/<effect> ( f* -- )
+	/effect ORAk ?{ POP2 JMP2r }
+	str/<set-print>
+	str/<print> !str/<set-debug>
+
 @fraction/<print> ( addr* -- )
 	DUP2 /<print-bags>
-	LDA2 LDA2 LDA2 ORAk ?{ POP2 JMP2r }
+	/effect ORAk ?{ POP2 JMP2r }
 	[ LIT2 "= 19 ] DEO
 	[ LIT2 "> 19 ] DEO
 	[ LIT2 "" 19 ] DEO
@@ -266,11 +302,10 @@
 	[ LIT2 "" 19 ] DEO
 	JMP2r
 
-@fraction/<print-bags> ( addr* -- )
-	( num ) LDA2k OVR2 INC2 INC2 bag/<print>
-	LDA2 INC2k INC2 LDA2 ORA ?{ POP2 JMP2r }
-	( den is not [] ) [ LIT2 "/ 19 ] DEO
-	( den ) LDA2k SWP2 INC2 INC2
+@fraction/<print-bags> ( f* -- )
+	DUP2 /num bag/<print>
+	/den DUP2 LDA2 ORA ?{ POP2 POP2 JMP2r }
+	[ LIT2 "/ 19 ] DEO
 	( >> )
 
 @bag/<print> ( to* from* -- )
@@ -325,8 +360,7 @@
 	JMP2r
 
 @world/<eval> ( -- )
-	tote/<clear>
-	tote/<load-labels>
+	tote/<reset>
 	;&buf [ LIT2r 0001 ]
 	&>w
 		LDA2k ORA ?{
@@ -338,7 +372,8 @@
 			;dict/reached-c !str/<print> }
 		tote/<print>
 		DUP2 fraction/next /enc tote/<set-pc>
-		DUP2 tote/apply POP DUP2 fraction/<print>
+		DUP2 fraction/<apply>
+		DUP2 fraction/<print>
 		#0a19 DEO
 		POP2 tote/get-pc INC2r !/>w
 
@@ -347,9 +382,6 @@
 
 @world/dec ( pc* -- addr* )
 	#0001 SUB2 #10 SFT2 ;&buf ADD2 JMP2r
-
-@fraction/next ( addr* -- next* )
-	LDA2 LDA2 INC2 INC2 JMP2r
 
 (
 @|Tote )
@@ -366,6 +398,13 @@
 %tote/pc ( -- addr* ) {
 	;tote/buf INC2 INC2 }
 
+@tote/<reset> ( -- )
+	/get-range
+	&>lr
+		DUP2 ;&buf SUB2 ;label/buf ADD2 LDA2 OVR2 STA2
+		/next-cell GTH2k ?/>lr
+	POP2 POP2 JMP2r
+
 @tote/<set-pc> ( pc* -- )
 	/pc STA2
 	JMP2r
@@ -375,41 +414,9 @@
 	DUP2 world/get-ptr world/enc GTH2 ?{ !world/dec }
 	POP2 !world/get-ptr
 
-@tote/<load-labels> ( -- )
-	;label/buf DUP2 syms/get-length ADD2 SWP2
-	&>ll
-		LDA2k OVR2 ;label/buf SUB2 ;&buf ADD2 STA2
-		INC2 INC2 GTH2k ?/>ll
-	POP2 POP2 JMP2r
-
 @tote/get-register ( item* -- item* value* )
 	INC2k INC2 LDA2 OVR #80 AND ?{ JMP2r }
 	syms/mask-id /get-addr LDA2 JMP2r
-
-@tote/apply ( fraction* -- success )
-	( | take )
-	queue/<reset>
-	LDA2k LDA2k SWP2 /next-cell
-	&>lac
-		DUP2 queue/<take>
-		item/next GTH2k ?/>lac
-	POP2 POP2
-	( | validate )
-	queue/can-apply ?{ POP2 #00 JMP2r }
-	( | effect )
-	DUP2 /<effect>
-	( | put )
-	LDA2k OVR2 /next-cell
-	&>lap
-		DUP2 queue/<put>
-		item/next GTH2k ?/>lap
-	POP2 POP2 POP2 queue/<apply>
-	#01 JMP2r
-
-@tote/<effect> ( fraction* -- )
-	LDA2 LDA2 LDA2 ORAk ?{ POP2 JMP2r }
-	str/<set-print>
-	str/<print> !str/<set-debug>
 
 @tote/get-range ( -- to* from* )
 	( from* ) ;&buf
@@ -431,13 +438,6 @@
 	POP2 POP2 POP2r [ LIT2 "] 19 ] DEO
 	#2019 DEO
 	JMP2r
-
-@tote/<clear> ( -- )
-	/get-range
-	&>lc
-		#0000 OVR2 STA2
-		/next-cell GTH2k ?/>lc
-	POP2 POP2 JMP2r
 
 @queue/<take> ( item* -- )
 	LDA2k ORAk ?{
@@ -591,9 +591,6 @@
 		POP2 ,&+ptr STR2
 		STA2 }
 	NIP2 ;&buf SUB2 #01 SFT2 JMP2r
-
-@syms/<print-count-id> ( id* -- )
-	/get-name !str/<print>
 
 @dict/alloc ( src* -- ptr* )
 	,&+ptr LDR2 SWP2
