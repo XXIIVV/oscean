@@ -129,25 +129,35 @@
 	world/<pop-scope> !/<parse-effect>
 
 @token/<find-jump> ( ztr -- count* )
+	[ LIT2 00 _&drain ] STR
 	&>wj
-		LDZ2k LIT2 "-> NEQ2 ?{
-			INC INC #00 SWP syms/find-alloc #8000 ORA2 JMP2r }
+		LDZ2k LIT2 "-> NEQ2 ?{ !/<take> }
+		LDZ2k LIT2 "<- NEQ2 ?{
+			[ LIT2 01 _&drain ] STR !/<take> }
 		LDZk ?{ POP #0000 JMP2r }
 		LDZ2k LIT2 "=> NEQ2 ?{ POP #0000 JMP2r }
 		INC !/>wj
+
+@token/<push-den> ( -- )
+	,&jump LDR2 ORAk ?{
+		( jump ) POP2 JMP2r }
+	world/<drop-identity>
+	#8001 #0001 world/<push-count-id>
+	[ LIT &drain $1 ] ?{
+		( jump ) POP2 JMP2r }
+	DUP2 syms/mask-id !world/<push-count-id>
+
+@token/<take> ( ztr -- count* )
+	INC INC #00 SWP syms/find-alloc #8000 ORA2 JMP2r
 
 @token/<push-num> ( -- )
 	[ LIT2 &jump $2 ] ORAk ?{ POP2 JMP2r }
 	world/<drop-identity>
 	#0001 !world/<push-count-id>
 
-@token/<push-den> ( -- )
-	,&jump LDR2 ORA ?{ JMP2r }
-	world/<drop-identity>
-	#8001 #0001 !world/<push-count-id>
-
 @token/<parse-effect> ( ztr -- )
 	LDZ2k LIT2 "-> NEQ2 ?{ INC INC symbol/walk }
+	LDZ2k LIT2 "<- NEQ2 ?{ INC INC symbol/walk }
 	LDZ2k LIT2 "=> NEQ2 ?{
 		INC INC /<compile-string>
 		#00 SWP dict/alloc !world/<push> }
@@ -533,6 +543,7 @@
 
 @symbol/is-spacer ( c c -- t )
 	DUP2 LIT2 "-> NEQ2 ?{ POP2 #01 JMP2r }
+	DUP2 LIT2 "<- NEQ2 ?{ POP2 #01 JMP2r }
 	DUP2 LIT2 "=> NEQ2 ?{ POP2 #01 JMP2r }
 	POP
 	( | .. )
