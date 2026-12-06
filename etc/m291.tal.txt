@@ -46,7 +46,7 @@
 	( name ) "m291 0a
 	( desc ) "Audio 20 "Player 0a
 	( auth ) "By 20 "Linvega 20 "& 20 "d6 0a
-	( date ) "16 20 "Nov 20 "2026 00
+	( date ) "6 20 "Dec 20 "2026 00
 	( . ) 02
 	( - ) 83 =appicon
 	( - ) a0 =manifest/dat
@@ -298,7 +298,7 @@
 	.&id LDZ
 	( >> )
 
-@selection/<pick> ( alt id -- )
+@selection/<pick> ( id -- )
 	DUP .lines/folders LDZ LTH ?/<pick-folder>
 	.lines/folders LDZ SUB DUP .lines/tracks LDZ LTH ?/<pick-track>
 	POP JMP2r
@@ -437,7 +437,11 @@
 	#0070 .Screen/x DEO2
 	#0050 .Screen/y DEO2
 	[ LIT2 36 -Screen/auto ] DEO
-	;play-icn #00 [ LIT2 01 -controls/paused ] LDZ AND #70 SFT2 ADD2 .Screen/addr DEO2
+	.&paused LDZ ?{
+		;&paused-chr .Screen/addr DEO2
+		[ LIT2 81 -Screen/sprite ] DEOk DEOk DEOk DEO
+		JMP2r }
+	;&play-icn .Screen/addr DEO2
 	[ LIT2 01 -Screen/sprite ] DEOk DEOk DEOk DEO
 	JMP2r
 
@@ -481,7 +485,7 @@
 @controls/<incr-volume> ( -- )
 	.&volume LDZ
 	( clamp ) DUP #05 LTH ?{ POP JMP2r }
-	INC DUP !/<set-volume>
+	INC !/<set-volume>
 
 @controls/<set-volume> ( volume -- )
 	DUP .&volume STZ
@@ -585,10 +589,9 @@
 	( CELLSIZE ) #70 SFT2 ADD2 !files/<sort>
 
 @folders/<push> ( str* -- )
-	DUP2 llen #003f LTH2 ?{ POP2 JMP2r }
+	DUP2 llen #007f LTH2 ?{ POP2 JMP2r }
 	;&buf [ LIT2 00 -lines/folders ] LDZ
-	( | max folders = 3000 / 80 = 60 )
-	DUP #60 LTH ?{ POP POP2 JMP2r }
+	( clamp ) DUP #40 LTH ?{ POP2 POP2 POP2 JMP2r }
 	( CELLSIZE ) #70 SFT2 ADD2 str/<copy-line>
 	.lines/folders LDZ INC .lines/folders STZ
 	JMP2r
@@ -645,7 +648,7 @@
 	( CELLSIZE ) #007f LTH2 ?{ POP2 JMP2r }
 	;&buf [ LIT2 00 -lines/tracks ] LDZ
 	( | max tracks = 80 )
-	DUP #80 LTH ?{ POP JMP2r }
+	DUP #80 LTH ?{ POP2 POP2 POP2 JMP2r }
 	( CELLSIZE ) #70 SFT2 ADD2 str/<copy-line>
 	.lines/tracks LDZ INC .lines/tracks STZ
 	JMP2r
@@ -816,7 +819,8 @@
 	( >> )
 
 @progress/<draw-force> ( x* -- )
-	DUP2 ,&last STR2
+	( clamp ) #00e5 LTH2k [ JMP SWP2 ] POP2
+	( store ) DUP2 ,&last STR2
 	[ LIT2 15 -Screen/auto ] DEO
 	( | overlay )
 	#0008 .Screen/x DEO2
@@ -835,7 +839,7 @@
 	;&right-icn .Screen/addr DEO2
 	DEOr
 	( | fill )
-	[ LIT2r 05 -Screen/sprite ] #0000
+	[ LIT2r 0a -Screen/sprite ] #0000
 	&>l
 		DUP2 #0006 ADD2 .Screen/x DEO2
 		;&fill-icn .Screen/addr DEO2
@@ -1433,16 +1437,7 @@
 	&fill-icn [
 	0000 0003 0f0f 1f1f 1f1f 0f0f 0300 0000 0000 00c0 f0f0 f8f8 f8f8 f0f0 c000 0000 ]
 
-@play-icn [8
-	0000 0000 0102 0408 0000 1f60 8000 0000
-	0000 f806 0100 0000 0000 0000 8040 2010
-	0810 1020 2020 2020 0000 001e 1e1e 1e1e
-	0000 0078 7878 7878 1008 0804 0404 0404
-	2020 2020 2010 1008 1e1e 1e1e 1e00 0000
-	7878 7878 7800 0000 0404 0404 0408 0810
-	0804 0201 0000 0000 0000 0080 601f 0000
-	0000 0001 06f8 0000 1020 4080 0000 0000 ]
-	( active ) [8
+@controls/play-icn [8
 	0000 0000 0102 050a 0000 1f60 9f60 8000
 	0000 f806 f906 0100 0000 0000 8040 a050
 	0a14 1428 2828 2828 0000 000c 0f0f 0f0f
@@ -1451,6 +1446,24 @@
 	fcf0 c000 0000 0000 1414 1414 1428 2850
 	0a05 0201 0000 0000 0080 609f 601f 0000
 	0001 06f9 06f8 0000 50a0 4080 0000 0000 ]
+
+@controls/paused-chr [8
+	0000 0000 0102 0408 0000 0000 0001 0307
+	0000 1f60 8000 0000 0000 001f 7fff ffff
+	0000 f806 0100 0000 0000 00f8 feff ffff
+	0000 0000 8040 2010 0000 0000 0080 c0e0
+	0810 1020 2020 2020 070f 0f1f 1f1f 1f1f
+	0000 001e 1e1e 1e1e ffff ffe1 e1e1 e1e1
+	0000 0078 7878 7878 ffff ff87 8787 8787
+	1008 0804 0404 0404 e0f0 f0f8 f8f8 f8f8
+	2020 2020 2010 1008 1f1f 1f1f 1f0f 0f07
+	1e1e 1e1e 1e00 0000 e1e1 e1e1 e1ff ffff
+	7878 7878 7800 0000 8787 8787 87ff ffff
+	0404 0404 0408 0810 f8f8 f8f8 f8f0 f0e0
+	0804 0201 0000 0000 0703 0100 0000 0000
+	0000 0080 601f 0000 ffff ff7f 1f00 0000
+	0000 0001 06f8 0000 ffff fffe f800 0000
+	1020 4080 0000 0000 e0c0 8000 0000 0000 ]
 
 @controls/repeat-icn [
 	0000 000f 1f18 1000 0010 18fc fc18 1000 0008 183f 3f18 0800 0008 18f8 f000 0000

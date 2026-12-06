@@ -70,7 +70,7 @@
 	;&image-type LDA #02 SUB #02 LTH ?{ !/fail }
 	;&w LDA2 #0401 LTH2 ?{ !/fail }
 	;&h LDA2 #03c1 LTH2 ?{ !/fail }
-	;&depth LDA #03 SFT DUP #02 NEQ ?{ !/fail }
+	;&depth LDA #03 SFT DUP #02 NEQ ?{ POP !/fail }
 	;&bpp STA
 	( | skip image id )
 	#00 ;&id-length LDA .File/length DEO2
@@ -90,7 +90,7 @@
 @tga/fail ( -- )
 	;dict/err str/<print>
 	#010f DEO
-	BRK
+	JMP2r
 
 @tga/<convert> ( -- )
 	[ LIT2r =&raw ] #0000
@@ -154,10 +154,10 @@
 (
 @|Bouquet! )
 
-%grid/get-addr ( addr* -- addr* ) {
+%grid/get-addr ( x* y* -- addr* ) {
 	#05 SFT2 ORA2 #10 SFT2 ;grid/heads ADD2 #0042 ADD2 }
 
-%grid/cell ( x* y* -- head-slot* ) {
+%grid/cell ( dot* -- dot* slot* ) {
 	LDA2k OVR2 INC2 INC2 LDA2 #ffe0 AND2 SWP2 grid/get-addr }
 
 %grid/<insert> ( dot* -- ) {
@@ -215,10 +215,9 @@
 				POP2 #0004 ADD2 LDA2 !/>w2 }
 		,&best STR2
 		DUP2 ,&hit STR2
-		&resume ( p* -- )
 		#0004 ADD2 LDA2 !/>w
 
-@dot/diff ( a* b* -- |a-b|* )
+@dot/diff ( a* b* -- res* )
 	LTH2k ?{ SUB2 JMP2r }
 	SWP2 SUB2 JMP2r
 

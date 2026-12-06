@@ -63,13 +63,13 @@
 	( ) "Left 0a
 	( ) "A 20 "Text 20 "Editor 0a
 	( ) "By 20 "Hundred 20 "Rabbits 0a
-	( ) "1 20 "Dec 20 "2026 00
-	( . ) 02
+	( ) "6 20 "Dec 20 "2026 00
+	( . ) 03
 	( - ) 56 =Varvara/version
 	( - ) 83 =appicon
+	( - ) a0 =manifest/dat
 
-@manifest/dat ( . )
-	={ =dict/left
+@manifest/dat _{ =dict/left
 	( - ) 01 "n =file/<new> =dict/new
 	( - ) 01 "r =path/trap =dict/rename
 	( - ) 01 "o =file/<reopen> =dict/open
@@ -77,7 +77,7 @@
 	( - ) 01 "p =file/<send> =dict/send
 	( - ) 01 "b =file/<build> =dict/build
 	( - ) 01 "q =file/exit =dict/exit }
-	={ =dict/edit
+	_{ =dict/edit
 	( - ) 01 "c =snarf/<copy> =dict/copy
 	( - ) 01 "v =snarf/<paste> =dict/paste
 	( - ) 05 "V =snarf/<paste-binary> =dict/paste-binary
@@ -85,18 +85,18 @@
 	( - ) 00 08 =erase =dict/erase
 	( - ) 00 7f =delete =dict/delete
 	( - ) 01 "u =request/unix =dict/request }
-	={ =dict/go
+	_{ =dict/go
 	( - ) 01 "/ =path/pop-folder =dict/directory
 	( - ) 01 0d =path/push-selection =dict/selection }
-	={ =dict/find
+	_{ =dict/find
 	( - ) 01 20 =search/capture-word =dict/symbol
 	( - ) 01 "f =search/capture =dict/selection }
-	={ =dict/select
+	_{ =dict/select
 	( - ) 01 "a =sel/<select-all> =dict/all
 	( - ) 01 09 =sel/<select-word> =dict/word
 	( - ) 01 "l =sel/<select-line> =dict/line
 	( - ) 00 1b =reset-each =dict/reset }
-	={ =dict/format
+	_{ =dict/format
 	( - ) 01 "t =format/strip =dict/strip
 	( - ) 01 "i =format/trim =dict/trim
 	( - ) 01 "y =format/clip =dict/clip
@@ -105,13 +105,13 @@
 	( - ) 00 00 =format/uc =dict/uppercase
 	( - ) 00 09 =sel/<tab> =dict/tab
 	( - ) 04 09 =sel/<untab> =dict/untab }
-	={ =dict/view
+	_{ =dict/view
 	( - ) 01 "h =highlight/toggle =dict/highlight
 	( - ) 05 "D =nav/toggle-categories =dict/categories
 	( - ) 01 "d =nav/toggle-sidebar =dict/navbar
 	( - ) 01 "m =window/toggle-expand =dict/expand
 	( - ) 00 00 =theme/<reset> =dict/reset-theme }
-	$1
+	00
 
 (
 @|macros )
@@ -1708,13 +1708,13 @@
 	[ LITr -Mouse/x ] DEI2r #000b STH2k .&anchor STZ2
 	;manifest/dat
 	&>wt
-		INC2k INC2 LDA2 ank/get-strw #000b ADD2 STH2
+		INC2k LDA2 ank/get-strw #000b ADD2 STH2
 		ADD2r GTH2kr STHr ?{
 			POP2r POP2r
 			( exit ) DUP2 .&cat LDZ2 NEQ2 ?{ POP2 #ffff ;&on-exit-cat !/<open> }
 			( open ) ;&on-open-cat /<open> !/<draw-subs> }
 		DUP2r [ LITr -&anchor ] STZ2r
-		LDA2 LDAk ?/>wt
+		manifest/next LDAk ?/>wt
 	POP2r POP2r POP2 JMP2r
 
 @menu/<hover-sub> ( id -- )
@@ -1722,9 +1722,9 @@
 	.&sub STZ !/<draw-subs>
 
 @menu/<touch-sub> ( id -- )
-	DUP .&cat LDZ2 LDA2k SWP2 SUB2 #0004 SUB2 #0006 DIV2 NIP LTH ?{
+	DUP .&cat LDZ2 DUP2 manifest/next SWP2 SUB2 #0003 SUB2 #0006 DIV2 NIP LTH ?{
 		( outside ) POP #ffff ;&on-exit-sub !/<open> }
-	#00 SWP #0006 MUL2 #0004 ADD2 .&cat LDZ2 INC2 INC2 ADD2 LDA2
+	#00 SWP #0006 MUL2 #0005 ADD2 .&cat LDZ2 ADD2 LDA2
 	( * ) JSR2 #ffff ;&on-exit-sub !/<open>
 
 @menu/<init> ( -- )
@@ -1745,20 +1745,18 @@
 	( | border )
 	#0000 #001a Screen/<set-pos>
 	[ LIT2 05 -Screen/width ] DEI2 #03 SFT2 SUB ;&line-icn #01 <draw-times>
-	( >> )
-
-@menu/<draw-cats> ( -- )
+	( | Cats )
 	#000c #0004 Screen/<set-pos>
 	.&cat LDZ2 ;manifest/dat
 	&>wdc
 		EQU2k STH
-		INC2k INC2 LDA2 STHr /<draw-cat>
-		LDA2 LDAk ?/>wdc
+		INC2k LDA2 STHr /<draw-cat>
+		manifest/next LDAk ?/>wdc
 	POP2 POP2 JMP2r
 
 @menu/<draw-subs> ( -- )
 	.&anchor LDZ2 #0006 ADD2 #001c Screen/<set-pos>
-	[ LITr 00 ] .&cat LDZ2 LDA2k SWP2 #0004 ADD2
+	[ LITr 00 ] .&cat LDZ2 DUP2 manifest/next SWP2 #0003 ADD2
 	&>loc
 		DUP2 STHkr .&sub LDZ EQU /<draw-sub>
 		INCr #0006 ADD2 GTH2k ?/>loc
@@ -1820,13 +1818,16 @@
 	,&bk STR2
 	;&dat
 	&>cat
-		LDA2k OVR2 #0004 ADD2
+		DUP2 LDAk #00 SWP INC ADD2 SWP2 #0003 ADD2
 		&>opt
 			LDA2k [ LIT2 &bk $2 ] NEQ2 ?{
-				NIP2 NIP2 INC2 INC2 LDA2 JMP2r }
+				NIP2 INC2 INC2 LDA2 JMP2r }
 			#0006 ADD2 GTH2k ?/>opt
-		POP2 POP2 LDA2 LDAk ?/>cat
+		POP2 INC2 LDAk ?/>cat
 	POP2 #ffff JMP2r
+
+@manifest/next ( cat* -- next* )
+	LDAk #00 SWP INC INC ADD2 JMP2r
 
 @<draw-times> ( color times addr* auto -- )
 	.Screen/auto DEO

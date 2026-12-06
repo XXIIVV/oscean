@@ -106,17 +106,18 @@
 
 @macros/<reset> ( -- )
 	;&mem ;&+ptr STA2
-	#0000 ;&mem STA2
 	JMP2r
 
 @refs/<reset> ( -- )
 	;&mem ;&+ptr STA2
-	#0000 ;&mem STA2
 	JMP2r
 
 @syms/<reset> ( -- )
 	;&mem ;&ptr STA2
-	#0000 ;&mem STA2
+	JMP2r
+
+@dict/<reset> ( -- )
+	;&mem ;&+ptr STA2
 	JMP2r
 
 @assembly/<start> ( -- )
@@ -125,6 +126,7 @@
 	syms/<reset>
 	lambda/<reset>
 	macros/<reset>
+	dict/<reset>
 	standard/<bind>
 	/<init>
 	;src/buf token/<stream>
@@ -260,10 +262,10 @@
 	;&assemble !assembly/<set>
 
 @standard/assemble ( t* -- )
-	( hex ) str/is-hex ?rom/<write-rawhex>
-	( opc ) opcodes/is-opcode ?rom/<write-opcode>
 	LDZk runes/find INC2k ORA ?{
 		POP2
+		( hex ) str/is-hex ?rom/<write-rawhex>
+		( opc ) opcodes/is-opcode ?rom/<write-opcode>
 		( mac ) macros/find-name INC2k ORA ?macros/<write>
 		POP2
 		( imm ) !runes/litjsi }
@@ -595,9 +597,8 @@
 	str/len INC ,&len STR
 	,&ptr LDR2 ;&mem
 	&>lfn
-		DUP2 #0003 ADD2 LDAk ?{
-			POP2 POP2 POP2 #ffff JMP2r }
-		LDAk [ LIT &len $1 ] NEQ ?{
+		GTH2k ?{ POP2 POP2 #ffff JMP2r }
+		DUP2 #0003 ADD2 LDAk [ LIT &len $1 ] NEQ ?{
 			INC2k LDA2 [ LIT2 &name $2 ] str/cmp ?/found }
 		POP2 /next-sym !/>lfn
 

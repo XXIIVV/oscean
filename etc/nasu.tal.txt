@@ -5,7 +5,7 @@
 |20 @Screen/vector $2 &width $2 &height $2 &auto $1 &pad $1 &x $2 &y $2 &addr $2 &pixel $1 &sprite $1
 |80 @Controller/vector $2 &button $1 &key $1
 |90 @Mouse/vector $2 &x $2 &y $2 &state $1 &chord $1
-|a0 @File/vector $2 &success $2 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
+|a0 @File/vector $2 &success $1 &success-lb $1 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
 
 |000
 
@@ -31,9 +31,7 @@
 	( | meta )
 	;meta #06 DEO2
 	( | theme )
-	#079f .System/r DEO2
-	#0d7f .System/g DEO2
-	#0cdf .System/b DEO2
+	theme/<load>
 	( | size )
 	#012e .Screen/width DEO2
 	#00f0 .Screen/height DEO2
@@ -60,7 +58,7 @@
 	.frame/x1 LDZ2 #00bf ADD2 .frame/y1 LDZ2 #0048 #002f ;dataview <set-size>
 	.tileview/x1 LDZ2 .tileview/y2 LDZ2 #0008 ADD2 .frame/width LDZ2 #0008 ;toolview <set-size>
 	( | static drawings )
-	load-theme <draw-once>
+	<draw-once>
 	( | begin )
 	file-new <draw-menu>
 	untrap BRK
@@ -70,7 +68,7 @@
 	"Nasu 0a
 	( details ) "A 20 "Sprite 20 "Editor 0a
 	( author ) "By 20 "Hundred 20 "Rabbits 0a
-	( date ) "11 20 "Mar 20 "2026 00 01
+	( date ) "6 20 "Dec 20 "2026 00 01
 	( icon ) 83 =appicon
 
 @manifest ( ... )
@@ -82,7 +80,7 @@
 	( - ) 00 00 =file-open-mono "OpenMono $1
 	( - ) 01 "s =file-save "Save $1
 	( - ) 00 00 =file-save-mono "SaveMono $1
-	( - ) 01 "p =save-theme "SaveTheme $1
+	( - ) 01 "p =theme/<save> "SaveTheme $1
 	( - ) 01 "q =exit "Exit $1
 	( > ) 0a "Edit $1
 	( - ) 01 "c =edit-copy-chr "Copy $1
@@ -181,7 +179,7 @@
 
 @on-mouse ( -> )
 	.Mouse/y DEI2 #000c LTH2 ?trap-menu
-	( color ) [ LIT2 42 -Mouse/state ] DEI #00 NEQ ADD
+	( color ) #41
 	( addr* ) ;brush-icn #00 .settings/tool LDZ #30 SFT ADD2 update-cursor [ LIT2 01 -Screen/auto ] DEO
 	.Mouse/state DEI #00 EQU ?{
 		.Mouse/x DEI2 .Mouse/y DEI2 .tileview within-rect ?on-touch-tileview
@@ -769,11 +767,7 @@
 			.settings/ratio LDZ #04 SFT LTH STHr #0101 NEQ2 ?&outside
 			( get tile ) STH2kr .Screen/addr DEO2
 			( get blending ) .settings/blend LDZ .Screen/sprite DEO
-			( incr ) STH2r #0008 [
-			.settings/depth LDZ
-			#30 SFT
-			#00 SWP
-			ADD2 ] ADD2 STH2 !&resume
+			( incr ) STH2r #0008 .settings/depth LDZ #30 SFT #00 SWP ADD2 ADD2 STH2 !&resume
 			&outside ;halftone-icn .Screen/addr DEO2
 			[ LIT2 03 -Screen/sprite ] DEO &resume INC GTHk ?&>hor
 		POP2 INC GTHk ?&>ver
@@ -781,13 +775,13 @@
 	( | label )
 	.preview/x1 LDZ2 .Screen/x DEO2
 	.preview/y2 LDZ2 #0008 SUB2 .Screen/y DEO2
-	#03 ;<draw-chr>/color STA
+	#01 ;<draw-chr>/color STA
 	.settings/ratio LDZ !<draw-byte>
 
 @<draw-colorview> ( -- )
 	.colorview/y2 LDZ2 #0008 SUB2 .Screen/y DEO2
 	.colorview/x1 LDZ2 .Screen/x DEO2
-	#03 ;<draw-chr>/color STA
+	#01 ;<draw-chr>/color STA
 	.System/r /get-color <draw-hex>
 	.System/g /get-color <draw-hex>
 	.System/b /get-color <draw-hex>
@@ -823,7 +817,7 @@
 	( | label )
 	.blendview/x1 LDZ2 .Screen/x DEO2
 	.blendview/y2 LDZ2 #0008 SUB2 .Screen/y DEO2
-	#03 ;<draw-chr>/color STA
+	#01 ;<draw-chr>/color STA
 	( get blending ) .settings/blend LDZ <draw-byte>
 	( | y )
 	.blendview/x1 LDZ2 #0010 ADD2 .Screen/x DEO2
@@ -841,7 +835,7 @@
 	( | position )
 	.dataview/x1 LDZ2 .Screen/x DEO2
 	.dataview/y2 LDZ2 #0008 SUB2 .Screen/y DEO2
-	#03 ;<draw-chr>/color STA
+	#01 ;<draw-chr>/color STA
 	.selection LDZ2 SWP #40 SFT ADD <draw-byte>
 	.dataview/y1 LDZ2 .Screen/y DEO2
 	#0400
@@ -850,7 +844,7 @@
 		#00 OVR DUP ADD .settings/focus LDZ2 ADD2 #01 ;<draw-chr>/color STA
 		( ch1 ) LDA2k <draw-short>
 		.Screen/x DEI2k #000c ADD2 ROT DEO2
-		#02 ;<draw-chr>/color STA
+		#01 ;<draw-chr>/color STA
 		( ch2 ) #0008 ADD2 LDA2 <draw-short>
 		( | skip line )
 		.dataview/x1 LDZ2 .Screen/x DEO2
@@ -995,6 +989,7 @@
 	STHr .Screen/sprite DEO
 	[ LIT2 01 -Screen/auto ] DEO
 	JMP2r
+
 	&sprite aa00 0000 0000 0000
 
 @<line-ver-dashed> ( x* y* color -- )
@@ -1006,6 +1001,7 @@
 	STHr .Screen/sprite DEO
 	[ LIT2 01 -Screen/auto ] DEO
 	JMP2r
+
 	&sprite 8000 8000 8000 8000
 
 (
@@ -1024,7 +1020,6 @@
 	;filepath is-mono ?file-open-mono
 	( | clear )
 	;spritesheet #1300 <mclr>
-	load-theme
 	( | spritesheet )
 	;filepath .File/name DEO2
 	#1000 .File/length DEO2
@@ -1071,15 +1066,6 @@
 		#00 OVR #40 SFT2 ;spritesheet ADD2 .File/write DEO2
 		INC NEQk ?&>loop
 	POP2 !state/<unchange>
-
-@save-theme ( -- )
-	.System/r DEI2 #fffa STA2
-	.System/g DEI2 #fffc STA2
-	.System/b DEI2 #fffe STA2
-	;load-theme/path .File/name DEO2
-	#0006 .File/length DEO2
-	#fffa .File/write DEO2
-	JMP2r
 
 @snarf-txt ".snarf $1
 
@@ -1229,451 +1215,360 @@
 
 
 
-(
-@|manifest )
+( @|manifest )
 
 @trap-menu ( -> )
-
 	;on-mouse-menu .Mouse/vector DEO2
 	;on-control-menu .Controller/vector DEO2
-
 	#40 <draw-cursor>
-
-BRK
+	BRK
 
 @on-mouse-menu ( -> )
-
-	#42 .Mouse/state DEI #00 NEQ ADD ;hand-icn update-cursor
-	( when touch cat )
-	.Mouse/state DEI #00 EQU ?&no-touch-cat
+	#41 .Mouse/state DEI #00 NEQ ADD ;hand-icn update-cursor
+	( when touch cat ) .Mouse/state DEI #00 EQU ?&no-touch-cat
 	.Mouse/y DEI2 #000c GTH2 ?&no-touch-cat
-		.Mouse/x DEI2 get-xcat menu-select
-		( release ) #00 .Mouse/state DEO
-		BRK
-		&no-touch-cat
-	( when sub active )
+	.Mouse/x DEI2 get-xcat menu-select
+	( release ) #00 .Mouse/state DEO
+	BRK
+
+	&no-touch-cat ( when sub active )
 	;<draw-menu>/sel LDA #ff EQU ?&no-sub
-		( when sel changed )
-		.Mouse/y DEI2 #0004 SUB2 #03 SFT2 NIP #01 SUB
-		DUP ;draw-sub/sel LDA EQU ?&no-change
-			DUP ;draw-sub/sel STA
-			;<draw-menu>/sel LDA #ff draw-sub
-			&no-change
-		POP
-		( when touch sub )
-		.Mouse/state DEI #00 EQU ?&no-touch-sub
-			;draw-sub/sel LDA menu-select-sub
-			( release ) #00 .Mouse/state DEO
-			&no-touch-sub
-		BRK
-		&no-sub
-	( do not leave if menu is active )
+	( when sel changed ) .Mouse/y DEI2 #0004 SUB2 #03 SFT2 NIP #01 SUB DUP ;draw-sub/sel LDA EQU ?&no-change
+	DUP ;draw-sub/sel STA
+	;<draw-menu>/sel LDA #ff draw-sub &no-change POP
+	( when touch sub ) .Mouse/state DEI #00 EQU ?&no-touch-sub
+	;draw-sub/sel LDA menu-select-sub
+	( release ) #00 .Mouse/state DEO &no-touch-sub BRK
+
+	&no-sub ( do not leave if menu is active )
 	;<draw-menu>/sel LDA INC ?&no-leave
 	.Mouse/y DEI2 #000c LTH2 ?&no-leave
-		menu-close
-		&no-leave
-
-BRK
+	menu-close &no-leave BRK
 
 @menu-close ( -- )
-
-	untrap
-	;<draw-menu>/sel LDA
-	DUP #ff EQU ?&no-clear
-		DUP #00 draw-sub
-		#ff ;<draw-menu>/sel STA
-		<redraw-all>
-		<draw-menu>
-	&no-clear
-	POP
-
-JMP2r
+	untrap ;<draw-menu>/sel LDA DUP #ff EQU ?&no-clear
+	DUP #00 draw-sub #ff ;<draw-menu>/sel STA
+	<redraw-all>
+	<draw-menu> &no-clear POP JMP2r
 
 @menu-select ( cat -- )
+	( exists ) DUP get-cat ORA ?&exists
+	POP JMP2r
 
-	( exists )
-	DUP get-cat ORA ?&exists
-		POP JMP2r
-		&exists
-	( clear )
+	&exists ( clear )
 	;<draw-menu>/sel LDA
 	( unchanged ) EQUk ?menu-deselect
 	( unselected ) DUP #ff EQU ?&no-clear
-		DUP #00 draw-sub
-		&no-clear
-	POP
-	( draw )
-	<redraw-all>
+	DUP #00 draw-sub &no-clear POP
+	( draw ) <redraw-all>
 	#ff ;draw-sub/sel STA
 	DUP ;<draw-menu>/sel STA
-	#ff draw-sub
-
-!<draw-menu>
+	#ff draw-sub !<draw-menu>
 
 @menu-deselect ( cat cat -- )
-
-	POP2
-
-!menu-close
+	POP2 !menu-close
 
 @menu-select-sub ( sub -- )
-
-	get-sub
-	menu-close
-	ORAk ROT ROT JCN2
-
-JMP2r
+	get-sub menu-close ORAk ROT ROT JCN2
+	JMP2r
 
 @on-control-menu ( -> )
-
-	( TODO )
-
-BRK
+	( TODO ) BRK
 
 @get-cat ( cat -- cat* )
-
 	STH
 	#00 ,&id STR
 	;<draw-menu>/manifest LDA2
-	&cat
-		[ LIT &id 00 ] STHkr EQU ?&end
-		skip-sub
-		,&id LDR INC ,&id STR
-		LDAk ?&cat
-	POP2
-	#0000
-	&end
-	POPr
-
-JMP2r
+	&cat [ LIT &id 00 ] STHkr EQU ?&end
+	skip-sub ,&id LDR INC ,&id STR
+	LDAk ?&cat
+	POP2 #0000 &end POPr JMP2r
 
 @get-sub ( sub -- sub* )
-
 	STH
-	;<draw-menu>/sel LDA get-cat
-	LDAk STH INC2 skip-str
-	STHr #00
-	&subcat
-		DUP STHkr EQU ?&end
-		SWP2 #0004 ADD2 skip-str SWP2
-		INC GTHk ?&subcat
+	;<draw-menu>/sel LDA get-cat LDAk STH
+	INC2 skip-str STHr #00 &subcat DUP STHkr EQU ?&end
+	SWP2 #0004 ADD2 skip-str SWP2 INC GTHk ?&subcat
 	POP2 POP2
-	( TODO: merge tails )
-	POPr
-	#0000
-	JMP2r
-	&end
-	POP2
-	INC2 INC2 LDA2
-	POPr
-
-JMP2r
+	( TODO: merge tails ) POPr #0000 JMP2r
+	&end POP2 INC2 INC2 LDA2 POPr JMP2r
 
 @get-catx ( cat -- x* )
-
-	LIT2r 0000
-	,&target STR
+	LIT2r 0000 ,&target STR
 	#00 ,&id STR
 	;<draw-menu>/manifest LDA2
-	&cat
-		[ LIT &id 00 ] [ LIT &target $1 ] EQU ?&end
-		INC2k get-strw #0008 ADD2 STH2 ADD2r
-		skip-sub
-		,&id LDR INC ,&id STR
-		LDAk ?&cat
-	POP2
-	&end
-	STH2r
-	#0010 ADD2
-
-JMP2r
+	&cat [ LIT &id 00 ] [ LIT &target $1 ] EQU ?&end
+	INC2k get-strw #0008 ADD2 STH2
+	ADD2r skip-sub ,&id LDR INC ,&id STR
+	LDAk ?&cat
+	POP2 &end STH2r #0010 ADD2 JMP2r
 
 @get-xcat ( x* -- <cat> )
-
-	#0010 SUB2
-	LIT2r 0000
-	,&target STR2
+	#0010 SUB2 LIT2r 0000 ,&target STR2
 	#00 ,&id STR
-	;<draw-menu>/manifest LDA2
-	&cat
-		INC2k get-strw #0008 ADD2 STH2r ADD2
-		DUP2 [ LIT2 &target $2 ] LTH2 ?&continue
-			POP2 POP2 [ LIT &id 00 ] JMP2r
-			&continue
-			STH2
-		skip-sub
-		,&id LDR INC ,&id STR
-		LDAk ?&cat
-	POP2
-	POP2r
-	#ff
-
-JMP2r
+	;<draw-menu>/manifest LDA2 &cat INC2k get-strw #0008 ADD2 STH2r ADD2 DUP2 [ LIT2 &target $2 ] LTH2 ?&continue
+	POP2 POP2 [ LIT &id 00 ] JMP2r
+	&continue STH2
+	skip-sub ,&id LDR INC ,&id STR
+	LDAk ?&cat
+	POP2 POP2r #ff JMP2r
 
 @find-modkey ( mod key -- fn* )
+	ORAk ?&no-null
+	JMP2r
 
-	ORAk ?&no-null JMP2r &no-null
-	( not null )
+	&no-null ( not null )
 	,&mk STR2
-	;<draw-menu>/manifest LDA2
-	&cat
-		LDAk STH INC2 skip-str
-		STHr #00
-		&subcat
-			OVR2 LDA2 [ LIT2 &mk $2 ] NEQ2 ?&continue
-				POP2 INC2 INC2 LDA2 JMP2r
-				&continue
-			SWP2 #0004 ADD2 skip-str SWP2
-			INC GTHk ?&subcat
-		POP2
-		LDAk ?&cat
-	POP2
-	#0000
-
-JMP2r
+	;<draw-menu>/manifest LDA2 &cat LDAk STH
+	INC2 skip-str STHr #00 &subcat OVR2 LDA2 [ LIT2 &mk $2 ] NEQ2 ?&continue
+	POP2 INC2 INC2 LDA2 JMP2r
+	&continue SWP2 #0004 ADD2 skip-str SWP2 INC GTHk ?&subcat
+	POP2 LDAk ?&cat
+	POP2 #0000 JMP2r
 
 @skip-sub ( sub* -- sub* )
-
-	LDAk STH INC2 skip-str
-	STHr #00
-	&subcat
-		SWP2 #0004 ADD2 skip-str SWP2
-		INC GTHk ?&subcat
-	POP2
-
-JMP2r
+	LDAk STH
+	INC2 skip-str STHr #00 &subcat SWP2 #0004 ADD2 skip-str SWP2 INC GTHk ?&subcat
+	POP2 JMP2r
 
 @skip-str ( str* -- str* )
-
-	&skip INC2 LDAk ?&skip INC2
-
-JMP2r
+	&skip INC2 LDAk ?&skip
+	INC2 JMP2r
 
 @<draw-menu> ( mask -- )
-
 	#0010 .Screen/x DEO2
 	#0004 .Screen/y DEO2
 	#00 ,&id STR
 	[ LIT2 &manifest =manifest ]
-	&cat
-		( theme ) #0b03 [ LIT &sel ff ] [ LIT &id $1 ] EQU [ JMP SWP POP ] ;<draw-chr>/color STA
-		INC2k <draw-str> POP2 #20 <draw-chr>
-		skip-sub
-		,&id LDR INC ,&id STR
-		LDAk ?&cat
-	POP2
-
-JMP2r
+	&cat ( theme )
+	#0901 [ LIT &sel ff ] [ LIT &id $1 ] EQU [ JMP SWP POP ] ;<draw-chr>/color STA
+	INC2k <draw-str>
+	POP2 #20 <draw-chr>
+	skip-sub ,&id LDR INC ,&id STR
+	LDAk ?&cat
+	POP2 JMP2r
 
 @draw-sub ( cat mask -- )
-
-	,&mask STR POP
-	;<draw-menu>/sel LDA get-cat
-	ORAk #00 EQU ?&skip
+	,&mask STR
+	POP ;<draw-menu>/sel LDA get-cat ORAk #00 EQU ?&skip
 	;<draw-menu>/sel LDA get-catx ,&anchor STR2
-	LDAk STH INC2 skip-str
-	STHr #00
-	&subcat
-		( theme ) STHk #070b STHr [ LIT &sel ff ] EQU [ JMP SWP POP ] [ LIT &mask $1 ] AND ;<draw-chr>/color STA
-		[ LIT2 &anchor $2 ] .Screen/x DEO2
-		#00 OVR INC #30 SFT2 #0004 ADD2 .Screen/y DEO2
-		SWP2 draw-label SWP2
-		INC GTHk ?&subcat
-	POP2 POP2
-	&skip
-	POP2
-
-JMP2r
+	LDAk STH
+	INC2 skip-str STHr #00
+	&subcat ( theme )
+	STHk #040b STHr [ LIT &sel ff ] EQU [ JMP SWP POP ] [ LIT &mask $1 ] AND ;<draw-chr>/color STA
+	[ LIT2 &anchor $2 ] .Screen/x DEO2
+	#00 OVR INC #30 SFT2 #0004 ADD2 .Screen/y DEO2
+	SWP2 draw-label SWP2 INC GTHk ?&subcat
+	POP2 POP2 &skip POP2 JMP2r
 
 @draw-label ( label* -- next-label* )
-
-	.Screen/x DEI2
-	.Screen/y DEI2
-		.Screen/auto DEI
-			#f2 .Screen/auto DEO
-			;fill-icn ;blank-icn ;<draw-chr>/color LDA #00 EQU [ JMP SWP2 POP2 ] .Screen/addr DEO2
-			;<draw-chr>/color LDA .Screen/sprite DEO
-		.Screen/auto DEO
+	.Screen/x DEI2 .Screen/y DEI2 .Screen/auto DEI #f2 .Screen/auto DEO
+	;fill-icn ;blank-icn ;<draw-chr>/color LDA #00 EQU [ JMP SWP2 POP2 ] .Screen/addr DEO2
+	;<draw-chr>/color LDA .Screen/sprite DEO
+	.Screen/auto DEO
 	.Screen/y DEO2
-	( mod )
-	STH2k #0078 ADD2 .Screen/x DEO2
-	LDA2k get-modkey-str <draw-str-right> POP2
-	STH2r .Screen/x DEO2
-	#0004 ADD2
-
-!<draw-str>
+	( mod ) STH2k #0078 ADD2 .Screen/x DEO2
+	LDA2k get-modkey-str <draw-str-right>
+	POP2 STH2r .Screen/x DEO2
+	#0004 ADD2 !<draw-str>
 
 @get-modkey-str ( mod key -- str* )
-
 	;&buf #0008 <mclr>
-	( mod )
-	SWP STH
-	#0800
-	&loop
-		STHkr OVR SFT #01 AND #00 EQU ?&no-button
-			#00 OVR ;&buttons ADD2 LDA ;&buf sput
-			&no-button
-		INC GTHk ?&loop
+	( mod ) SWP STH
+	#0800 &loop STHkr OVR SFT #01 AND #00 EQU ?&no-button
+	#00 OVR ;&buttons ADD2 LDA ;&buf sput &no-button INC GTHk ?&loop
 	POP2
-	( mix )
-	DUP #00 NEQ STHr #00 NEQ #0101 NEQ2 ?&no-mod
-		LIT "+ ;&buf sput
-		&no-mod
-	( key )
-	DUP #08 NEQ ?&no-bsp ;&bsp !&cat &no-bsp
-	DUP #09 NEQ ?&no-tab ;&tab !&cat &no-tab
-	DUP #0d NEQ ?&no-ent ;&ent !&cat &no-ent
-	DUP #20 NEQ ?&no-spc ;&spc !&cat &no-spc
-	DUP #1b NEQ ?&no-esc ;&esc !&cat &no-esc
-	DUP #7f NEQ ?&no-del ;&del !&cat &no-del
-	DUP ;&buf sput
-	&end
-	POP
-	;&buf
-
-JMP2r
+	( mix ) DUP #00 NEQ STHr #00 NEQ #0101 NEQ2 ?&no-mod
+	LIT "+ ;&buf sput
+	&no-mod ( key )
+	DUP #08 NEQ ?&no-bsp
+	;&bsp !&cat
+	&no-bsp DUP #09 NEQ ?&no-tab
+	;&tab !&cat
+	&no-tab DUP #0d NEQ ?&no-ent
+	;&ent !&cat
+	&no-ent DUP #20 NEQ ?&no-spc
+	;&spc !&cat
+	&no-spc DUP #1b NEQ ?&no-esc
+	;&esc !&cat
+	&no-esc DUP #7f NEQ ?&no-del
+	;&del !&cat
+	&no-del DUP ;&buf sput &end POP ;&buf JMP2r
 	&buf $8
-	&buttons "ABsSUDLR $1
-	&cat ;&buf scat ,&end JMP
-	&bsp "bsp $1 &tab "tab $1 &ent "ent $1 &spc "spc $1 &esc "esc $1 &del "del $1
+	&buttons "ABsSUDLR $1 &cat ;&buf scat ,&end JMP
+
+	&bsp "bsp $1
+	&tab "tab $1
+	&ent "ent $1
+	&spc "spc $1
+	&esc "esc $1
+	&del "del $1
 
 @update-cursor ( color addr* -- )
-
 	#00 .Screen/auto DEO
 	;fill-icn .Screen/addr DEO2
 	#40 <draw-cursor>
-	.Mouse/x DEI2 DUP2 .cursor/x STZ2 .Screen/x DEO2
-	.Mouse/y DEI2 DUP2 .cursor/y STZ2 .Screen/y DEO2
+	.Mouse/x DEI2 DUP2 .cursor/x STZ2
+	.Screen/x DEO2
+	.Mouse/y DEI2 DUP2 .cursor/y STZ2
+	.Screen/y DEO2
 	.Screen/addr DEO2
 	.Screen/sprite DEO
-
-JMP2r
+	JMP2r
 
 @<draw-cursor> ( color -- )
-
 	.cursor/x LDZ2 .Screen/x DEO2
 	.cursor/y LDZ2 .Screen/y DEO2
 	.Screen/sprite DEO
-
-JMP2r
+	JMP2r
 
 (
 @|about )
 
 @about
-&on-mouse ( -> )
+	&on-mouse ( -> )
 	.Mouse/state DEI ?&on-control
 	BRK
-&on-control ( -> )
-	,&hide JSR
-BRK
-&toggle ( -- )
+
+	&on-control ( -> )
+	,&hide JSR BRK
+
+	&toggle ( -- )
 	[ LIT &active 00 ] ?&hide
 	#01 ,&active STR
-	draw-about
-	;&on-mouse .Mouse/vector DEO2
+	draw-about ;&on-mouse .Mouse/vector DEO2
 	;&on-control .Controller/vector DEO2
-JMP2r
-&hide ( -- )
+	JMP2r
+
+	&hide ( -- )
 	#00 ,&active STR
-	clear-about
-!untrap
+	clear-about !untrap
 
 @draw-about ( -- )
-
-	( frame )
-	.Screen/width DEI2 #01 SFT2 #0070 SUB2 STH2k .Screen/x DEO2
+	( frame ) .Screen/width DEI2 #01 SFT2 #0070 SUB2 STH2k .Screen/x DEO2
 	.Screen/height DEI2 #01 SFT2 #0010 SUB2 STH2k .Screen/y DEO2
 	#1c06 ;frame1-chr <draw-frame>
-	( fill )
-	STH2r .Screen/y DEO2
+	( fill ) STH2r .Screen/y DEO2
 	STH2r .Screen/x DEO2
 	#1c #0351 ;fill-icn <draw-fill-fast>
 	.Screen/x DEI2k #00e0 SUB2 ROT DEO2
-	( icon )
-	.Screen/x DEI2k #0008 ADD2 ROT DEO2
+	( icon ) .Screen/x DEI2k #0008 ADD2 ROT DEO2
 	.Screen/y DEI2k #000c ADD2 ROT DEO2
 	#03 #8526 ;appicon <draw-fill-fast>
 	.Screen/x DEI2k #0020 ADD2 ROT DEO2
 	.Screen/y DEI2k #001c SUB2 ROT DEO2
 	#0a ;<draw-chr>/color STA
-	;meta/body ( .. )
+	;meta/body
+	( .. )
 
 @draw-txt ( txt* -- )
-
 	#01 .Screen/auto DEO
 	.Screen/x DEI2 ,&anchor STR2
-	&w
+	&>w
 		LDAk #20 LTH ?&no-char
-			LDAk <draw-chr>
-			&no-char
-		LDAk #0a NEQ ?&no-lb
-			[ LIT2 &anchor $2 ] .Screen/x DEO2
-			<draw-lb>
-			&no-lb
-		INC2 LDAk ?&w
-	POP2
-
-JMP2r
+		LDAk <draw-chr> &no-char LDAk #0a NEQ ?&no-lb
+		[ LIT2 &anchor $2 ] .Screen/x DEO2
+		<draw-lb> &no-lb INC2 LDAk ?&>w
+	POP2 JMP2r
 
 @<draw-lb> ( -- )
-
 	.Screen/y DEI2k #0008 ADD2 ROT DEO2
-
-JMP2r
+	JMP2r
 
 @clear-about ( -- )
-
-	#0000 DUP2 .Screen/x DEO2 .Screen/y DEO2
+	#0000 DUP2 .Screen/x DEO2
+	.Screen/y DEO2
 	#80 .Screen/pixel DEO
 	.Screen/width DEI2 #01 SFT2 #0088 SUB2 .Screen/x DEO2
 	.Screen/height DEI2 #01 SFT2 #0028 SUB2 .Screen/y DEO2
 	#22 #0091 <draw-fill-fast>/blank
-	<redraw-all>
-	!<draw-menu>
+	<redraw-all> !<draw-menu>
 
 (
 @|theme )
 
-@load-theme ( -- )
+@theme/<reset> ( -- )
+	#f0ad #f0ef #f0be
+	( >> )
 
+@theme/<set> ( r* g* b* -- )
+	.System/b DEO2
+	.System/g DEO2
+	.System/r DEO2
+	JMP2r
+
+@theme/<load> ( -- )
 	;&path .File/name DEO2
 	#0002 .File/length DEO2
 	;&r .File/read DEO2
 	;&g .File/read DEO2
 	;&b .File/read DEO2
-	.File/success DEI2 ORA #01 [ JCN JMP2r ]
-	LIT2 &r $2 .System/r DEO2
-	LIT2 &g $2 .System/g DEO2
-	LIT2 &b $2 .System/b DEO2
+	.File/success-lb DEI ?{ !/<reset> }
+	[ LIT2 &r $2 ] [ LIT2 &g $2 ] [ LIT2 &b $2 ] !/<set>
 
-JMP2r
 	&path ".theme $1
 
-( stdlib )
+@theme/<save> ( -- )
+	.System/r DEI2 #fffa STA2
+	.System/g DEI2 #fffc STA2
+	.System/b DEI2 #fffe STA2
+	;&path .File/name DEO2
+	#0006 .File/length DEO2
+	#fffa .File/write DEO2
+	JMP2r
 
-@scap ( str* -- end* ) LDAk #00 NEQ JMP JMP2r &w INC2 LDAk ?&w JMP2r
-@spop ( str* -- ) LDAk ,&n JCN POP2 JMP2r &n ,scap JSR #0001 SUB2 #00 ROT ROT STA JMP2r
-@sput ( chr str* -- ) ,scap JSR INC2k #00 ROT ROT STA STA JMP2r
-@slen ( str* -- len* ) DUP2 ,scap JSR SWP2 SUB2 JMP2r
-@scat ( src* dst* -- ) ,scap JSR
-@<scpy> ( src* dst* -- ) STH2 &w LDAk STH2kr STA INC2r INC2 LDAk ,&w JCN POP2 #00 STH2r STA JMP2r
-@<mclr> ( src* len* -- ) OVR2 ADD2 SWP2 &l STH2k #00 STH2r STA INC2 GTH2k ,&l JCN POP2 POP2 JMP2r
+(
+@|stdlib )
+
+@scap ( str* -- end* )
+	LDAk #00 NEQ JMP
+	JMP2r
+
+	&>w
+		INC2 LDAk ?&>w
+	JMP2r
+
+@spop ( str* -- )
+	LDAk ,&n JCN
+	POP2 JMP2r
+	&n ,scap JSR #0001 SUB2 #00 ROT ROT STA
+	JMP2r
+
+@sput ( chr str* -- )
+	,scap JSR INC2k #00 ROT ROT STA
+	STA
+	JMP2r
+
+@slen ( str* -- len* )
+	DUP2 ,scap JSR SWP2 SUB2 JMP2r
+
+@scat ( src* dst* -- )
+	,scap JSR
+
+@<scpy> ( src* dst* -- )
+	STH2
+	&>w
+		LDAk STH2kr STA
+		INC2r INC2 LDAk ?&>w
+	POP2 #00 STH2r STA
+	JMP2r
+
+@<mclr> ( src* len* -- )
+	OVR2 ADD2 SWP2 &l STH2k #00 STH2r STA
+	INC2 GTH2k ,&l JCN
+	POP2 POP2 JMP2r
 
 @exit ( -- )
-
 	#010f DEO
+	JMP2r
+	( assets )
 
-JMP2r
+@hand-icn [ 2020 20b8 7c7c 3838 ]
 
-( assets )
+@blank-icn [ 0000 0000 0000 0000 ]
 
-@hand-icn [
-	2020 20b8 7c7c 3838 ]
-@blank-icn [
-	0000 0000 0000 0000 ]
-@fill-icn [
-	ffff ffff ffff ffff ]
+@fill-icn [ ffff ffff ffff ffff ]
+
 
 
 @bigpixel-icn
