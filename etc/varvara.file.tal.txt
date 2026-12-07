@@ -15,6 +15,7 @@
 	;dict/read-of file/test-read-of <test>
 	;dict/stat file/test-stat <test>
 	;dict/stat-oversize file/test-stat-oversize <test>
+	;dict/stat-undersize file/test-stat-undersize <test>
 	;dict/stat-of file/test-stat-of <test>
 	;dict/write-of file/test-write-of <test>
 	;dict/delete file/test-delete <test>
@@ -98,6 +99,23 @@
 	;&sobuf .File/stat DEO2
 	;&sobuf LDA2 LIT2 "02 EQU2 JMP2r
 	&sobuf $4
+
+@file/test-stat-undersize ( -- pass )
+	;&name .File/name DEO2
+	#000a .File/length DEO2
+	#00 .File/append DEO
+	#f000 .File/write DEO2
+	( | read small size into large buffer )
+	;&name .File/name DEO2
+	#0010 .File/length DEO2
+	;&pad .File/stat DEO2
+	( | validate the bytes written )
+	;&prefix LDA LIT "^ EQU ?{ #00 JMP2r }
+	;&suffix LDA LIT "$ EQU ?{ #00 JMP2r }
+	;&char LDA LIT "a EQU ?{ #00 JMP2r }
+	;&char ;&pad &lp LDAk LIT "0 NEQ ?{ INC2 GTH2k ?&lp } EQU2 JMP2r
+	#01 JMP2r
+	&prefix "^ &pad $0f &char $1 &suffix "$ $1
 
 @file/test-delete ( -- pass )
 	;&name .File/name DEO2
@@ -209,6 +227,7 @@
 	&read "File/read: 20 $1
 	&stat "File/stat: 20 $1
 	&stat-oversize "File/stat(oversize): 20 $1
+	&stat-undersize "File/stat(undersize): 20 $1
 	&stat-of "File/stat(overflow): 20 $1
 	&delete "File/delete: 20 $1
 	&write-of "File/write(overflow): 20 $1

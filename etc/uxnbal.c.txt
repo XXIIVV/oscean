@@ -11,6 +11,7 @@ typedef struct {
 	int vector, macro, defined, lambda;
 	char *wst_depth_at, *rst_depth_at;
 	int gen, wst_at, rst_at;
+	int wst_used, rst_used;
 } Label;
 
 static unsigned int lambda_length = 0;
@@ -365,6 +366,7 @@ static void
 balance_rst(Label *l, char *t, Balance *bal, int neg, int pos, int display)
 {
 	bal->rst -= neg;
+	if(-bal->rst > l->rst_used) l->rst_used = -bal->rst;
 	if(bal->rst < bal->rst_min) {
 		bal->rst_min = bal->rst;
 		if(bal->rst_min < -l->rst_neg && !l->rst_depth_at)
@@ -379,6 +381,7 @@ static void
 balance_wst(Label *l, char *t, Balance *bal, int neg, int pos, int display)
 {
 	bal->wst -= neg;
+	if(-bal->wst > l->wst_used) l->wst_used = -bal->wst;
 	if(bal->wst < bal->wst_min) {
 		bal->wst_min = bal->wst;
 		if(bal->wst_min < -l->wst_neg && !l->wst_depth_at)
@@ -666,7 +669,7 @@ validate_label(Label *l, Balance *bal, int display)
 static int
 validate(void)
 {
-	int err = 0, count = 0;
+	int err = 0, warn = 0, count = 0;
 	Label *l = labels;
 	while(l != _labels) {
 		if(!l->macro && l->defined) {
@@ -682,11 +685,19 @@ validate(void)
 				bal.wst = bal.rst = bal.wst_min = bal.rst_min = 0;
 				validate_label(l, &bal, 1);
 				err++;
+			} else if(l->wst_used < l->wst_neg || l->rst_used < l->rst_neg) {
+				print_label(l);
+				if(l->wst_used < l->wst_neg)
+					printf("\tWarning: declares %d working-stack inputs, only %d reached\n", l->wst_neg, l->wst_used);
+				if(l->rst_used < l->rst_neg)
+					printf("\tWarning: declares %d return-stack inputs, only %d reached\n", l->rst_neg, l->rst_used);
+				printf("\n");
+				warn++;
 			}
 		}
 		l++;
 	}
-	printf("Validated %d routines, found %d errors.\n", count, err);
+	printf("Validated %d routines, found %d errors, %d warnings.\n", count, err, warn);
 	return err;
 }
 
@@ -775,7 +786,7 @@ read_include(FILE *f)
 	load(path);
 }
 
-static char body[0x10000], *_body = body;
+static char body[0x40000], *_body = body;
 
 static void
 put(char c)

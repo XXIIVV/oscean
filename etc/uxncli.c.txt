@@ -191,16 +191,27 @@ put_fill(Uint8 *dest, unsigned int *length, unsigned int len, char c)
 }
 
 static unsigned int
+hexdigits(unsigned int size)
+{
+	int n;
+	if (size == 0)
+		n = 1;
+	else
+		for(n = 0; size > 0; n++, size >>= 4);
+	return n;
+}
+
+static unsigned int
 put_stat(Uint8 *dest, unsigned int *length, unsigned int len, unsigned int size, unsigned int err, unsigned int dir)
 {
-	unsigned int max = 1 << (len << 2);
 	if(dir)
 		return put_fill(dest, length, len, '-');
 	else if(err)
 		return put_fill(dest, length, len, '!');
-	else if(size < max)
+	else if(hexdigits(size) <= len)
 		return put_size(dest, length, len, size);
-	return put_fill(dest, length, len, '?');
+	else
+		return put_fill(dest, length, len, '?');
 }
 
 static unsigned int
@@ -580,7 +591,7 @@ main(int argc, char **argv)
 {
 	int i = 1;
 	if(argc == 2 && argv[1][0] == '-' && argv[1][1] == 'v')
-		return !fprintf(stdout, "Uxncli - Varvara(79K) Emulator, 17 Nov 2026.\n");
+		return !fprintf(stdout, "Uxncli - Varvara(79K) Emulator, 7 Dec 2026.\n");
 	else if(argc == 1)
 		return !fprintf(stdout, "usage: %s [-v] file.rom [args..]\n", argv[0]);
 	else if(!system_boot(argv[i++], argc > 2))

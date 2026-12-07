@@ -1,0 +1,1700 @@
+( 54K . Varvara's Bicycle )
+
+|00 @System/vector $2 &pad $6 &r $2 &g $2 &b $2
+|10 @Console/vector $2 &read $1 &pad $5 &write $1
+|20 @Screen/vector $2 &width $2 &height $2 &auto $1 &pad $1 &x $2 &y $2 &addr $2 &pixel $1 &sprite $1
+|80 @Controller/vector $2 &button $1 &key $1
+|90 @Mouse/vector $2 &x $2 &y $2 &state $1 &pad $3 &scrollx $2 &scrolly $2
+|a0 @File/vector $2 &success $1 &success-lb $1 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
+
+|000
+
+	@emu/time $2 &length $2
+	@uxn/src $2 &dst $2 &m2 $1
+	@pc/addr $2
+	@dis $1
+	@token/buf $20 &bufend $1
+	@scope/buf $20 &bufend $1
+	@console-buf $80
+
+|100
+
+@on-reset ( -> )
+	;meta #06 DEO2
+	theme/<load>
+	asm/<save>
+	( | size )
+	#01c0 .Screen/width DEO2
+	#00b0 .Screen/height DEO2
+	( | mode )
+	[ LIT2 15 -Screen/auto ] DEO
+	<redraw>
+	( | unlock )
+	;on-console .Console/vector DEO2
+	;on-mouse .Mouse/vector DEO2
+	;on-control .Controller/vector DEO2
+	;on-frame .Screen/vector DEO2
+	press-mode BRK
+
+@meta $1
+	( name ) "Bicycle 0a
+	( details ) "A 20 "Uxn 20 "Emulator 0a
+	( author ) "By 20 "Hundred 20 "Rabbits 0a
+	( date ) "7 20 "Dec 20 "2026 $1
+	( ) 01
+	( > icon ) 83 =appicon
+
+@on-frame ( -> )
+	( | press timer )
+	[ LIT &press $1 ] DUP #00 EQU ?/>no-press
+	#01 SUB DUP ,&press STR
+	DUP ?/>no-press
+	<draw-controls>
+	&>no-press
+		POP
+		( | blink timer )
+		[ LIT &f $1 ] INCk ,&f STR
+		DUP #0f AND ?/>no-draw
+	DUP #04 SFT #01 AND <draw-caret>
+	&>no-draw
+		POP BRK
+
+@on-mouse ( -> )
+	[ LIT2 00 -Mouse/state ] DEI NEQ #41 ADD ;cursor-icn <update-cursor>
+	[ LIT2 15 -Screen/auto ] DEO
+	.Mouse/state DEI ?/down
+	BRK
+
+	&down ( -> )
+	.Mouse/y DEI2 #0048 SUB2 #04 SFT2 NIP DUP #00 EQU ?/controls
+	#fd SUB #02 LTH ?/toggle-mode
+	BRK
+
+	&controls ( y -> )
+	POP .Mouse/x DEI2 #0010 SUB2 #0030 DIV2 NIP DUP ?{ press-run }
+	DUP #01 NEQ ?{ press-step }
+	DUP #02 NEQ ?{ press-reset }
+	POP [ LIT2 00 -Mouse/state ] DEO
+	BRK
+
+	&toggle-mode ( -> )
+	press-mode [ LIT2 00 -Mouse/state ] DEO
+	BRK
+
+@on-control ( -> )
+	.Controller/key DEI DUP #0d NEQ ?{ repl-assemble <redraw>
+		POP BRK }
+	DUP #1b NEQ ?{ repl-clear <redraw>
+		POP BRK }
+	DUP #08 NEQ ?{ repl-erase <redraw>
+		POP BRK }
+	DUP #09 NEQ ?{ press-mode POP BRK }
+	DUP #20 LTH ?{ repl-append <redraw>
+		BRK }
+	POP .Controller/button DEI DUP #40 NEQ ?{ press-reset POP BRK }
+	DUP #80 NEQ ?{ press-step POP BRK }
+	DUP #20 NEQ ?{ press-run POP BRK }
+	DUP #10 NEQ ?{ repl-paste <redraw>
+		POP BRK }
+	POP BRK
+
+@on-console ( -> )
+	.Console/read DEI DUP #0a NEQ ?/append
+	<redraw>/both
+	POP !/eval
+
+	&append ( c -- )
+	repl-append BRK
+
+	&eval ( -> )
+	repl-assemble <redraw>
+	BRK
+
+@append-char ( char -- )
+	;console-buf DUP2 slen #007f LTH2 ?sput
+	DUP2 <sclr> !sput
+
+@find-symbol ( addr* -- name* )
+	,&t STR2
+	;syms/ptr LDA2 ;syms/mem #0006 ADD2
+	&>w
+		( end* cur* -- ) GTH2k ?{ POP2 POP2 #ffff JMP2r }
+		LDA2k [ LIT2 &t $2 ] EQU2 ?{ !/>n }
+	INC2k INC2 LDA .SymType/declared AND ?{ !/>n }
+	DUP2 #0004 ADD2 LDA2 LDAk #ce NEQ ?{ POP2 !/>n }
+	NIP2 NIP2 JMP2r
+
+	&>n
+		( end* cur* -- ) #0006 ADD2 !/>w
+
+(
+@|repl )
+
+@repl-erase ( -- )
+	#00 ;on-frame/f STA
+	;repl-append/ptr LDA2 ;src/buf EQU2 ?{
+		#00 ;repl-append/ptr LDA2 #0001 SUB2 STAk ;repl-append/ptr STA2
+		POP }
+	JMP2r
+
+@repl-append ( c -- )
+	;&ptr LDA2 ;src/end LTH2 ?{ POP JMP2r }
+	( | merge whitespace )
+	#20 GTHk [ JMP SWP POP ] DUP #20 GTH ?/>no-space
+	[ LIT &last $1 ] #20 GTH ?/>no-space
+	POP JMP2r
+
+	&>no-space
+	
+		&force ( c -- )
+		DUP ,&last STR
+		( write ) #00 ;on-frame/f STA
+		[ LIT2 &ptr =src/buf ] STH2k STA
+		INC2r STH2r ,&ptr STR2
+		JMP2r
+
+@repl-assemble ( -- )
+	;src/buf
+	( | pre cleanup )
+	;rom/mem .emu/length LDZ2 <mclr>
+	( ) ;console-buf <sclr>
+	( ) #0a repl-append/force asm/<run>
+	( ) ;rom/head LDA2 .emu/length STZ2
+	( | copy history )
+	LDAk #0a EQU ?{
+		;snarf-txt .File/name DEO2
+		DUP2 slen .File/length DEO2
+		DUP2 .File/write DEO2 }
+	DUP2 ;repl-append/ptr STA2
+	DUP2 <sclr>
+	POP2 !restart
+
+@repl-step ( -- )
+	.pc/addr LDZ2 ;rom/mem ADD2 LDA ?{ JMP2r }
+	vm/step POP .emu/time LDZ2 INC2 .emu/time STZ2
+	JMP2r
+
+@repl-run ( -- )
+	#0000
+	&>w
+		.pc/addr LDZ2 ;rom/mem ADD2 LDA ?{ POP2 JMP2r }
+		vm/step POP .emu/time LDZ2 INC2 .emu/time STZ2
+		;dev/buf #000f ADD2 LDA ?{ INC2 ORAk ?/>w }
+	POP2 JMP2r
+
+@repl-paste ( -- )
+	;src/buf DUP2 <sclr>
+	;repl-append/ptr STA2
+	;snarf-txt .File/name DEO2
+	#0001 .File/length DEO2
+	&>s
+		;&buf .File/read DEO2
+		.File/success DEI2 #0000 EQU2 ?{
+			[ LIT &buf $1 ] repl-append !/>s }
+	JMP2r
+
+@repl-clear ( -- )
+	;src/buf DUP2 <sclr>
+	;repl-append/ptr STA2 !restart
+
+(
+@|controls )
+
+@press-timer ( -- )
+	#08 ;on-frame/press STA
+	JMP2r
+
+@press-run ( -- )
+	repl-run <redraw>/state
+	#01 <draw-run-btn> !press-timer
+
+@press-step ( -- )
+	repl-step <redraw>/both
+	#01 <draw-step-btn> !press-timer
+
+@press-reset ( -- )
+	;console-buf <sclr>
+	restart <redraw>/both
+	#01 <draw-reset-btn> !press-timer
+
+@press-mode ( -- )
+	.dis LDZk #00 EQU SWP STZ
+	( >> )
+(
+@|drawing )
+
+@<redraw> ( -- )
+	[ LIT2 15 -Screen/auto ] DEO
+	&both ( -- )
+	<draw-bg-above>
+	src/<draw>
+	<draw-asm>
+	<draw-controls>
+	&state ( -- )
+	<draw-bg-below>
+	<draw-console>
+	<draw-status> !<draw-stacks>
+
+@<draw-bg-above> ( -- )
+	#0000 .Screen/x DEO2
+	.Screen/height DEI2 #0070 SUB2 .Screen/y DEO2
+	( down ) [ LIT2 a0 -Screen/pixel ] DEO
+	JMP2r
+
+@<draw-bg-below> ( -- )
+	#0000 .Screen/x DEO2
+	.Screen/height DEI2 #0058 SUB2 .Screen/y DEO2
+	( down ) [ LIT2 82 -Screen/pixel ] DEO
+	JMP2r
+
+@<draw-controls> ( -- )
+	#0000 .Screen/x DEO2
+	.Screen/height DEI2 #0066 SUB2 .Screen/y DEO2
+	[ LIT2 15 -Screen/auto ] DEO
+	[ LIT2 00 -Screen/width ] DEI2 #03 SFT2 NIP SUB
+	&spacer ( -- )
+	;jagged-chr .Screen/addr DEO2
+	[ LIT2 83 -Screen/sprite ] DEO
+	INC DUP ?/spacer
+	POP #0000 <draw-run-btn>
+	DUP <draw-step-btn>
+	DUP <draw-reset-btn> !<draw-reset-btn>
+
+@<draw-run-btn> ( state -- )
+	#0010 .Screen/x DEO2
+	.Screen/height DEI2 #0069 SUB2 STH2k .Screen/y DEO2
+	#03 SWP <draw-button>
+	#0018 .Screen/x DEO2
+	INC2r STH2r .Screen/y DEO2
+	;dict/run #05 !<draw-str-color>
+
+@<draw-step-btn> ( state -- )
+	#0040 .Screen/x DEO2
+	.Screen/height DEI2 #0069 SUB2 STH2k .Screen/y DEO2
+	#03 SWP <draw-button>
+	#0046 .Screen/x DEO2
+	INC2r STH2r .Screen/y DEO2
+	;dict/step .pc/addr LDZ2 ;rom/mem ADD2 LDA #00 NEQ #05 MUL !<draw-str-color>
+
+@<draw-reset-btn> ( state -- )
+	#0070 .Screen/x DEO2
+	.Screen/height DEI2 #0069 SUB2 STH2k .Screen/y DEO2
+	#04 SWP <draw-button>
+	#0077 .Screen/x DEO2
+	INC2r STH2r .Screen/y DEO2
+	;dict/_reset ;rom/boundary LDA2 #00ff NEQ2 #05 MUL !<draw-str-color>
+
+@<draw-button> ( width state -- )
+	STH
+	;button-sel-chr/a ;button-chr/a STHkr [ JMP SWP2 POP2 ] .Screen/addr DEO2
+	[ LIT2 8f -Screen/sprite ] DEO
+	#00 SWP SUB
+	&w ( -- )
+	;button-sel-chr/b ;button-chr/b STHkr [ JMP SWP2 POP2 ] .Screen/addr DEO2
+	[ LIT2 8f -Screen/sprite ] DEO
+	INC DUP ?/w
+	POP ;button-sel-chr/c ;button-chr/c STHr [ JMP SWP2 POP2 ] .Screen/addr DEO2
+	[ LIT2 8f -Screen/sprite ] DEO
+	JMP2r
+
+@<draw-console> ( -- )
+	#0010 .Screen/x DEO2
+	.Screen/height DEI2 #0050 SUB2 .Screen/y DEO2
+	;dict/console #00 <draw-str-color>
+	;console-buf #05 !<draw-str-color>
+
+@<draw-status> ( -- )
+	#0010 .Screen/x DEO2
+	.Screen/height DEI2 #0040 SUB2 .Screen/y DEO2
+	;dict/status #00 <draw-str-color>
+	;dict/step #05 <draw-str-color>
+	.emu/time LDZ2 !<draw-dec>/>positive
+
+@<draw-stacks> ( -- )
+	( | ws )
+	#0010 .Screen/x DEO2
+	.Screen/height DEI2 #0030 SUB2 .Screen/y DEO2
+	;dict/ws #00 <draw-str-color>
+	;wst/buf <draw-stack>
+	( | rs )
+	#0010 .Screen/x DEO2
+	.Screen/height DEI2 #0020 SUB2 .Screen/y DEO2
+	;dict/rs #00 <draw-str-color>
+	;rst/buf
+
+@<draw-stack> ( stack* -- )
+	DUP2 #0100 ADD2 LDA DUP ,&sp STR
+	?{ POP2 ;dict/empty #05 !<draw-str-color> }
+	#05 ;<draw-char>/color STA
+	STH2
+	#2000
+	&>l
+		DUP [ LIT &sp $1 ] EQU ?/end
+		#00 OVR STH2kr ADD2 LDA2 find-symbol DUP2 #ffff EQU2 ?{
+			LIT "{ <draw-char>
+			DUP2 <draw-str>
+			LIT "} <draw-char>
+			#2020 <draw-char>
+			<draw-char> }
+		POP2
+		( byte ) #00 OVR STH2kr ADD2 LDA <draw-byte>
+		#20 <draw-char>
+		INC GTHk ?/>l &end POP2 POP2r JMP2r
+
+@src/<draw> ( -- )
+	#0010 .Screen/x DEO2
+	#0010 .Screen/y DEO2
+	#05 ;<draw-char>/color STA
+	;&buf DUP2 slen #0038 LTH2 ?{ scap #0038 SUB2 }
+	&>w
+		LDAk DUP ?{ POP POP2 JMP2r }
+		<draw-char>
+		INC2 !/>w
+
+@<draw-caret> ( color -- )
+	#0f MUL ;<draw-char>/color STA
+	LIT2r 0000 ;src/buf DUP2 slen #0038 LTH2 ?{ scap #0038 SUB2 }
+	&>w
+		LITr 00 LDAk #20 SUB #00 SWP ;font ADD2 LDA STH
+		ADD2r INC2 LDAk ?/>w
+	POP2 STH2r #0010 ADD2 .Screen/x DEO2
+	#0010 .Screen/y DEO2
+	LIT "| !<draw-char>
+
+@<draw-asm> ( -- )
+	#0010 .Screen/x DEO2
+	#0030 .Screen/y DEO2
+	#05 ;<draw-char>/color STA
+	error/get ?/error
+	;rom/boundary LDA2 #00ff EQU2 ?/ready
+	;dict/assembled-in <draw-str>
+	;rom/boundary LDA2 #00ff SUB2 <draw-dec>
+	;dict/_bytes <draw-str>
+	( draw assembled ) #0010 .Screen/x DEO2
+	#0020 .Screen/y DEO2
+	.pc/addr LDZ2 #44 SFT2 DUP2 #0010 ADD2 SWP2
+	&l ( -- )
+	DUP2 .emu/length LDZ2 GTH2 ?/end
+	DUP2 .pc/addr LDZ2 EQU2 INC #05 MUL ;<draw-char>/color STA
+	DUP2 ;rom/mem ADD2 <draw-opcode>
+	INC2 GTH2k ?/l &end POP2 POP2 JMP2r
+
+	&ready ( -- )
+	;dict/ready #05 !<draw-str-color>
+
+	&error ( -- )
+	;dict/assembly <draw-str>
+	;dict/error <draw-str>
+	[ LIT2 20 ": ] <draw-char>
+	<draw-char>
+	;info/buf !<draw-str>
+
+@<draw-opcode> ( addr* -- )
+	.dis LDZ ?/dis
+	LDA <draw-byte>
+	#2020 <draw-char> !<draw-char>
+
+	&dis ( addr* -- )
+	( draw labels ) DUP2 ;rom/mem SUB2 find-symbol DUP2 #ffff EQU2 ?/>no-symbol
+	LIT "@ <draw-char>
+	DUP2 <draw-str>
+	#20 <draw-char>
+	&>no-symbol
+		POP2 LDA <draw-opcode-name>
+		#2020 <draw-char> !<draw-char>
+
+@<draw-opcode-name> ( byte -- )
+	DUP #20 EQU ?/jci
+	DUP #40 EQU ?/jmi
+	DUP #60 EQU ?/jsi
+	DUP #00 EQU ?/brk
+	DUP #1f AND #00 EQU ?/lit
+	#00 OVR #1f AND #20 SFT2 ;opcodes-tbl ADD2 <draw-str> !<draw-mode>
+	&brk POP ;opcodes-tbl/brk !<draw-str>
+	&jmi POP ;opcodes-tbl/jmi !<draw-immediate>
+	&jci POP ;opcodes-tbl/jci !<draw-immediate>
+	&jsi POP ;opcodes-tbl/jsi !<draw-immediate>
+	&lit ;opcodes-tbl <draw-str>
+	( strip k ) #7f AND STHk <draw-mode>
+	#20 <draw-char>
+	INC2 DUP2 ;rom/mem ADD2 LDA <draw-byte>
+	STHr #20 AND #00 EQU ?/>no-2
+	INC2 DUP2 ;rom/mem ADD2 LDA <draw-byte>
+	&>no-2
+		JMP2r
+
+@<draw-mode> ( byte -- )
+	DUP #20 AND #00 EQU ?{ LIT "2 <draw-char> }
+	DUP #80 AND #00 EQU ?{ LIT "k <draw-char> }
+	DUP #40 AND #00 EQU ?{ LIT "r <draw-char> }
+	POP JMP2r
+
+@<draw-immediate> ( addr* str* -- addr* )
+	<draw-str>
+	#20 <draw-char>
+	INC2 DUP2 ;rom/mem ADD2 LDA2 <draw-offset>
+	INC2 JMP2r
+
+@<draw-offset> ( value* -- )
+	OVR #80 AND ?<draw-dec>
+	LIT "+ <draw-char> !<draw-dec>
+
+@<draw-byte> ( byte -- )
+	DUP #04 SFT <draw-hex>
+
+@<draw-hex> ( char -- )
+	#0f AND DUP #09 GTH #27 MUL ADD #30 ADD
+
+@<draw-char> ( char -- )
+	#20 SUB #00 SWP DUP2 #50 SFT2 ;font/glyphs ADD2 .Screen/addr DEO2
+	;font ADD2 LDA #00 SWP .Screen/x DEI2 ADD2 [ LIT &color 01 ] .Screen/sprite DEOk DEO
+	.Screen/x DEO2
+	JMP2r
+
+@<draw-dec> ( short* -- )
+	( | sign )
+	DUP2 #4000 AND2 #0000 EQU2 ?/>positive
+	LIT "- <draw-char>
+	#4000 SWP2 SUB2 #3fff AND2
+	&>positive
+		[ LIT2 00 _&z ] STR
+		#2710 /parse #03e8 /parse #0064 /parse #000a /parse NIP #30 ADD !<draw-char>
+	
+		&parse ( -- )
+		DIV2k DUPk [ LIT &z $1 ] EQU ?{
+			DUP #30 ADD <draw-char>
+			[ LIT2 ff _&z ] STR }
+		POP MUL2 SUB2 JMP2r
+
+@<draw-str-color> ( str* color -- )
+	;<draw-char>/color STA
+	( >> )
+
+@<draw-str> ( str* -- )
+	[ LIT2 15 -Screen/auto ] DEO
+	&>w
+		LDAk DUP ?{ POP POP2 JMP2r }
+		<draw-char>
+		INC2 !/>w
+
+@<update-cursor> ( color addr* -- )
+	[ LIT2 00 -Screen/auto ] DEO
+	;fill-icn .Screen/addr DEO2
+	#40 <draw-cursor>
+	.Mouse/x DEI2 ,<draw-cursor>/x STR2
+	.Mouse/y DEI2 ,<draw-cursor>/y STR2
+	.Screen/addr DEO2
+
+@<draw-cursor> ( color -- )
+	[ LIT2 &x $2 ] .Screen/x DEO2
+	[ LIT2 &y $2 ] .Screen/y DEO2
+	.Screen/sprite DEO
+	JMP2r
+
+(
+@|stdlib )
+
+@<mclr> ( src* len* -- )
+	OVR2 ADD2 SWP2
+	&l ( -- )
+	LITr 00 STH2k STAr
+	INC2 GTH2k ?/l
+	POP2 POP2 JMP2r
+
+@scap ( str* -- end* )
+	LDAk ?/w
+	JMP2r
+
+	&w ( -- )
+	INC2 LDAk ?/w
+	JMP2r
+
+@sput ( chr str* -- )
+	scap ROT #00 SWP2 STA2
+	JMP2r
+
+@slen ( str* -- len* )
+	DUP2 scap SWP2 SUB2 JMP2r
+
+@<sclr> ( str* -- )
+	#00 ROT ROT
+	&w ( -- )
+	STAk INC2 LDAk ?/w
+	STA
+	JMP2r
+
+@<pstr> ( str* -- )
+
+	&w ( -- )
+	LDAk #19 DEO
+	INC2 LDAk ?/w
+	POP2 JMP2r
+
+@<mcpy> ( src* dst* len* -- )
+	STH2
+	&>w
+		STH2kr ORA ?{ POP2 POP2 POP2r JMP2r }
+		STH2
+		LDAk STH2kr STA
+		INC2 INC2r STH2r STH2r #0001 SUB2 STH2 !/>w
+
+(
+@|theme )
+
+@theme/<reset> ( -- )
+	#f0a8 #f0ec #f0b9
+	( >> )
+
+@theme/<set> ( r* g* b* -- )
+	.System/b DEO2
+	.System/g DEO2
+	.System/r DEO2
+	JMP2r
+
+@theme/<load> ( -- )
+	;&path .File/name DEO2
+	#0002 .File/length DEO2
+	;&r .File/read DEO2
+	;&g .File/read DEO2
+	;&b .File/read DEO2
+	.File/success-lb DEI ?{ !/<reset> }
+	[ LIT2 &r $2 ] [ LIT2 &g $2 ] [ LIT2 &b $2 ] !/<set>
+
+	&path ".theme $1
+
+(
+@|vm )
+
+@vm/dei ( p -- v )
+	#00 SWP ;dev/buf ADD2 LDA JMP2r
+
+@vm/deo ( v p -- )
+	DUP2 #00 SWP ;dev/buf ADD2 STA
+	( Console/write ) DUP #18 NEQ ?{ POP !append-char }
+	( System/debug ) DUP #0e NEQ ?{ POP2 ;dict/breakpoint !<pstr> }
+	( System/halt ) DUP #0f NEQ ?{ POP2 ;dict/halt !<pstr> }
+	POP2 JMP2r
+
+@restart ( -- )
+	#0100 .pc/addr STZ2
+	#0000 .emu/time STZ2
+	#00 ;wst/ptr STA
+	#00 ;rst/ptr STA
+	#00 ;dev/buf #000f ADD2 STA
+	JMP2r
+
+(
+@|asm )
+
+@asm/<save> ( -- )
+	;&core /<shadow>
+	/<len> !<mcpy>
+
+@asm/<load> ( -- )
+	/<shadow>
+	;&core /<len> !<mcpy>
+
+@asm/<shadow> ( -- addr* )
+	;dict/memend /<len>
+	SUB2 JMP2r
+
+@asm/<len> ( -- len* )
+	;lambda/mem ;&core SUB2 JMP2r
+
+@asm/<run> ( -- )
+	/<load>
+	;info/buf ;info/ptr STA2
+	#00 ;info/buf STA
+	token/<new>
+	assembly/<init>
+	;src/buf
+	&>w
+		LDAk token/<push-byte>
+		INC2 LDAk ?/>w
+	POP2 !assembly/<resolve>
+
+@info/<emit> ( c -- )
+	DUP #0a NEQ ?{ POP #00 }
+	[ LIT2 &ptr =info/buf ] DUP2 ;info/end LTH2 ?{ POP2 POP JMP2r }
+	INC2k ,&ptr STR2
+	STA
+	JMP2r
+
+@rom/<put> ( byte addr* -- )
+	;rom/mem ADD2 STA
+	JMP2r
+
+@rom/<emit> ( -- )
+	JMP2r
+
+@runes/concat ( t* -- )
+	POP2 JMP2r
+
+(
+@|Core )
+
+@vm/step ( -- ok )
+	( ptr+1 ) .pc/addr LDZ2 INC2k .pc/addr STZ2
+	( opcode ) ;rom/mem ADD2 LDA
+	( mode 2 ) DUP #20 AND #00 NEQ .uxn/m2 STZ
+	( mode k ) DUP #80 AND #00 NEQ ;pop/keep STA
+	( mode r ) DUP #40 AND #00 NEQ STH
+	;rst/buf ;wst/buf STHr ?{ SWP2 }
+	.uxn/dst STZ2
+	DUP2 .uxn/src STZ2
+	( copy pop pointer ) #0100 ADD2 LDAk DUP SWP2 STA2
+	( apply ) #00 OVR #1f AND DUP2 ADD2 ;lib/lut ADD2 LDA2 JMP2
+
+(
+@|PC )
+
+@pc/rel ( a -- rel* )
+	DUP #7f GTH #ff MUL SWP .&addr LDZ2 ADD2 JMP2r
+
+@pc/<set> ( a* -- )
+	.uxn/m2 LDZ ?/<set-abs>
+	&<set-rel> ( a* -- )
+	NIP /rel
+	( >> )
+	&<set-abs> ( a* -- )
+	.&addr STZ2
+	JMP2r
+
+(
+@|Stacks )
+
+@push ( v* -- )
+	.uxn/m2 LDZ ?/16
+	NIP
+	( >> )
+	&byte ( b -- )
+	.uxn/src LDZ2 DUP2 #0100 ADD2 STH2
+	( incr ) #00 LDAkr STHr INCk STH2r STA
+	( save ) ADD2 STA
+	JMP2r
+
+	&16 ( v* -- )
+	SWP /byte !/byte
+
+@pop ( -- v* )
+	.uxn/m2 LDZ ?/16
+	&8 ( -- v* )
+	#00
+	( >> )
+	&byte ( -- b )
+	.uxn/src LDZ2 DUP2 #0100 ADD2 [ LIT2 00 &keep $1 ] ADD2 STH2
+	( decr ) LDAkr STHr #01 SUB STH2kr STA
+	( load ) #00 LDAr STHr ADD2 LDA JMP2r
+
+	&16 ( -- v* )
+	/byte /byte SWP JMP2r
+
+@poke ( hb lb a* mask* -- )
+	.uxn/m2 LDZ ?/16
+	POP2 ;rom/mem ADD2 STA
+	POP JMP2r
+
+	&16 ( hb lb a* mask* -- )
+	STH2
+	STH2
+	SWP
+	( lb ) STH2kr ;rom/mem ADD2 STA
+	( hb ) INC2r AND2r STH2r ;rom/mem ADD2 STA
+	JMP2r
+
+@peek ( a* mask* -- v* )
+	.uxn/m2 LDZ ?/16
+	POP2 ;rom/mem ADD2 LDA #00 SWP JMP2r
+
+	&16 ( a* mask* -- v* )
+	STH2
+	( lb ) STH2k ;rom/mem ADD2 LDA
+	( hb ) INC2r AND2r STH2r ;rom/mem ADD2 LDA JMP2r
+
+@dev/w ( hb lb p* -- )
+	.uxn/m2 LDZ ?/w16
+	NIP ROT POP !vm/deo
+
+	&w16 ( hb lb p* -- )
+	STH2
+	SWP STH2kr ;&buf ADD2 STA
+	STHr POPr INC !vm/deo
+
+@dev/r ( p* -- )
+	.uxn/m2 LDZ ?/r16
+	NIP vm/dei !push/byte
+
+	&r16 ( p* -- )
+	( hb ) DUP vm/dei push/byte
+	( lb ) INC2 #00ff AND2 ;&buf ADD2 LDA !push/byte
+
+(
+@|Library )
+
+@lib/imm ( opc -- opc )
+	DUP ?{ JMP2r }
+	DUP #20 EQU ?/op-jci
+	DUP #40 EQU ?/op-jmi
+	DUP #60 EQU ?/op-jsi
+	( | LITs )
+	.pc/addr LDZ2 #ffff peek push [ LIT2 00 -uxn/m2 ] LDZ INC !pc/<set-rel>
+
+	&op-jci ( opc -- opc )
+	;wst/buf .uxn/src STZ2
+	pop/8 NIP ?/op-jmi
+	.pc/addr LDZ2k INC2 INC2 ROT STZ2
+	JMP2r
+
+	&op-jsi ( opc -- opc )
+	;rst/buf .uxn/src STZ2
+	.pc/addr LDZ2 INC2 INC2 push/16
+	( >> )
+	&op-jmi ( opc -- opc )
+	.pc/addr LDZ2 DUP2 #ffff peek/16 INC2 INC2 ADD2 !pc/<set-abs>
+
+@lib/inc pop INC2 !push
+	&pop pop POP2 JMP2r
+	&nip pop pop POP2 !push
+	&swp pop pop SWP2 push !push
+	&rot pop pop pop ROT2 ROT2 push push !push
+	&dup pop DUP2 push !push
+	&ovr pop pop SWP2 OVR2 push push !push
+	&equ pop pop EQU2 !push/byte
+	&neq pop pop NEQ2 !push/byte
+	&gth pop pop LTH2 !push/byte
+	&lth pop pop GTH2 !push/byte
+	&jmp pop !pc/<set>
+	&jcn pop pop/8 NIP [ ?pc/<set> POP2 ] JMP2r
+	&jsr pop .pc/addr LDZ2 .uxn/dst LDZ2 [ .uxn/src STZ2 push/16 ] !pc/<set>
+	&sth pop .uxn/dst LDZ2 .uxn/src STZ2 !push
+	&ldz pop/8 #00ff peek !push
+	&stz pop/8 pop SWP2 #00ff !poke
+	&ldr pop/8 NIP pc/rel #ffff peek !push
+	&str pop/8 pop SWP2 NIP pc/rel #ffff !poke
+	&lda pop/16 #ffff peek !push
+	&sta pop/16 pop SWP2 #ffff !poke
+	&dei pop/8 !dev/r
+	&deo pop/8 pop SWP2 !dev/w
+	&add pop pop ADD2 !push
+	&sub pop pop SWP2 SUB2 !push
+	&mul pop pop MUL2 !push
+	&div pop pop SWP2 DIV2 !push
+	&and pop pop AND2 !push
+	&ora pop pop ORA2 !push
+	&eor pop pop EOR2 !push
+	&sft pop/8 pop SWP2 NIP SFT2 !push
+
+@lib/lut [8
+	=&imm =&inc =&pop =&nip =&swp =&rot =&dup =&ovr
+	=&equ =&neq =&gth =&lth =&jmp =&jcn =&jsr =&sth
+	=&ldz =&stz =&ldr =&str =&lda =&sta =&dei =&deo
+	=&add =&sub =&mul =&div =&and =&ora =&eor =&sft ]
+
+(
+@|tables )
+
+@dict/ws "WS 20 $1
+	&rs "RS 20 $1
+	&console "Console 20 $1
+	&empty "Empty $1
+	&assembled-in "Assembled 20 "in 20 $1
+	&assembly "Assembly 20 $1
+	&_bytes 20 "bytes. $1
+	&ready "Ready $1
+	&breakpoint "Breakpoint $1
+	&halt "Halted $1
+	&run "Run $1
+	&_reset "Reset $1
+	&error "Error 20 $1
+	&status "Status 20 $1
+	&step "Step 20 $1
+
+@appicon ( TODO )
+
+@snarf-txt ".snarf $1
+
+@opcodes-tbl [
+	"LIT $1 "INC $1 "POP $1 "NIP $1 "SWP $1 "ROT $1 "DUP $1 "OVR $1
+	"EQU $1 "NEQ $1 "GTH $1 "LTH $1 "JMP $1 "JCN $1 "JSR $1 "STH $1
+	"LDZ $1 "STZ $1 "LDR $1 "STR $1 "LDA $1 "STA $1 "DEI $1 "DEO $1
+	"ADD $1 "SUB $1 "MUL $1 "DIV $1 "AND $1 "ORA $1 "EOR $1 "SFT $1
+	&brk "BRK $1 &jmi "JMI $1 &jci "JCI $1 &jsi "JSI $1 ]
+
+(
+@|sprites )
+
+@jagged-chr [
+	0000 0000 70f8 ffff 0000 0070 f8ff ffff
+	ffff ffff ffff ffff ffff ffff ffff ffff ]
+@cursor-icn [
+	80c0 e0f0 f8e0 1000 ]
+@fill-icn [
+	ffff ffff ffff ffff ]
+@button-chr [
+	&a
+	003f 7f7f 7f7f 7f7f 3f7f ffff ffff ffff
+	7f7f 7f7f 7f7f 3f00 ffff ffff ffff 7f3f
+	&b
+	00ff ffff ffff ffff ffff ffff ffff ffff
+	ffff ffff ffff ff00 ffff ffff ffff ffff
+	&c
+	00fc fefe fefe fefe fcfe ffff ffff ffff
+	fefe fefe fefe fc00 ffff ffff ffff fefc ]
+
+@button-sel-chr [
+	&a
+	003f 7f7f 7f7f 7f7f 3f40 8080 8080 8080
+	7f7f 7f7f 7f7f 3f00 8080 8080 8080 403f
+	&b
+	00ff ffff ffff ffff ff00 0000 0000 0000
+	ffff ffff ffff ff00 0000 0000 0000 00ff
+	&c
+	00fc fefe fefe fefe fc02 0101 0101 0101
+	fefe fefe fefe fc00 0101 0101 0101 02fc ]
+
+@font ( losangeles12 )
+0405 0509 0709 0903 0505 0807 0407 0307 0808 0808 0808 0808 0808 0304 0607 0608
+0a09 0908 0807 0708 0806 0708 070b 0a08 0808 0808 0809 090b 0707 0706 0706 0408
+0108 0807 0707 0607 0704 0606 040b 0707 0807 0607 0608 070a 0707 0705 0405 0801
+0908 0807 0908 0908 0808 0808 0807 0707 0707 0505 0505 0707 0707 0707 0808 0808
+&glyphs
+0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 1010 1010 2020 2000 2000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0050 5050 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0001 0a3f 147e 2420 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0008 3854 5030 1028 24a4 7820 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 3e51 9264 0816 2949 8600 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0018 2424 2830 508a 848a 7100 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0040 4040 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0008 1020 2040 4040 4040 2020 1000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0020 1008 0808 0808 0810 1020 4000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 4428 fe28 4402 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 1010 7c10 1000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 0000 0000 0000 2020 4000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 0000 7e00 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 0000 0000 0000 4000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0004 0408 0810 1020 2040 4000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0018 2442 4282 8282 8244 3800 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0808 0808 0808 1010 1000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 3c42 0204 1820 4080 fc00 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 1c22 0418 0402 8284 7800 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 2022 4244 84fe 0408 0808 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 3e40 8070 0804 0484 7800 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0010 2040 409c a2c2 8244 3800 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 7e82 0404 0808 1010 1000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0018 2444 4830 4884 8484 7800 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 7884 8282 423e 0404 0810 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 0020 0000 0000 4000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 0010 1000 0000 2020 4000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 0408 1020 2010 0800 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 0000 7c00 7c00 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 4020 1008 0810 2000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 3c42 0204 0810 2000 2000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 001f 204e 5253 4c21 1e00 0000 0000 0000 0000 8080 8000 0000 0000 0000 0000
+0001 0305 0912 1227 fa42 8280 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0e11 1122 2621 4141 829c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 1c22 4480 8080 8044 3800 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0010 7824 2242 4242 8284 f800 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 1c20 4040 7880 8080 7800 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 1c20 4040 7880 8080 8000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0c30 4080 8c92 8244 3800 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 2222 2242 7c44 8488 8800 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0808 1010 1010 2020 2000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0e34 0404 0448 8888 7000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 1126 2830 2050 4844 4200 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 1010 2020 2040 4040 3c00 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0008 1818 292a 4a4c 4881 8100 0000 0000 0000 40c0 4040 4080 8000 0000 0000 0000
+0000 1010 2829 2945 4542 4200 0000 0000 0000 8080 8000 0000 0000 0000 0000 0000
+0000 3844 8282 8284 8448 3000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 1c22 4242 8498 8080 8000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 1824 4242 8284 9448 3400 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 3844 8488 f0a0 9088 8402 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 1c22 2018 0442 8284 7800 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0004 7e08 0810 1010 2020 2000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 2121 4142 8282 8244 3800 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 4142 4244 2428 2810 1000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 8080 8888 4955 5522 2200 0000 0000 0000 4040 8080 0000 0000 0000 0000 0000
+0004 4428 2810 1028 4844 8400 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 8444 2828 1010 1020 2000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 3cc4 0810 1020 408c f000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0018 2020 2020 4040 4040 4030 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0020 2020 1010 1010 0808 0808 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0018 0404 0408 0808 1010 1060 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 2050 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 0000 0000 0000 ff00 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 1e22 4284 848c 7400 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0020 2040 5864 4242 8284 b800 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 3844 8880 8088 7000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0002 0204 043c 4484 8888 7000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 3844 84f8 8088 7000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+000c 1020 2078 2020 4040 4000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 1824 4444 8c94 6808 9060 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0020 4040 98a4 c4c4 8888 9000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 1000 2020 2020 4040 4000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0400 0404 0408 0808 1010 9060 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 2020 4048 5060 a090 8800 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 2020 2040 4040 8080 8000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 5867 4444 8888 8800 0000 0000 0000 0000 0080 4040 4080 8000 0000 0000
+0000 0000 5864 4484 8488 8800 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 1824 4484 8488 7000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 2834 2222 2244 5840 8080 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 344c 4484 8c94 6808 1010 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 5c60 4040 8080 8000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 1824 4038 0488 7000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 1010 f820 2020 4040 4000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 2242 4484 8c94 6400 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0002 8484 8848 5020 2000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 0091 91aa aa44 4400 0000 0000 0000 0000 8000 0000 0000 0000 0000 0000
+0000 0000 4448 2810 2848 4480 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 8484 8850 5020 2040 4080 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 0000 7c88 1020 4084 f800 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+1820 2040 4040 8040 4040 4040 3000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+1010 1010 2020 2020 2020 4040 4000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+2010 1010 1008 1010 1010 2020 4000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+0000 3946 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+
+(
+@|buffers )
+
+@src/buf $3f0 &end $10
+@info/buf $40 &end
+@dev/buf $100
+@wst/buf $100 &ptr $1 &kptr $1
+@rst/buf $100 &ptr $1 &kptr $1
+
+@asm/core
+( Core )
+
+@assembly/<init> ( -- )
+	;dict/reset !scope/<set>
+
+@assembly/<resolve> ( -- )
+	,&+mode LDR2 ;comment/assemble NEQ2 ?{
+		( ! ) ;dict/open ;dict/Comment info/<error-token> }
+	,&+mode LDR2 ;macros/assemble NEQ2 ?{
+		( ! ) ;dict/open ;dict/Macro info/<error-token> }
+	error/get ?{
+		refs/<resolve-all>
+		error/get ?{ syms/<print-unused>
+			macros/<print-unused> !rom/<emit> } }
+	JMP2r
+
+@assembly/<set> ( mode* -- )
+	,&+mode STR2
+	JMP2r
+
+@assembly/apply ( t* -- )
+	LDZk ?{ POP2 JMP2r }
+	[ LIT2 &+mode =standard/assemble ]
+	( t* <> ) JMP2
+
+(
+@|Modes )
+
+@standard/<bind> ( -- )
+	;&assemble !assembly/<set>
+
+@standard/assemble ( t* -- )
+	LDZk runes/find INC2k ORA ?{
+		POP2
+		( hex ) str/is-hex ?rom/<write-rawhex>
+		( opc ) opcodes/is-opcode ?rom/<write-opcode>
+		( mac ) macros/find-name INC2k ORA ?macros/<write>
+		POP2
+		( imm ) !runes/litjsi }
+	INC2 LDA2
+	( t* <> ) JMP2
+
+@comment/<bind> ( t* -- )
+	POP2 [ LIT2 01 _&+depth ] STR
+	;&assemble !assembly/<set>
+
+@comment/assemble ( t* -- )
+	LDA2 DUP2 [ LITr &+depth $1 ]
+	( a ) LIT2 "( $1 EQU2 [ STH ADDr ]
+	( b ) LIT2 ") $1 EQU2 [ STH SUBr ]
+	( . ) STHkr LITr _&+depth STRr
+	?{ !standard/<bind> }
+	JMP2r
+
+(
+@|Macros )
+
+%macros/next ( addr* -- next* ) {
+	#0005 ADD2 }
+
+@macros/<bind> ( t* -- )
+	name/validate dict/alloc /<push-short>
+	( use byte ) #00 /<push-byte>
+	dict/get-ptr /<push-short>
+	;&walk !assembly/<set>
+
+	&walk ( t* -- )
+	LDA2 [ LIT2 "{ 00 ] NEQ2 ?{
+		[ LIT2 01 _&+depth ] STR
+		;&assemble !assembly/<set> }
+	JMP2r
+
+@macros/assemble ( t* -- )
+	LDA2k DUP2 [ LITr &+depth $1 ]
+	( a ) LIT "{ EQU SWP LIT "{ EQU ORA [ STH ADDr ]
+	( b ) LIT2 "} $1 EQU2 [ STH SUBr ]
+	( . ) STHkr LITr _&+depth STRr
+	?{ POP2 #00 dict/<push-byte> !standard/<bind> }
+	;dict/<push-byte> for-each #20 !dict/<push-byte>
+
+@macros/<push-short> ( s* -- )
+	SWP /<push-byte>
+	( >> )
+
+@macros/<push-byte> ( byte -- )
+	[ LIT2 &+ptr =&mem ] INC2k ,&+ptr STR2
+	DUP2 ;&memend LTH2 ?{
+		POP2 ;&mem
+		( ! ) ;dict/Macros info/<error-exceeded> }
+	STA
+	JMP2r
+
+@macros/find-name ( name* -- name* <addr>* )
+	name/unpack STH2k
+	( | Handlers )
+	,&+ptr LDR2 ;&mem
+	&>lf
+		GTH2k ?{
+			POP2 #ffff &found NIP2 POP2r JMP2r }
+		LDA2k STH2kr str/cmp ?/found
+		/next !/>lf
+
+@macros/<write> ( t* macro* -- )
+	NIP2 token/<new>
+	( walk name ) INC2 INC2
+	( use byte ) LITr 01 STH2k STAr
+	( walk addr ) INC2 LDA2 ;token/<push-byte> !for-each
+
+@macros/<print-unused> ( -- )
+	,&+ptr LDR2 ;&mem
+	&>l
+		GTH2k ?{ POP2 POP2 JMP2r }
+		INC2k INC2 LDA ?{ ;dict/unused info/<print>
+			LDA2k info/<print-lb> }
+		/next !/>l
+
+(
+@|Token )
+
+@token/<new> ( -- )
+	[ LIT2 -&buf _&+ptr ] STR
+	[ LIT2 00 -&buf ] STZ
+	JMP2r
+
+@token/<push-byte> ( c -- )
+	DUP #20 GTH ?{
+		;&buf assembly/apply #0a NEQ ?/<new>
+		[ LIT2 &line 0001 ] INC2 ,&line STR2 !/<new> }
+	[ LIT2 00 &+ptr -&buf ] INCk ,&+ptr STR
+	DUP .&bufend LTH ?{
+		POP .&buf
+		( ! ) ;dict/Name info/<error-exceeded> }
+	STZ2
+	JMP2r
+
+(
+@|Scope )
+
+@scope/<push-byte> ( c -- )
+	[ LIT2 00 &+ptr -&buf ] INCk ,&+ptr STR
+	DUP .&bufend LTH ?{
+		POP .&buf
+		( ! ) ;dict/Symbol info/<error-exceeded> }
+	STZ2
+	JMP2r
+
+@scope/<set> ( name* -- )
+	DUP2 [ LIT2 -&buf _&+ptr ] STR
+	&>w
+		LDAk [ LIT "/ ] EQU ?{
+			LDAk /<push-byte>
+			INC2 LDAk ?/>w }
+	POP2 ,&+ptr LDR ,&+anchor STR !syms/<new>
+
+@scope/make-name ( name* -- scope/label* )
+	INC2 [ LIT2 &+anchor $1 _&+ptr ] STR
+	[ LIT "/ ] /<push-byte>
+	;&buf SWP2 ;&<push-byte> !for-each
+
+(
+@|Runes )
+
+@runes/find ( char -- <addr>* )
+	STH
+	;&lut
+	&>w
+		LDAk STHkr EQU ?{
+			#0003 ADD2 LDAk ?/>w
+		POP2 #ffff }
+	POPr JMP2r
+
+@runes/ignore ( t* -- )
+	POP2 JMP2r
+
+	&lambda ( t* -- )
+	POP2 !lambda/pop
+
+	&coment ( t* -- )
+	!comment/<bind>
+
+	&macros ( t* -- )
+	/req-name !macros/<bind>
+
+	&padabs ( t* -- )
+	/req-name syms/find-addr !rom/<set-head>
+
+	&padrel ( t* -- )
+	/req-name syms/find-addr !rom/<set-head-rel>
+
+	&toplab ( t* -- )
+	/req-name !scope/<set>
+
+	&sublab ( t* -- )
+	scope/make-name !syms/<new>
+
+	&litrel ( t* -- )
+	#80 rom/<write-byte> &rawrel /req-name refs/get-rel !rom/<write-byte>
+
+	&litzep ( t* -- )
+	#80 rom/<write-byte> &rawzep /req-name refs/get-abs !rom/<write-byte>
+
+	&litabs ( t* -- )
+	#a0 rom/<write-byte> &rawabs /req-name refs/get-abs2 !rom/<write-short>
+
+	&litjci ( t* -- )
+	/req-name #20 !rom/<write-call>
+
+	&litjmi ( t* -- )
+	/req-name #40 !rom/<write-call>
+
+	&litjsi ( t* -- )
+	#60 !rom/<write-call>
+
+	&lithex ( t* -- )
+	/req-name !rom/<write-lithex>
+
+	&rawstr ( t* -- )
+	/req-name !rom/<write-str>
+
+@runes/req-name ( str* -- str1* )
+	INC2 LDAk #20 GTH ?{ ;dict/invalid ;dict/Name !info/<error-token> }
+	JMP2r
+
+@runes/lut [8
+	"| =&padabs "$ =&padrel "@ =&toplab "& =&sublab
+	", =&litrel "_ =&rawrel ". =&litzep "- =&rawzep
+	"; =&litabs "= =&rawabs "! =&litjmi "? =&litjci
+	"# =&lithex "" =&rawstr "} =&lambda "~ =&concat
+	"( =&coment ") =&ignore "[ =&ignore "] =&ignore
+	"% =&macros ] 00
+
+(
+@|Opcodes )
+
+@opcodes/is-opcode ( str* -- str* bool )
+	DUP2 /parse #00 NEQ STH
+	DUP2 ;&brk str/cmp STHr ORA JMP2r
+
+@opcodes/parse ( str* -- byte )
+	[ LIT2r 1f00 ] ;&lut
+	&>w1
+		SWP2k str/cmp3 ?{
+			INCr #0003 ADD2 LDAk ?/>w1
+		POP2 POP2 POP2r #00 JMP2r }
+	POP2
+	( mask ) ANDr
+	( litk ) LDA2k [ LIT2 "LI ] EQU2 #70 SFT [ STH ORAr ]
+	( move ) #0003 ADD2
+	&>w2
+		LDAk #21 LTH ?{
+			( | parse modes )
+			LDAk [ LIT "2 ] NEQ ?{ LITr 20 !/r }
+			LDAk [ LIT "r ] NEQ ?{ LITr 40 !/r }
+			LDAk [ LIT "k ] NEQ ?{ LITr 80 !/r }
+			POP2 POPr #00 JMP2r
+			&r ORAr INC2 !/>w2 }
+	POP2 STHr JMP2r
+
+@opcodes/lut [8
+	"LIT "INC "POP "NIP "SWP "ROT "DUP "OVR
+	"EQU "NEQ "GTH "LTH "JMP "JCN "JSR "STH
+	"LDZ "STZ "LDR "STR "LDA "STA "DEI "DEO
+	"ADD "SUB "MUL "DIV "AND "ORA "EOR "SFT ]
+	&brk "BRK $1
+
+(
+@|Lambda )
+
+@lambda/make-name ( token* -- name* )
+	POP2 [ LIT2 &+count $2 ] INC2k ,&+count STR2
+	DUP2 [ LIT2 &+ptr =&mem ] INC2k INC2 ,&+ptr STR2
+	DUP2 ;&memend LTH2 ?{
+		POP2 ;&mem
+		( ! ) ;dict/Symbol info/<error-exceeded> }
+	STA2
+	( >> )
+
+@lambda/name ( id* -- str* )
+	u8/ascii ,&id2 STR2
+	u8/ascii ,&id1 STR2
+	;&sym JMP2r
+
+@lambda/pop ( -- )
+	,&+ptr LDR2
+	( | check underflow )
+	DUP2 ;&mem NEQ2 ?{
+		POP2
+		( ! ) ;dict/invalid !info/<error-token-sym> }
+	#0002 SUB2 LDA2k /name syms/<new>
+	,&+ptr STR2
+	JMP2r
+
+	&sym cebb
+	&id1 "..
+	&id2 ".. 00
+
+(
+@|Name )
+
+@name/validate ( name* -- name* )
+	( not hex ) str/is-hex ?/fail
+	( not lambda ) LDAk LIT "{ EQU ?/fail
+	( not runics ) LDAk runes/find INC2 ORA ?/fail
+	( not opcode ) opcodes/is-opcode ?/fail
+	( dup macros ) macros/find-name INC2 ORA ?/dup
+	( dup symbol ) syms/find-name INC2 ORA ?/dup
+	JMP2r
+
+	&fail ( -- )
+	;dict/invalid ;dict/Name !info/<error-token>
+
+	&dup ( -- )
+	;dict/duplicate ;dict/Name !info/<error-token>
+
+@name/unpack ( name* -- name* )
+	LDAk [ LIT "{ ] EQU ?lambda/make-name
+	LDAk [ LIT "/ ] EQU ?scope/make-name
+	LDAk [ LIT "& ] EQU ?scope/make-name
+	JMP2r
+
+(
+@|Syms )
+
+%syms/next-sym ( sym* -- next-sym* ) {
+	#0006 ADD2 }
+
+%syms/is-used ( sym* -- sym* t ) {
+	.SymType/used syms/get-flag }
+
+%syms/is-reset ( sym* -- sym* t ) {
+	LDA2k ;on-reset EQU2 }
+
+%syms/is-capitalized ( sym* -- sym* t ) {
+	DUP2 #0004 ADD2 LDA2 LDA [ LIT "A ] SUB #1a LTH }
+
+@syms/<new> ( name* -- )
+	/find-name INC2k ORA ?{
+		POP2 ;&ptr LDA2 SWP2 rom/get-head .SymType/declared /<push-sym> !refs/<record-scope> }
+	( | name* sym* -- )
+	NIP2 DUP2 refs/<record-scope>
+	/is-declared ?{
+		rom/get-head OVR2 STA2
+		.SymType/declared /set-flag POP2 JMP2r }
+	POP2
+	( ! ) ;dict/duplicate !info/<error-token-sym>
+
+@syms/<push-sym> ( name* addr* type -- )
+	( type ) STH
+	SWP2 name/validate SWP2
+	( addr ) /<push-short>
+	( length ) str/len INC STHr SWP /<push-short>
+	dict/alloc
+	( >> )
+
+@syms/<push-short> ( s* -- )
+	[ LIT2 &ptr =&mem ] INC2k INC2 ,&ptr STR2
+	DUP2 ;&memend LTH2 ?{
+		POP2 ;&mem
+		( ! ) ;dict/Symbols info/<error-exceeded> }
+	STA2
+	JMP2r
+
+@syms/find-name ( name* -- name* <sym>* )
+	DUP2 ,&name STR2
+	str/len INC ,&len STR
+	,&ptr LDR2 ;&mem
+	&>lfn
+		GTH2k ?{ POP2 POP2 #ffff JMP2r }
+		DUP2 #0003 ADD2 LDAk [ LIT &len $1 ] NEQ ?{
+			INC2k LDA2 [ LIT2 &name $2 ] str/cmp ?/found }
+		POP2 /next-sym !/>lfn
+
+	&found ( to* from* syms/str* -- sym* )
+	POP2 NIP2 JMP2r
+
+@syms/find-alloc ( name* -- <addr>* )
+	/find-name INC2k ORA ?{
+		( null* .. next* ) POP2 ;&ptr LDA2
+		( alloc ) SWP2 #ffff .SymType/used !/<push-sym> }
+	NIP2 JMP2r
+
+@syms/find-addr ( name* -- <addr>* )
+	str/is-hex ?str/hex
+	name/unpack /find-name /is-defined ?{
+		( ! ) ;dict/invalid info/<error-token-sym> }
+	.SymType/used /set-flag LDA2 NIP2 JMP2r
+
+@syms/<print-unused> ( -- )
+	;&ptr LDA2 ;&mem
+	&>ls
+		/is-used ?{
+			/is-reset ?{
+				/is-capitalized ?{
+					;dict/unused info/<print>
+					DUP2 #0004 ADD2 LDA2 info/<print-lb> } } }
+		/next-sym GTH2k ?/>ls
+	POP2 POP2 JMP2r
+
+@syms/byte-distance ( addr* -- addr* )
+	DUP2 #0080 ADD2 POP ?{ JMP2r }
+	( ! ) ;dict/too-far !info/<error-token-sym>
+
+@syms/is-defined ( sym* -- sym* t )
+	INC2k ORA ?{ #00 JMP2r }
+	( >> )
+
+@syms/is-declared ( sym* -- sym* t )
+	.SymType/declared
+	( >> )
+
+@syms/get-flag ( sym* flag -- sym* mask )
+	STH
+	INC2k INC2 LDA STHr AND JMP2r
+
+@syms/set-flag ( sym* flag -- sym* )
+	STH
+	INC2k INC2 LDAk STH
+	ORAr STH2
+	STAr
+	JMP2r
+
+(
+@|References )
+
+@refs/get-type ( token* type* -- addr* )
+	,&type STR2
+	name/unpack syms/find-alloc syms/is-declared ?{
+		DUP2 rom/get-head
+		( addr* ) /<push-short>
+		( symbol* ) /<push-short>
+		( type-fn* ) [ LIT2 &type $2 ] /<push-short>
+		( scope* ) [ LIT2 &scope $2 ] /<push-short>
+		( line* ) ;token/line LDA2 /<push-short> }
+	( | mark as used )
+	.SymType/used syms/set-flag LDA2 JMP2r
+
+@refs/<push-short> ( value* -- )
+	[ LIT2 &+ptr =&mem ] INC2k INC2 ,&+ptr STR2
+	DUP2 ;&memend LTH2 ?{
+		POP2 ;&mem
+		( ! ) ;dict/References info/<error-exceeded> }
+	STA2
+	JMP2r
+
+@refs/get-abs ( label* -- addr )
+	;&handle-abs /get-type NIP JMP2r
+
+@refs/get-abs2 ( label* -- addr* )
+	;&handle-abs2 !/get-type
+
+@refs/get-rel ( label* -- distance )
+	;&handle-rel /get-type INC2k ORA ?{
+		( undefined ) POP2 #00 JMP2r }
+	rom/get-head /get-distance syms/byte-distance NIP JMP2r
+
+@refs/get-rel2 ( label* -- distance* )
+	;&handle-rel2 /get-type rom/get-head !/get-distance
+
+@refs/<resolve-all> ( -- )
+	,&+ptr LDR2 ;&mem
+	&>l
+		GTH2k ?{ POP2 POP2 JMP2r }
+		DUP2 ;info/ref STA2
+		DUP2k #0004 ADD2 LDA2
+		( ref* <> ) JSR2
+		( ) #000a ADD2 !/>l
+
+@refs/resolve-sym ( ref* -- ref* sym/addr* )
+	LDA2k rom/<set-head>
+	( ref* sym* ) INC2k INC2 LDA2 syms/is-defined ?{
+		( ! ) ;dict/invalid !info/<error-resolution> }
+	( ref* sym/addr* ) LDA2 JMP2r
+
+@refs/handle-abs ( ref* -- )
+	/resolve-sym NIP2 NIP !rom/<write-byte>
+
+@refs/handle-abs2 ( ref* -- )
+	/resolve-sym NIP2 !rom/<write-short>
+
+@refs/handle-rel ( ref* -- )
+	/distance /byte-distance NIP !rom/<write-byte>
+
+@refs/handle-rel2 ( ref* -- )
+	/distance !rom/<write-short>
+
+@refs/distance ( ref* -- distance* )
+	/resolve-sym SWP2 LDA2
+	( >> )
+
+@refs/get-distance ( a* b* -- distance* )
+	INC2 INC2 SUB2 JMP2r
+
+@refs/byte-distance ( addr* -- addr* )
+	DUP2 #0080 ADD2 POP ?{ JMP2r }
+	( ! ) ;dict/too-far !info/<error-resolution>
+
+@refs/<record-scope> ( sym* -- )
+	DUP2 #0004 ADD2 LDA2 LDA2 #cebb NEQ2 ?{ POP2 JMP2r }
+	;&scope STA2
+	JMP2r
+
+(
+@|Rom )
+
+@rom/<write-str> ( str* -- )
+	;&<write-byte> !for-each
+
+@rom/<write-opcode> ( str* -- )
+	opcodes/parse !/<write-byte>
+
+@rom/<write-lithex> ( str* -- )
+	str/len #02 NEQ #50 SFT #80 ORA /<write-byte>
+	( >> )
+
+@rom/<write-rawhex> ( str* -- )
+	str/is-hex #00 EQU ?{
+		str/len DUP #02 NEQ ?{ POP str/hex NIP !/<write-byte> }
+		#04 NEQ ?{ str/hex !/<write-short> } }
+	POP2 ;dict/invalid ;dict/Number !info/<error-token>
+
+@rom/<write-call> ( str* opc -- )
+	/<write-byte>
+	refs/get-rel2
+	( >> )
+
+@rom/<write-short> ( short* -- )
+	SWP /<write-byte>
+	( >> )
+
+@rom/<write-byte> ( byte -- )
+	STHk [ LIT2 &head 0100 ] INC2k ,&head STR2
+	STHr #00 EQU ?{
+		DUP2 [ LIT2 &boundary 00ff ] LTH2 ?{ DUP2 ,&boundary STR2 } }
+	( | test zero-page )
+	OVR ?/<put>
+	POP2 POP
+	( ! ) ;dict/zero-page ;dict/Writing !info/<error-token>
+
+@rom/get-head ( -- addr* )
+	,&head LDR2 JMP2r
+
+@rom/<set-head-rel> ( addr* -- )
+	/get-head ADD2
+	( >> )
+
+@rom/<set-head> ( addr* -- )
+	,&head STR2
+	JMP2r
+
+(
+@|Stdlib )
+
+@for-each ( data* byte-fn* -- )
+	STH2
+	&>w
+		LDAk DUP ?{ POP POP2 POP2r JMP2r }
+		STH2kr
+		( byte <> ) JSR2 INC2 !/>w
+
+@u8/ascii ( u8 -- h l )
+	DUP #04 SFT /hexc SWP
+	( >> )
+
+@u8/hexc ( hex -- char )
+	#0f AND DUP #09 GTH #27 MUL ADD LIT "0 ADD JMP2r
+
+@chex ( addr* -- addr* <val> )
+	LDAk
+	( dec ) [ LIT "0 ] SUB DUP #09 GTH ?{ JMP2r }
+	( hex ) #27 SUB DUP #0a SUB #05 GTH ?{ JMP2r }
+	( nil ) POP #ff JMP2r
+
+@str/hex ( str* -- value* )
+	[ LIT2r 0000 ]
+	&>wh
+		[ LITr 40 ] SFT2r chex [ LITr 00 ] STH
+		ADD2r INC2 LDAk ?/>wh
+	POP2 STH2r JMP2r
+
+@str/len ( str* -- str* length )
+	DUP2
+	&>wl
+		LDAk ?{ OVR2 SUB2 NIP JMP2r }
+		INC2 !/>wl
+
+@str/is-hex ( str* -- str* f )
+	DUP2
+	&>wih
+		chex INC ?{ LDA #00 EQU JMP2r }
+		INC2 !/>wih
+
+@str/cmp ( a* b* -- f )
+	STH2
+	&>wc
+		LDAk ?{ &d LDA LDAr STHr EQU JMP2r }
+		LDAk LDAkr STHr NEQ ?/d
+		INC2 INC2r !/>wc
+
+@str/cmp3 ( a* b* -- f )
+	STH2
+	LDAkr LDAk STHr NEQ ?{ INC2r INC2 }
+	LDA2r LDA2 STH2r EQU2 JMP2r
+
+(
+@|Info )
+
+@info/<error-resolution> ( adj* -- )
+	;dict/Reference /<print-ws>
+	/<print>
+	;dict/spacer /<print>
+	( ref* sym* ) [ LIT2 &ref $2 ] INC2k INC2 LDA2
+	( ref* sym/name* ) #0004 ADD2 LDA2 /<print>
+	( ref* ref/line* ) DUP2 #0008 ADD2 LDA2
+	( line* ref/scope* ) SWP2 #0006 ADD2 LDA2
+	( line* scope/name* ) #0004 ADD2 LDA2 !/<print-location>
+
+@info/<error-exceeded> ( topic* -- )
+	;dict/exceeded SWP2 !/<error-token>
+
+@info/<error-token-sym> ( adj* -- )
+	;dict/Symbol
+	( >> )
+
+@info/<error-token> ( adj* topic* -- )
+	/<print-ws>
+	/<print>
+	;dict/spacer /<print>
+	;token/buf /<print>
+	;token/line LDA2 ;scope/buf
+	( >> )
+
+@info/<print-location> ( line* scope* -- )
+	;dict/in /<print>
+	/<print>
+	LIT ": /<emit>
+	/<pdec>
+	error/<set>
+	#0a !/<emit>
+
+@info/<print-lb> ( str* -- )
+	/<print>
+	#0a !/<emit>
+
+@info/<print-ws> ( str* -- )
+	/<print>
+	#20 !/<emit>
+
+@info/<print> ( str* -- )
+	;&<emit> !for-each
+
+@info/<pdec> ( short* -- )
+	[ LIT2r ff00 ]
+	&>read
+		#000a DIV2k STH2k MUL2 SUB2 STH2r INCr ORAk ?/>read
+	POP2
+	&>write
+		NIP #30 ADD /<emit>
+		OVRr ADDr STHkr ?/>write
+	POP2r JMP2r
+
+@error/<set> ( -- )
+	[ LIT2 01 _&+code ] STR
+	JMP2r
+
+@error/get ( -- err )
+	[ LIT &+code $1 ] JMP2r
+
+(
+@|Dict )
+
+@dict/get-ptr ( -- ptr* )
+	,&+ptr LDR2 JMP2r
+
+@dict/alloc ( src* -- ptr* )
+	,&+ptr LDR2 SWP2 ;&<push-byte> for-each #00
+	( >> )
+
+@dict/<push-byte> ( byte -- )
+	[ LIT2 &+ptr =&mem ] INC2k ,&+ptr STR2
+	DUP2 ;&memend LTH2 ?{
+		POP2 ;&mem
+		( ! ) ;&Dictionary info/<error-exceeded> }
+	STA
+	JMP2r
+
+@dict/assembled "Assembled 00
+	&in 20 "in 20 00
+	&bytes 20 "bytes. 0a 00
+	&unused "-- 20 "Unused
+	&spacer ": 20 00
+	&References "References 00
+	&Reference "Reference 00
+	&Symbols "Symbols 00
+	&Symbol "Symbol 00
+	&Macros "Macros 00
+	&Macro "Macro 00
+	&Name "Name 00
+	&Dictionary "Dictionary 00
+	&Number "Number 00
+	&Comment "Comment 00
+	&Writing "Writing 00
+	&exceeded "exceeded 00
+	&invalid "invalid 00
+	&duplicate "duplicate 00
+	&too-far "too 20 "far 00
+	&zero-page "zero-page 00
+	&open "open 00
+	&reset "Top 00
+
+(
+@|Buffers )
+
+@lambda/mem $100 &memend
+
+@macros/mem ( dict-name*, used, dict-body* )
+	$200 &memend
+
+@dict/mem ( str\0, str\0, str\0, .. )
+	$3800 &memend
+
+@refs/mem ( addr*, symbol*, type-fn*, scope*, line* )
+	$3800 &memend
+
+@syms/mem ( addr*, SymType, len, dict*, ?\0 )
+	$3800 &memend
+
+@rom/mem ( zeropage )
+	$100
+	&output
+(
+@|Enums )
+
+|00 @SymType/empty $1 &used $1 &declared
+
