@@ -13,7 +13,6 @@
 	@camera/x $2 &y $2 &z $2 &roll $2 &pos $6 &forward $6 &up $6 &right $6 &yaw $2 &pitch $2 &distance $2
 	@viewport/x $2 &y $2 &width $2 &height $2 &a $2 &f $2 &near $2 &far $2 &width-half $2 &height-half $2
 	@pen/x $2 &y $2 &z $2 &color $1
-	( tx ) &tx $2 &ty $2 &tz $2
 	( ex ) &ex &ex-x $2 &ex-y $2 &ex-z $2
 	( ey ) &ey &ey-x $2 &ey-y $2 &ey-z $2
 	( ez ) &ez &ez-x $2 &ez-y $2 &ez-z $2
@@ -75,18 +74,8 @@
 	( >> )
 
 @arc/<create> ( segments* angle* r* -- )
-	,&r STR2
-	,&a STR2
-	,&n STR2
-	LIT2r 0000
-	&>l
-		STH2kr /point #0000 STH2kr INC2 /point #0000 scene/<push-edge>
-		INC2r STH2kr ,&n LDR2 NEQ2 ?/>l
-	POP2r JMP2r
-
-@arc/point ( i* -- x* y* )
-	[ LIT2 &a $2 ] MUL2 [ LIT2 &n $2 ] DIV2 DUP2 x16/cos
-	( r ) [ LIT2 &r $2 ] STH2k x16/mul SWP2 x16/sin STH2r !x16/mul
+	DUP2
+	( >> )
 
 @ellipse/<create> ( segments* angle* rx* ry* -- )
 	,&ry STR2
@@ -95,15 +84,15 @@
 	,&n STR2
 	LIT2r 0000
 	&>l
-		STH2kr /point #0000 STH2kr INC2 /point #0000 scene/<push-edge>
+		( a ) STH2kr /point #0000 pen/apply
+		( b ) STH2kr INC2 /point #0000 pen/apply scene/<push-edge>
 		INC2r STH2kr ,&n LDR2 NEQ2 ?/>l
 	POP2r JMP2r
-	&rx $2 &ry $2
 
 @ellipse/point ( i* -- x* y* )
 	[ LIT2 &a $2 ] MUL2 [ LIT2 &n $2 ] DIV2 DUP2 x16/cos
-	( x = rx * cos ) ,&rx LDR2 x16/mul
-	( y = ry * sin ) SWP2 x16/sin ,&ry LDR2 !x16/mul
+	( x = rx * cos ) [ LIT2 &rx $2 ] x16/mul
+	( y = ry * sin ) SWP2 x16/sin [ LIT2 &ry $2 ] !x16/mul
 
 @cube/<create> ( size* -- )
 	,&s STR2
@@ -112,10 +101,11 @@
 		#01
 		&>b
 			ANDk ?{
-				ORAk /corner STH2
+				( a ) ORAk /corner STH2
 				STH2
 				STH2
-				OVR /corner STH2r STH2r STH2r scene/<push-edge> }
+				OVR /corner pen/apply
+				( b ) STH2r STH2r STH2r pen/apply scene/<push-edge> }
 			DUP ADD DUP #08 NEQ ?/>b
 		POP INC DUP #08 NEQ ?/>a
 	POP JMP2r
@@ -146,7 +136,7 @@
 	,&qz STR2
 	,&qy STR2
 	,&qx STR2
-	.&x LDZ2 .&y LDZ2 .&z LDZ2 [ LIT2 &qx $2 ] [ LIT2 &qy $2 ] [ LIT2 &qz $2 ] scene/<push-raw-edge>
+	.&x LDZ2 .&y LDZ2 .&z LDZ2 [ LIT2 &qx $2 ] [ LIT2 &qy $2 ] [ LIT2 &qz $2 ] scene/<push-edge>
 	,&qx LDR2 ,&qy LDR2 ,&qz LDR2
 	( >> )
 
@@ -197,19 +187,19 @@
 	OVR2 [ LIT2 &c $2 ] x16/mul STH2r x16/add STH2
 	,&c LDR2 x16/mul SWP2 ,&s LDR2 x16/mul x16/sub STH2r SWP2 JMP2r
 
-@pen/<apply> ( x* y* z* -- x* y* z* )
-	.&tz STZ2
-	.&ty STZ2
-	.&tx STZ2
-	( x ) .&tx LDZ2 .&ex-x LDZ2 x16/mul
-	( y ) .&ty LDZ2 .&ey-x LDZ2 x16/mul x16/add
-	( z ) .&tz LDZ2 .&ez-x LDZ2 x16/mul x16/add .&x LDZ2 x16/add
-	( x ) .&tx LDZ2 .&ex-y LDZ2 x16/mul
-	( y ) .&ty LDZ2 .&ey-y LDZ2 x16/mul x16/add
-	( z ) .&tz LDZ2 .&ey-z LDZ2 x16/mul x16/add .&y LDZ2 x16/add
-	( x ) .&tx LDZ2 .&ez-x LDZ2 x16/mul
-	( y ) .&ty LDZ2 .&ez-y LDZ2 x16/mul x16/add
-	( z ) .&tz LDZ2 .&ez-z LDZ2 x16/mul x16/add .&z LDZ2 !x16/add
+@pen/apply ( x* y* z* -- x* y* z* )
+	,&tz STR2
+	,&ty STR2
+	,&tx STR2
+	( x ) [ LIT2 &tx $2 ] .&ex-x LDZ2 x16/mul
+	( y ) [ LIT2 &ty $2 ] .&ey-x LDZ2 x16/mul x16/add
+	( z ) [ LIT2 &tz $2 ] .&ez-x LDZ2 x16/mul x16/add .&x LDZ2 x16/add
+	( x ) ,&tx LDR2 .&ex-y LDZ2 x16/mul
+	( y ) ,&ty LDR2 .&ey-y LDZ2 x16/mul x16/add
+	( z ) ,&tz LDR2 .&ez-y LDZ2 x16/mul x16/add .&y LDZ2 x16/add
+	( x ) ,&tx LDR2 .&ex-z LDZ2 x16/mul
+	( y ) ,&ty LDR2 .&ey-z LDZ2 x16/mul x16/add
+	( z ) ,&tz LDR2 .&ez-z LDZ2 x16/mul x16/add .&z LDZ2 !x16/add
 
 (
 @|Viewport )
@@ -234,38 +224,35 @@
 	.&near STZ2
 	JMP2r
 
-@inside ( v* limit* -- f )
-	STH2k ADD2 STH2r INC2k ADD2 LTH2 JMP2r
+%viewport/inside ( v* limit* -- f ) {
+	STH2k ADD2 STH2r INC2k ADD2 LTH2 }
 
-@viewport/project-line ( line-start*** line-end*** -- line-start'** line-end'** visible )
-	;&line-bz STA2
-	;&line-by STA2
-	;&line-bx STA2
-	;&line-az STA2
-	;&line-ay STA2
-	;&line-ax STA2
-	;&line-ax /<point-to-viewport>
-	;&line-bx /<point-to-viewport>
-	;&line-ax ;&line-bx clip-line-planes ?{ #00 JMP2r }
+@viewport/project-line ( line-start* line-end* -- screen-start** screen-end** visible )
+	;&line-bx vector/<clone>
+	;&line-ax vector/<clone>
+	;&line-ax DUP2 /<point-to-viewport>
+	;&line-bx DUP2 /<point-to-viewport>
+	clip-line-planes ?{
+		#0000 DUP2k DUP2 #00 JMP2r
+		( a ) &line-ax $2 &line-ay $2 &line-az $2
+		( b ) &line-bx $2 &line-by $2 &line-bz $2 }
 	LITr 01
-	( ) ;&line-ax LDA2 .&f LDZ2 x16/mul ;&line-az LDA2 x16/div DUP2 .&a LDZ2 inside [ STH ANDr ]
-	( ) ,&line-ay LDR2 .&f LDZ2 x16/mul ,&line-az LDR2 x16/div DUP2 #0100 inside [ STH ANDr ]
-	( ) ,&line-bx LDR2 .&f LDZ2 x16/mul ,&line-bz LDR2 x16/div DUP2 .&a LDZ2 inside [ STH ANDr ]
-	( ) ,&line-by LDR2 .&f LDZ2 x16/mul ,&line-bz LDR2 x16/div DUP2 #0100 inside STHr AND ?{
+	( ) ,&line-ax LDR2 .&f LDZ2 x16/mul ,&line-az LDR2 x16/div DUP2 .&a LDZ2 /inside [ STH ANDr ]
+	( ) ,&line-ay LDR2 .&f LDZ2 x16/mul ,&line-az LDR2 x16/div DUP2 #0100 /inside [ STH ANDr ]
+	( ) ,&line-bx LDR2 .&f LDZ2 x16/mul ,&line-bz LDR2 x16/div DUP2 .&a LDZ2 /inside [ STH ANDr ]
+	( ) ,&line-by LDR2 .&f LDZ2 x16/mul ,&line-bz LDR2 x16/div DUP2 #0100 /inside STHr AND ?{
 		;&line-ax ;&line-bx .&a LDZ2 #0000 SWP2 SUB2 #ff00 .&a LDZ2 #0100 clip-to-vp ?{ #00 JMP2r } }
 	/point-to-viewport-clamping STH2
 	STH2
 	/point-to-viewport-clamping STH2r STH2r #01 JMP2r
-	&line-ax $2 &line-ay $2 &line-az $2 &line-bx $2 &line-by $2 &line-bz $2
 
 @viewport/<point-to-viewport> ( point* -- )
-	;&point STA2
-	;&point LDA2 ;camera/pos ;&tmp vector/<sub>
-	( r ) ;&tmp ;camera/right vector/dot ;&point LDA2 STA2
-	( u ) ;&tmp ;camera/up vector/dot ;&point LDA2 #0002 ADD2 STA2
-	( f ) ;&tmp ;camera/forward vector/dot ;&point LDA2 #0004 ADD2 STA2
+	STH2k ;camera/pos ;&tmp vector/<sub>
+	( r ) ;&tmp ;camera/right vector/dot STH2kr STA2
+	( u ) ;&tmp ;camera/up vector/dot INC2r INC2r STH2kr STA2
+	( f ) ;&tmp ;camera/forward vector/dot INC2r INC2r STH2r STA2
 	JMP2r
-	&point $2 &tmp $6
+	&tmp $6
 
 @viewport/point-to-viewport-clamping ( point** -- point'** )
 	#0000 SWP2 SUB2
@@ -289,11 +276,6 @@
 	.&roll LDZ2 ADD2 .&roll STZ2 }
 
 @camera/<init> ( -- )
-	#0000 .&x STZ2
-	#0000 .&y STZ2
-	#0000 .&z STZ2
-	#0000 .&yaw STZ2
-	#0000 .&pitch STZ2
 	#1000 .&distance STZ2
 	( f ) #4000 /<set-fov>
 	;&on-frame .Screen/vector DEO2
@@ -319,7 +301,7 @@
 	( z ) .&yaw LDZ2 x16/cos
 	( unstash pitch ) STH2r x16/mul .&distance LDZ2 x16/mul #0000 SWP2 SUB2 .&z LDZ2 ADD2 JMP2r
 
-@camera/<set> ( pos*** target*** up*** fov* -- )
+@camera/<set> ( pos*** target*** up*** -- )
 	;&up vector/<from-raw-triple>
 	;&forward vector/<from-raw-triple>
 	;&pos vector/<from-raw-triple>
@@ -357,39 +339,20 @@
 @scene/<draw> ( -- )
 	[ LIT2r 0000 ] ,&ptr LDR2 ;&mem EQU2k ?{
 		&>l
-			( get color ) STH2kr ;&colors ADD2 LDA ;&color STA
-			( ax* ) LDA2k SWP2 INC2 INC2
-			( ay* ) LDA2k SWP2 INC2 INC2
-			( az* ) LDA2k SWP2 INC2 INC2
-			( bx* ) LDA2k SWP2 INC2 INC2
-			( by* ) LDA2k SWP2 INC2 INC2
-			( bz* ) LDA2k SWP2 INC2 INC2 STH2
-			/<draw-edge>
-			STH2r INC2r GTH2k ?/>l }
+			( color ) STH2kr ;&colors ADD2 LDA ;&color STA
+			( endpoint ) DUP2k #0006 ADD2 /<draw-edge>
+			( next ) #000c ADD2 INC2r GTH2k ?/>l }
 	POP2 POP2 POP2r JMP2r
 
 @scene/<push-edge> ( a*** b*** -- )
-	pen/<apply>
-	STH2
-	STH2
-	STH2
-	pen/<apply>
-	STH2r STH2r STH2r
-	( >> )
-
-@scene/<push-raw-edge> ( a*** b*** -- )
 	pen/get-color /<push-color>
-	STH2
-	STH2
-	STH2
-	STH2
-	STH2
+	( | b: x y z )
+	ROT2 /<push-short>
+	SWP2 /<push-short>
 	/<push-short>
-	STH2r /<push-short>
-	STH2r /<push-short>
-	STH2r /<push-short>
-	STH2r /<push-short>
-	STH2r
+	( | a: x y z )
+	ROT2 /<push-short>
+	SWP2 /<push-short>
 	( >> )
 
 @scene/<push-short> ( value* -- )
@@ -402,8 +365,9 @@
 	STA
 	JMP2r
 
-@scene/<draw-edge> ( edge-start*** edge-end*** -- )
-	viewport/project-line ?{ JMP2r }
+@scene/<draw-edge> ( a* b* -- )
+	viewport/project-line ?{
+		POP2 POP2 POP2 POP2 JMP2r }
 	( | x1* y1* x2* y2* -- )
 	,&y2 STR2
 	,&x2 STR2
@@ -418,7 +382,7 @@
 	s16/gth [ JMP SWP POP ] ,&sy STR
 	,&dx LDR2 ,&dy LDR2 ADD2
 	&>w
-		( ) &>w2
+		&>w2
 			DUP2r [ LITr -Screen/y ] DEO2r
 			OVR2r [ LITr -Screen/x ] DEO2r
 			[ LIT2 &color 01 -Screen/pixel ] DEO
@@ -437,32 +401,38 @@
 @|Internals )
 
 @clip-line-planes ( a* b* -- visible )
-	;&bptr STA2
-	;&aptr STA2
-	;&aptr LDA2 ;Vector/z ADD2 LDA2 /compute-outcode ;&acode STA
-	;&bptr LDA2 ;Vector/z ADD2 LDA2 /compute-outcode ;&bcode STA
-	;&acode LDA ;&bcode LDA ORA ?{ #01 JMP2r }
-	;&acode LDA ;&bcode LDA AND #00 EQU ?{ #00 JMP2r }
-	;&acode LDA ?{
-		;&aptr LDA2 ;&bptr LDA2 ;&bcode LDA /inflate-outcode /intersect #01 JMP2r }
-	;&bptr LDA2 ;&aptr LDA2 ;&acode LDA /inflate-outcode /intersect #01 JMP2r
-	&aptr $2 &bptr $2 &acode $1 &bcode $1
+	( a* b* . a* b* ) SWP2k [ STH2 STH2 ]
+	( b ) ;Vector/z ADD2 LDA2 /outcode ,&bcode STR
+	( a ) ;Vector/z ADD2 LDA2 /outcode ,&acode STR
+	[ LIT2 &acode $1 &bcode $1 ] ORAk ?{
+		POP2r POP2r POP2 #01 JMP2r }
+	( use copy ) AND #00 EQU ?{ POP2r POP2r #00 JMP2r }
+	,&acode LDR ?{
+		SWP2r STH2r STH2r ,&bcode LDR /inflate-outcode /intersect #01 JMP2r }
+	STH2r STH2r ,&acode LDR /inflate-outcode /intersect #01 JMP2r
 
 @clip-line-planes/intersect ( inside* outside* plane* -- )
 	STH2
-	;&outside STA2
-	;&inside STA2
-	STH2kr ;&inside LDA2 ;Vector/z ADD2 LDA2 x16/sub ;&outside LDA2 ;Vector/z ADD2 LDA2 ;&inside LDA2 ;Vector/z ADD2 LDA2 x16/sub x16/div STH2
+	,&outside STR2
+	,&inside STR2
+	STH2kr
+	( ) [ LIT2 &inside $2 ] ;Vector/z ADD2 LDA2 x16/sub
+	( ) [ LIT2 &outside $2 ] ;Vector/z ADD2 LDA2
+	( ) ,&inside LDR2 ;Vector/z ADD2 LDA2 x16/sub x16/div STH2
 	( | outside.x )
-	;&outside LDA2 DUP2 LDA2 ;&inside LDA2 LDA2 x16/sub STH2kr x16/mul ;&inside LDA2 LDA2 x16/add SWP2 STA2
+	( ) ,&outside LDR2 LDA2k
+	( ) ,&inside LDR2 LDA2 x16/sub STH2kr x16/mul
+	( ) ,&inside LDR2 LDA2 x16/add SWP2 STA2
 	( | outside.y )
-	;&outside LDA2 ;Vector/y ADD2 DUP2 LDA2 ;&inside LDA2 ;Vector/y ADD2 LDA2 x16/sub STH2kr x16/mul ;&inside LDA2 ;Vector/y ADD2 LDA2 x16/add SWP2 STA2
+	( ) ,&outside LDR2 ;Vector/y ADD2 LDA2k
+	( ) ,&inside LDR2 ;Vector/y ADD2 LDA2 x16/sub STH2kr x16/mul
+	( ) ,&inside LDR2 ;Vector/y ADD2 LDA2 x16/add SWP2 STA2
 	( | outside.z )
-	POP2r STH2r ;&outside LDA2 ;Vector/z ADD2 STA2
+	POP2r STH2r
+	( ) ,&outside LDR2 ;Vector/z ADD2 STA2
 	JMP2r
-	&inside $2 &outside $2
 
-@clip-line-planes/compute-outcode ( z* -- outcode )
+@clip-line-planes/outcode ( z* -- outcode )
 	OVR #80 AND #00 EQU ?{ POP2 .Outcode/near JMP2r }
 	DUP2 .viewport/near LDZ2 LTH2 #00 EQU ?{ POP2 .Outcode/near JMP2r }
 	DUP2 .viewport/far LDZ2 LTH2 ?{ POP2 .Outcode/far JMP2r }
@@ -472,7 +442,7 @@
 	DUP .Outcode/near NEQ ?{ POP .viewport/near LDZ2 JMP2r }
 	POP .viewport/far LDZ2 JMP2r
 
-@clip-to-vp ( a** b** line-a* line-b* xmin* ymin* xmax* ymax* -- unclipped )
+@clip-to-vp ( a** b** line-a* line-b* xmin* ymin* xmax* ymax* -- a** b** unclipped )
 	;&ymax STA2
 	;&xmax STA2
 	;&ymin STA2
@@ -512,26 +482,27 @@
 	&end POPr
 	( Calculate dir ) ;&bx LDA2 ;&ax LDA2 x16/sub ;&dirx STA2
 	;&by LDA2 ;&ay LDA2 x16/sub ;&diry STA2
-	( | ready )
-	&direction-ready ;&ax LDA2 ;&ay LDA2 /compute-outcode ;&bx LDA2 ;&by LDA2 /compute-outcode
+	( >> ) &direction-ready ;&ax LDA2 ;&ay LDA2 /outcode ;&bx LDA2 ;&by LDA2 /outcode
 	&>l
-	
 		&>ll
-			ORAk ?{
-				POP2 ;&ax LDA2 ;&ay LDA2 ;&bx LDA2 ;&by LDA2 #01 JMP2r }
-			ANDk #00 EQU ?{ POP2 #00 JMP2r }
+			ORAk ?{ POP2 /load #01 JMP2r }
+			ANDk #00 EQU ?{ POP2 /load #00 JMP2r }
 			( | Failed both tests. )
-			OVR ?{ &calculate-b DUP /compute-intersection/from-a NIP !/>l }
-		DUP ?{ &calculate-a OVR /compute-intersection/from-b ROT POP SWP !/>ll }
+			OVR ?{ &calculate-b DUP /intersection-from-a NIP !/>l }
+		DUP ?{ &calculate-a OVR /intersection-from-b ROT POP SWP !/>ll }
 	/is-a-inf /is-b-inf ANDk #00 EQU ?{
-		( infinity ) POP2 POP2 #00 JMP2r }
+		( infinity ) POP2 POP2 /load #00 JMP2r }
 	POP ?/calculate-a
 	!/calculate-b
+
+	&load ( -- a** b** )
+	;&ax LDA2 ;&ay LDA2 ;&bx LDA2 ;&by LDA2 JMP2r
 	( a ) &a &ax $2 &ay $2 &az $2
 	( b ) &b &bx $2 &by $2 &bz $2
-	( d ) &dir &dirx $2 &diry $2 &aptr $2 &bptr $2
+	( d ) &dir &dirx $2 &diry $2
+	( .. ) &aptr $2 &bptr $2
 
-@clip-to-vp/compute-outcode ( point** -- outcode )
+@clip-to-vp/outcode ( point** -- outcode )
 	LITr -Outcode/center
 	( | handlers )
 	DUP2 [ LIT2 &ymin $2 ] x16/cmp INC ?{ LITr -Outcode/bottom ORAr }
@@ -542,12 +513,12 @@
 
 @clip-to-vp/inflate-outcode ( outcode -- axis* d* side )
 	DUP .Outcode/top AND #00 EQU ?{
-		POP ;Vector/y ;&ymax LDA2 .Side/top JMP2r }
+		POP ;Vector/y ,&ymax LDR2 .Side/top JMP2r }
 	DUP .Outcode/bottom AND #00 EQU ?{
-		POP ;Vector/y ;&ymin LDA2 .Side/bottom JMP2r }
+		POP ;Vector/y ,&ymin LDR2 .Side/bottom JMP2r }
 	DUP .Outcode/right AND #00 EQU ?{
-		POP ;Vector/x ;&xmax LDA2 .Side/right JMP2r }
-	POP ;Vector/x ;&xmin LDA2 .Side/left JMP2r
+		POP ;Vector/x ,&xmax LDR2 .Side/right JMP2r }
+	POP ;Vector/x ,&xmin LDR2 .Side/left JMP2r
 
 @clip-to-vp/is-a-inf ( -- inf )
 	;&ax LDA2 x16/is-inf ?{ ;&ay LDA2 !x16/is-inf }
@@ -557,7 +528,7 @@
 	;&bx LDA2 x16/is-inf ?{ ;&by LDA2 !x16/is-inf }
 	#01 JMP2r
 
-@clip-to-vp/compute-intersection/from-a ( outcode -- outcode' )
+@clip-to-vp/intersection-from-a ( outcode -- outcode' )
 	( ) /inflate-outcode STH
 	SWP2 STH2
 	( ) ;&a STH2kr ADD2 LDA2 x16/sub
@@ -567,12 +538,12 @@
 	( ) STHkr /align-point
 	( ) ;&ax LDA2 ;&ay LDA2 ;&bx LDA2 ;&by LDA2 STHr
 	( ) /clamp-point
-	( ) OVR2 OVR2 /compute-outcode STH
+	( ) OVR2 OVR2 /outcode STH
 	( ) ;&by STA2
 	;&bx STA2
 	STHr JMP2r
 
-@clip-to-vp/compute-intersection/from-b ( outcode -- outcode' )
+@clip-to-vp/intersection-from-b ( outcode -- outcode' )
 	( ) /inflate-outcode STH
 	SWP2 STH2
 	( ) ;&b STH2kr ADD2 LDA2 SWP2 x16/sub
@@ -582,7 +553,7 @@
 	( ) STHkr /align-point
 	( ) ;&bx LDA2 ;&by LDA2 ;&ax LDA2 ;&ay LDA2 STHr
 	( ) /clamp-point
-	( ) OVR2 OVR2 /compute-outcode STH
+	( ) OVR2 OVR2 /outcode STH
 	( ) ;&ay STA2
 	;&ax STA2
 	STHr JMP2r
@@ -623,23 +594,39 @@
 @|Vector )
 
 @vector/<from-raw-triple> ( x* y* z* dest* -- )
-	STH2k ;Vector/z ADD2 STA2
-	STH2kr ;Vector/y ADD2 STA2
-	STH2r STA2
+	STH2
+	( y* z* x* ) ROT2 STH2kr STA2
+	( z* y* ) SWP2 INC2r INC2r STH2kr STA2
+	( z* ) INC2r INC2r STH2r STA2
 	JMP2r
 
 @vector/<clone> ( v* dest* -- )
-	OVR2 LDA2 OVR2 STA2
-	OVR2 ;Vector/y ADD2 LDA2 OVR2 ;Vector/y ADD2 STA2
-	OVR2 ;Vector/z ADD2 LDA2 OVR2 ;Vector/z ADD2 STA2
-	POP2 POP2 JMP2r
+	STH2
+	LDA2k STH2kr STA2
+	INC2 INC2 LDA2k INC2r INC2r STH2kr STA2
+	INC2 INC2 LDA2 INC2r INC2r STH2r STA2
+	JMP2r
+
+@vector/<mul> ( v* n* dest* -- )
+	STH2
+	OVR2 LDA2 OVR2 x16/mul STH2kr STA2
+	SWP2 INC2 INC2 SWP2 OVR2 LDA2 OVR2 x16/mul INC2r INC2r STH2kr STA2
+	SWP2 INC2 INC2 LDA2 x16/mul INC2r INC2r STH2r STA2
+	JMP2r
 
 @vector/<sub> ( a* b* dest* -- )
 	STH2
 	OVR2 LDA2 OVR2 LDA2 x16/sub STH2kr STA2
-	OVR2 ;Vector/y ADD2 LDA2 OVR2 ;Vector/y ADD2 LDA2 x16/sub STH2kr ;Vector/y ADD2 STA2
-	OVR2 ;Vector/z ADD2 LDA2 OVR2 ;Vector/z ADD2 LDA2 x16/sub STH2kr ;Vector/z ADD2 STA2
-	POP2 POP2 POP2r JMP2r
+	SWP2 INC2 INC2 SWP2 INC2 INC2 OVR2 LDA2 OVR2 LDA2 x16/sub INC2r INC2r STH2kr STA2
+	SWP2 INC2 INC2 SWP2 INC2 INC2 SWP2 LDA2 SWP2 LDA2 x16/sub INC2r INC2r STH2r STA2
+	JMP2r
+
+@vector/dot ( a* b* -- a*b* )
+	[ LIT2r 0000 ]
+	( | )
+	OVR2 LDA2 OVR2 LDA2 x16/mul STH2r x16/add STH2
+	SWP2 INC2 INC2 SWP2 INC2 INC2 OVR2 LDA2 OVR2 LDA2 x16/mul STH2r x16/add STH2
+	SWP2 INC2 INC2 SWP2 INC2 INC2 SWP2 LDA2 SWP2 LDA2 x16/mul STH2r !x16/add
 
 @vector/len ( v* -- |v|* )
 	DUP2 /dot !x16/sqrt
@@ -653,19 +640,14 @@
 			STHkr #00 EQU ?{
 				POP2 #0080 ;&normbuf /<mul>
 				;&normbuf [ LITr 01 ] SUBr !/>try } }
-	POPr OVR2 LDA2 OVR2 x16/div STH2kr STA2
-	OVR2 ;Vector/y ADD2 LDA2 OVR2 x16/div STH2kr ;Vector/y ADD2 STA2
-	OVR2 ;Vector/z ADD2 LDA2 OVR2 x16/div STH2kr ;Vector/z ADD2 STA2
-	POP2 POP2 POP2r JMP2r
+	POPr
+	( x ) OVR2 LDA2 OVR2 x16/div STH2kr STA2
+	SWP2 INC2 INC2 SWP2 INC2r INC2r
+	( y ) OVR2 LDA2 OVR2 x16/div STH2kr STA2
+	SWP2 INC2 INC2 SWP2 INC2r INC2r
+	( z ) SWP2 LDA2 SWP2 x16/div STH2r STA2
+	JMP2r
 	&normbuf $6
-
-@vector/dot ( a* b* -- a*b* )
-	[ LIT2r 0000 ]
-	( | .. )
-	OVR2 LDA2 OVR2 LDA2 x16/mul STH2r x16/add STH2
-	OVR2 ;Vector/y ADD2 LDA2 OVR2 ;Vector/y ADD2 LDA2 x16/mul STH2r x16/add STH2
-	OVR2 ;Vector/z ADD2 LDA2 OVR2 ;Vector/z ADD2 LDA2 x16/mul STH2r x16/add STH2
-	POP2 POP2 STH2r JMP2r
 
 @vector/<cross> ( a* b* dest* -- )
 	STH2
@@ -678,13 +660,6 @@
 	;&crossbuf STH2r /<clone>
 	POP2 POP2 JMP2r
 	&crossbuf &x $2 &y $2 &z $2
-
-@vector/<mul> ( v* n* dest* -- )
-	STH2
-	OVR2 LDA2 OVR2 x16/mul STH2kr STA2
-	OVR2 ;Vector/y ADD2 LDA2 OVR2 x16/mul STH2kr ;Vector/y ADD2 STA2
-	OVR2 ;Vector/z ADD2 LDA2 OVR2 x16/mul STH2kr ;Vector/z ADD2 STA2
-	POP2 POP2 POP2r JMP2r
 
 @resume
 |e000 @scene/colors
@@ -707,7 +682,7 @@
 %x16/bias ( x* y* -- x* y* ) {
 	#8000 EOR2 SWP2 #8000 EOR2 SWP2 }
 
-%x16/neg ( x* -- -x* ) {
+%x16/neg ( x* -- negated* ) {
 	#0000 SWP2 SUB2 }
 
 @x16/is-non-neg ( x* -- bool )
@@ -742,15 +717,17 @@
 @x16/gteq ( x* y* -- x>=y )
 	/bias LTH2 #00 EQU JMP2r
 
-@x16/min ( x* y* -- min[x, y]* )
-	OVR2 OVR2 /lt [ JMP SWP2 ] POP2 JMP2r
+@x16/min ( x* y* -- min* )
+	OVR2 OVR2 /lt ?{ SWP2 }
+	POP2 JMP2r
 
-@x16/clamp ( n* min* max* -- clamp )
+@x16/clamp ( n* min* max* -- clamp* )
 	ROT2 /min
 	( >> )
 
-@x16/max ( x* y* -- max[x, y]* )
-	OVR2 OVR2 /gt [ JMP SWP2 ] POP2 JMP2r
+@x16/max ( x* y* -- max* )
+	OVR2 OVR2 /gt ?{ SWP2 }
+	POP2 JMP2r
 
 @x16/is-whole ( x* -- bool )
 	NIP #00 EQU JMP2r
@@ -780,7 +757,7 @@
 		#8001 JMP2r }
 	ADD2 JMP2r
 
-@x16/negate ( x* -- -x* )
+@x16/negate ( x* -- negated* )
 	/neg JMP2r
 
 @x16/recip ( n* -- 1/n* )
@@ -797,13 +774,14 @@
 	;&mul-unsigned
 	( >> )
 
-@x16/signed-op ( x* y* f* -- f[x,y] )
+@x16/signed-op ( x* y* f* -- f[x,y]* )
 	STH2
 	[ LIT2r 0001 ]
 	( y ) OVR #80 LTH ?{ /neg SWPr }
 	SWP2
 	( x ) OVR #80 LTH ?{ /neg SWPr }
-	SWP2 SWP2r STH2r JSR2 STHr ?{ /neg }
+	SWP2 SWP2r STH2r
+	( x* y* <> result* ) JSR2 STHr ?{ /neg }
 	POPr JMP2r
 
 @x16/mul-unsigned ( ab* cd* -- ab*cd* )
@@ -847,8 +825,8 @@
 		LIT2r 0001
 		&>lp
 			#10 SFT2 DUP2r ADD2r GTH2k ?{ OVR2 SUB2 INC2r }
-			STH2kr POP ?{ !/>lp }
-		POP2 POP2 STH2r NIP STHr SWP JMP2r }
+			OVRr STHr ?{ !/>lp }
+		POP2 POP2 STHr POPr STHr SWP JMP2r }
 	#40 SFT2 OVR2 DIV2k STHk MUL2 SUB2 #40 SFT2 OVR2 DIV2k STHk MUL2 SUB2 POP2 POP2
 	( ) STHr STHr #40 SFT ORA STHr SWP JMP2r
 

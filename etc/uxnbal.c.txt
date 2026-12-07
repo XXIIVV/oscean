@@ -332,12 +332,21 @@ has_arity(char *s)
 	return 0;
 }
 
+static int
+arity_size(char *s)
+{
+	char *e = walk_token(s) - 1;
+	int n = 0;
+	while(e - n > s && e[-n - 1] == '*') n++;
+	return n ? n << 1 : 1;
+}
+
 static char *
 parse_arity(Label *l, char *s)
 {
 	int rhs = 0, rst = 0;
 	while(*s && *s != ')') {
-		int size = *(walk_token(s) - 2) == '*' ? 2 : 1;
+		int size = arity_size(s);
 		if(s[0] == '.')
 			rst = 1;
 		else if(s[0] == '-') {
@@ -435,7 +444,7 @@ parse_call_effect(Label *e, char *t)
 	int rhs = 0, rst = 0;
 	e->wst_neg = e->wst_pos = e->rst_neg = e->rst_pos = 0;
 	while(*s && *s != ')') {
-		int size = *(walk_token(s) - 2) == '*' ? 2 : 1;
+		int size = arity_size(s);
 		if(s[0] == '<' && s[1] == '>')
 			rhs = 1, rst = 0;
 		else if(s[0] == '.')
