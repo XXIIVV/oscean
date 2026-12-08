@@ -227,7 +227,7 @@
 %ports/e1 ( addr* -- value ) {
 	INC2 ports/e }
 
-%ports/e1-case ( addr* case -- value ) {
+%ports/e1-case ( addr* -- value case ) {
 	ports/e1 DUP chrb36 SWP ciuc }
 
 %ports/<e> ( value addr* -- ) {
@@ -291,8 +291,7 @@
 	( >> )
 
 @src/<set-change> ( value -- )
-	DUP LIT
-	&last 00 NEQ ?{ POP JMP2r }
+	DUP [ LIT &last 00 ] NEQ ?{ POP JMP2r }
 	( >> )
 
 @src/<force-change> ( value -- )
@@ -401,7 +400,7 @@
 %variables/get ( chr -- value ) {
 	chrb36 .variables/buf ADD LDZ }
 
-%variables/<set> ( chr -- value ) {
+%variables/<set> ( value chr -- ) {
 	chrb36 .variables/buf ADD STZ }
 
 (
@@ -425,7 +424,8 @@
 				DUP .head/x STZ
 				DUP2r LITr -head/addr STZ2r
 				STH2kr types/get #f0 AND ?{
-					STH2kr #00 STH2kr grid/get DUP ADD ;library/lut ADD2 LDA2 JSR2 } }
+					STH2kr #00 STH2kr grid/get DUP ADD ;library/lut ADD2 LDA2
+					( addr* <> ) JSR2 } }
 			INC2r INC GTHk ?/>hor
 		POP2r POP2 INC GTHk ?/>ver
 	POP2
@@ -739,8 +739,7 @@
 	&>lp
 		GTH2k ?{ POP2 POP2 POP2r !grid/<reqdraw> }
 		LDAk DUP #0a NEQ ?{
-			( linebreak ) POP NIPr LITr
-			&anchor 00 SWPr INCr INC2 !/>lp }
+			( linebreak ) POP NIPr [ LITr &anchor 00 ] SWPr INCr INC2 !/>lp }
 	( insert ) STH2kr get-addr grid/<set>
 	( move ) LIT2r 0100 ADD2r INC2 !/>lp
 
@@ -818,7 +817,7 @@
 (
 @|Select )
 
-%add-pos ( xy xy -- xy ) {
+%add-pos ( x y dx dy -- x y ) {
 	ROT ADD STH
 	ADD STHr }
 
@@ -834,7 +833,7 @@
 	/validate-to ?{ POP2 JMP2r }
 	STH2k .&from LDZ2 add-pos STH2r .&to LDZ2 add-pos !/<range>
 
-@select/<drag> ( x y mod -- )
+@select/<drag> ( x y -- )
 	/validate-from ?{ POP2 JMP2r }
 	/validate-to ?{ POP2 JMP2r }
 	edit/<cut>
@@ -1023,7 +1022,7 @@
 (
 @|Stdlib )
 
-@chr/capitalize ( num case -- )
+@chr/capitalize ( num case -- char )
 	?{ b36chr JMP2r }
 	DUP #09 GTH ?{ b36chr JMP2r }
 	b36chr #20 SUB JMP2r

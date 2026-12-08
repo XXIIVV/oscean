@@ -141,7 +141,7 @@
 	#0a19 DEO
 	JMP2r
 
-@walk-char ( c -- c )
+@walk-char ( c -- )
 	( norm ws ) #20 GTHk [ JMP SWP POP ]
 	( join ws ) [ LIT &last 20 ] OVR ,&last STR
 	( no repeat ) DUP2 #2020 NEQ2 ?{ POP2 JMP2r }
@@ -175,7 +175,7 @@
 	INC2 LDAk [ LIT "& ] NEQ ?{ <emit-space> !/w }
 	LDAk #5b NEQ ?{ <emit-space> !/w }
 	LDAk [ LIT "$ ] NEQ ?{ <emit-space> !/w }
-	&w ( -- )
+	&w ( addr* -- )
 	DUP2 #0001 SUB2 LDA #20 NEQ ?{
 		LDAk [ LIT "( ] EQU ?handle-comment
 		LDAk [ LIT "[ ] EQU ?handle-block
@@ -198,12 +198,12 @@
 	#0a <emit>
 	POP2 !scope/new
 
-	&join ( -- )
+	&join ( addr* -- )
 	[ LIT2 00 -nobrk ] STZ
 	#20 <emit>
 	POP2 !scope/new
 
-@handle-padabs ( addr* -- addr* )
+@handle-padabs ( addr* -- )
 	#0a <emit>
 	INC2k str/len #0004 NEQ2 ?{ #0a <emit> }
 	DUP2 wrew wrew INC2 LDA [ LIT ") ] NEQ ?{ #0a <emit> }
@@ -215,20 +215,20 @@
 	<emit-word>/
 	#0a <emit> !eval-scope/continue
 
-@handle-padrel ( addr* -- addr* )
+@handle-padrel ( addr* -- )
 	<emit-word>/
 	;scope/buf+1 LDA ciuc ?/space-after
 	INC2k LDA #00 EQU ?/space-after
 	DUP2 wcap/ INC2 LDA [ LIT "& ] NEQ ?/break-after
 	DUP2 wrew wrew INC2 LDA [ LIT "& ] EQU ?/space-after
 	DUP2 wrew wrew LDA [ LIT "@ ] EQU ?/space-after
-	&break-after ( addr* -- addr* )
+	&break-after ( addr* -- )
 	<emit-space> !eval-scope/continue
 
-	&space-after ( addr* -- addr* )
+	&space-after ( addr* -- )
 	<emit-space> !eval-scope/continue
 
-@handle-sublab ( addr* -- addr* )
+@handle-sublab ( addr* -- )
 	LDA2k [ LIT2 "&> ] EQU2 ?/nesting
 	DUP2 wcap/ INC2 LDA
 	( a method ) DUP [ LIT "( ] NEQ ?{ <emit-break-tab> }
@@ -241,7 +241,7 @@
 	<emit-comment>
 	<emit-break-tab> !eval-scope/w
 
-	&nesting ( addr* -- addr* )
+	&nesting ( addr* -- )
 	DUP2 #0002 SUB2 LDA LIT ") EQU ?{ <emit-break-tab> }
 	<inc-depth>
 	<emit-word>/
@@ -249,16 +249,16 @@
 	INC2 LDA2k LIT2 "&> EQU2 ?{ <emit-break-tab> }
 	!eval-scope/w
 
-@handle-block ( addr* -- addr* )
+@handle-block ( addr* -- )
 	<emit-block>
 	<emit-space> !eval-scope/continue
 
-@handle-comment ( addr* -- addr* )
+@handle-comment ( addr* -- )
 	DUP2 #0002 SUB2 LDA [ LIT ") ] EQU ?{ <emit-break-once> }
 	<emit-comment>
 	<emit-space> !eval-scope/continue
 
-@handle-lambda ( addr* -- addr* )
+@handle-lambda ( addr* -- )
 	<inc-depth>
 	<emit-word>/
 	<emit-space>
@@ -266,7 +266,7 @@
 	DUP2 count-lambda #0006 LTH2 ?eval-scope/continue
 	<emit-break-tab> !eval-scope/continue
 
-@handle-lambda-end ( addr* -- addr* )
+@handle-lambda-end ( addr* -- )
 	<dec-depth>
 	<emit-word>/
 	<emit-space>
@@ -275,7 +275,7 @@
 	INC2k LDA #00 EQU ?eval-scope/continue
 	<emit-break-tab> !eval-scope/continue
 
-@handle-jci ( addr* -- addr* )
+@handle-jci ( addr* -- )
 	INC2k LDA [ LIT "{ ] EQU ?handle-lambda
 	INC2k LDA2 [ LIT2 "&> ] NEQ2 ?{ <dec-depth> }
 	INC2k LDA2 [ LIT2 "/> ] NEQ2 ?{ <dec-depth> }
@@ -286,7 +286,7 @@
 	INC2k LDA #00 EQU ?eval-scope/continue
 	<emit-break-tab> !eval-scope/continue
 
-@handle-jmp ( addr* -- addr* )
+@handle-jmp ( addr* -- )
 	INC2k LDA2 [ LIT2 "&> ] NEQ2 ?{ <dec-depth> }
 	INC2k LDA2 [ LIT2 "/> ] NEQ2 ?{ <dec-depth> }
 	<emit-word>/
@@ -295,7 +295,7 @@
 	INC2k LDA [ LIT "} ] EQU ?eval-scope/continue
 	<emit-break-tab> !eval-scope/continue
 
-@handle-include ( addr* -- addr* )
+@handle-include ( addr* -- )
 	<emit-break-once>
 	#0a <emit>
 	<emit-word>/ !eval-scope/continue
@@ -320,12 +320,12 @@
 	DUP2 ;dict/str str/cmp3 ?/special-opcode
 	DUP2 ;dict/stz str/cmp3 ?/special-opcode
 	DUP2 ;dict/jcn str/cmp3 ?/special-opcode
-	&ignore ( -- )
+	&ignore ( str* -- bool )
 	POP2 #00 JMP2r
 
-	&special-opcode ( -- )
+	&special-opcode ( str* -- bool )
 	DUP2 wcap/ #0001 SUB2 LDA [ LIT "k ] EQU ?/ignore
-	&pass ( -- )
+	&pass ( str* -- bool )
 	POP2 #01 JMP2r
 
 @count-block ( str* -- length* )
@@ -426,7 +426,7 @@
 	INC2 & LDAk #20 GTH ?<emit-word>
 	JMP2r
 
-@<emit-space> ( -- )
+@<emit-space> ( addr* -- addr* )
 	LDAk ?{ JMP2r }
 	#20
 	( >> )
@@ -447,7 +447,7 @@
 	[ LIT2 00 _&lb ] STR
 	JMP2r
 
-	&ignore ( c last -- )
+	&ignore ( c -- )
 	POP JMP2r
 
 (
@@ -459,7 +459,7 @@
 	( nil ) POP #ff JMP2r
 
 @str/<print> ( str* -- )
-	LDAk DUP ?{ POP JMP2r }
+	LDAk DUP ?{ POP POP2 JMP2r }
 	#19 DEO
 	INC2 !/<print>
 
@@ -486,9 +486,7 @@
 		LDAk LDAkr STHr DUP2 #2020 EQU2 ?/end
 		NEQk ?/end
 		POP2 INC2 INC2r !/>w
-
-	&end ( a b cc -- f )
-	NIP2 POP2r EQU JMP2r
+	&end NIP2 POP2r EQU JMP2r
 
 @wrew ( w* -- rew* )
 	DUP2 ;scope/buf EQU2 ?{
