@@ -82,12 +82,13 @@
 	,&rx STR2
 	,&a STR2
 	,&n STR2
+	#0000 /point #0000 pen/apply scene/<push-vertex>
 	LIT2r 0000
 	&>l
-		( a ) STH2kr /point #0000 pen/apply
-		( b ) STH2kr INC2 /point #0000 pen/apply scene/<push-edge>
-		INC2r STH2kr ,&n LDR2 NEQ2 ?/>l
-	POP2r JMP2r
+		INC2r STH2kr /point #0000 pen/apply scene/<push-vertex>
+		OVR2 OVR2 scene/<push-edge>
+		NIP2 STH2kr ,&n LDR2 NEQ2 ?/>l
+	POP2 POP2r JMP2r
 
 @ellipse/point ( i* -- x* y* )
 	[ LIT2 &a $2 ] MUL2 [ LIT2 &n $2 ] DIV2 DUP2 x16/cos
@@ -96,16 +97,18 @@
 
 @cube/<create> ( size* -- )
 	,&s STR2
+	;scene/vptr LDA2 ,&v STR2
 	#00
+	&>c
+		DUP /corner pen/apply scene/<push-vertex>
+		POP2 INC DUP #08 NEQ ?/>c
+	POP #00
 	&>a
 		#01
 		&>b
 			ANDk ?{
-				( a ) ORAk /corner STH2
-				STH2
-				STH2
-				OVR /corner pen/apply
-				( b ) STH2r STH2r STH2r pen/apply scene/<push-edge> }
+				ORAk /vertex STH2
+				OVR /vertex STH2r scene/<push-edge> }
 			DUP ADD DUP #08 NEQ ?/>b
 		POP INC DUP #08 NEQ ?/>a
 	POP JMP2r
@@ -119,6 +122,9 @@
 @cube/sign ( bit -- s* )
 	[ LIT2 &s $2 ] ROT ?{ #0000 SWP2 SUB2 }
 	JMP2r
+
+@cube/vertex ( i -- v* )
+	#00 SWP #0006 MUL2 [ LIT2 &v $2 ] ADD2 JMP2r
 
 (
 @|Pen )
@@ -136,7 +142,9 @@
 	,&qz STR2
 	,&qy STR2
 	,&qx STR2
-	.&x LDZ2 .&y LDZ2 .&z LDZ2 [ LIT2 &qx $2 ] [ LIT2 &qy $2 ] [ LIT2 &qz $2 ] scene/<push-edge>
+	.&x LDZ2 .&y LDZ2 .&z LDZ2 scene/<push-vertex>
+	[ LIT2 &qx $2 ] [ LIT2 &qy $2 ] [ LIT2 &qz $2 ] scene/<push-vertex>
+	scene/<push-edge>
 	,&qx LDR2 ,&qy LDR2 ,&qz LDR2
 	( >> )
 
@@ -227,12 +235,10 @@
 %viewport/inside ( v* limit* -- f ) {
 	STH2k ADD2 STH2r INC2k ADD2 LTH2 }
 
-@viewport/project-line ( line-start* line-end* -- screen-start** screen-end** visible )
+@viewport/project-line ( a* b* -- screen-start** screen-end** visible )
 	;&line-bx vector/<clone>
 	;&line-ax vector/<clone>
-	;&line-ax DUP2 /<point-to-viewport>
-	;&line-bx DUP2 /<point-to-viewport>
-	clip-line-planes ?{
+	;&line-ax ;&line-bx clip-line-planes ?{
 		#0000 DUP2k DUP2 #00 JMP2r
 		( a ) &line-ax $2 &line-ay $2 &line-az $2
 		( b ) &line-bx $2 &line-by $2 &line-bz $2 }
@@ -246,8 +252,9 @@
 	STH2
 	/point-to-viewport-clamping STH2r STH2r #01 JMP2r
 
-@viewport/<point-to-viewport> ( point* -- )
-	STH2k ;camera/pos ;&tmp vector/<sub>
+@viewport/<point-to-viewport> ( v* dest* -- )
+	STH2
+	;camera/pos ;&tmp vector/<sub>
 	( r ) ;&tmp ;camera/right vector/dot STH2kr STA2
 	( u ) ;&tmp ;camera/up vector/dot INC2r INC2r STH2kr STA2
 	( f ) ;&tmp ;camera/forward vector/dot INC2r INC2r STH2r STA2
@@ -336,34 +343,44 @@
 (
 @|Scene )
 
+%scene/to-cache ( v* -- c* ) {
+	#1000 ADD2 }
+
 @scene/<draw> ( -- )
-	[ LIT2r 0000 ] ,&ptr LDR2 ;&mem EQU2k ?{
+	/<transform>
+	[ LIT2r 0000 ] ,&eptr LDR2 ;&edges EQU2k ?{
 		&>l
 			( color ) STH2kr ;&colors ADD2 LDA ;&color STA
-			( endpoint ) DUP2k #0006 ADD2 /<draw-edge>
-			( next ) #000c ADD2 INC2r GTH2k ?/>l }
+			( a ) LDA2k /to-cache
+			( b ) OVR2 INC2 INC2 LDA2 /to-cache /<draw-edge>
+			( next ) #0004 ADD2 INC2r GTH2k ?/>l }
 	POP2 POP2 POP2r JMP2r
 
-@scene/<push-edge> ( a*** b*** -- )
-	pen/get-color /<push-color>
-	( | b: x y z )
-	ROT2 /<push-short>
-	SWP2 /<push-short>
-	/<push-short>
-	( | a: x y z )
-	ROT2 /<push-short>
-	SWP2 /<push-short>
-	( >> )
+@scene/<push-vertex> ( x* y* z* -- v* )
+	[ LIT2 &vptr =&verts ] STH2k #0004 ADD2 STA2
+	STH2kr INC2 INC2 STA2
+	STH2kr STA2
+	STH2kr #0006 ADD2 ,&vptr STR2
+	STH2r JMP2r
 
-@scene/<push-short> ( value* -- )
-	[ LIT2 &ptr =&mem ] INC2k INC2 ,&ptr STR2
-	STA2
+@scene/<push-edge> ( a* b* -- )
+	pen/get-color /<push-color>
+	[ LIT2 &eptr =&edges ] STH2k INC2 INC2 STA2
+	STH2kr STA2
+	STH2r #0004 ADD2 ,&eptr STR2
 	JMP2r
 
 @scene/<push-color> ( value -- )
 	[ LIT2 &ptr-color =&colors ] INC2k ,&ptr-color STR2
 	STA
 	JMP2r
+
+@scene/<transform> ( -- )
+	,&vptr LDR2 ;&verts EQU2k ?{
+		&>lt
+			DUP2k /to-cache viewport/<point-to-viewport>
+			#0006 ADD2 GTH2k ?/>lt }
+	POP2 POP2 JMP2r
 
 @scene/<draw-edge> ( a* b* -- )
 	viewport/project-line ?{
@@ -663,7 +680,9 @@
 
 @resume
 |e000 @scene/colors
-|f000 @scene/mem
+|2000 @scene/verts
+|3000 @scene/cache
+|4000 @scene/edges
 |resume
 
  ( 54K . Fixed-point arithmetic at 8.8, original project by Eiríkr Åsheim )

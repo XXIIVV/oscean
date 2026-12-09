@@ -45,13 +45,19 @@
 	( name ) "CCCC 0a
 	( details ) "A 20 "Desktop 20 "Calculator 0a
 	( author ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( date ) "16 20 "Jun 20 "2026 00
+	( date ) "9 20 "Dec 20 "2026 00
 	( . ) 02
 	( - ) 56 =Varvara/version
 	( - ) 83 =appicon
 
 %u16/mod ( a* b* -- res* ) {
 	DIV2k MUL2 SUB2 }
+
+%swap ( a b f -- b a ) {
+	[ JMP SWP ] }
+
+%swap? ( a* b* f -- b* a* ) {
+	[ JMP SWP2 ] }
 
 (
 @|vectors )
@@ -88,7 +94,7 @@
 
 @on-frame ( -> )
 	( delay ) [ LIT &f 00 ] INCk ,&f STR
-	#03 AND #00 EQU [ JMP BRK ]
+	#03 AND #00 EQU ?{ BRK }
 	( find buttons ) ;buttons/end ;buttons
 	&>l
 		#0008 ADD2 LDAk #00 EQU ?{
@@ -135,13 +141,13 @@
 	DUP #02 NEQ ?{ mode/<toggle-fac> }
 	POP2 JMP2r
 
-@on-mouse/touch-fncpad ( x/3 y -> )
+@on-mouse/touch-fncpad ( x/3 y -- )
 	#01 SFT SWP #06 MUL ADD #00 SWP DUP ADD ;fncpad ADD2 LDA2 JMP2
 
-@on-mouse/touch-numpad ( x/3 y -> )
+@on-mouse/touch-numpad ( x/3 y -- )
 	SWP #02 SUB SWP #03 DIV #20 SFT ADD #00 SWP DUP ADD ;numpad ADD2 LDA2 JMP2
 
-@on-mouse/touch-modpad ( x/3 y -> )
+@on-mouse/touch-modpad ( x/3 y -- )
 	#03 DIV SWP #06 SUB #20 SFT ADD #00 SWP DUP ADD ;modpad ADD2 LDA2 JMP2
 
 @listen ( c -- )
@@ -162,7 +168,8 @@
 	LDA2k .Screen/x DEO2
 	INC2 INC2 LDA2k .Screen/y DEO2
 	INC2 INC2 LDA2k
-	( icon ) SWP2 INC2 INC2 LDA2 STHr ROT ROT JMP2
+	( icon ) SWP2 INC2 INC2 LDA2 STHr ROT ROT
+	( icon* state <> ) JMP2
 
 (
 @|Drawing )
@@ -201,7 +208,7 @@
 @draw-button-small ( icon* state -- )
 	#00 NEQ STH
 	[ LIT2 26 -Screen/auto ] DEO
-	;button/down-chr ;button/up-chr STHkr [ JMP SWP2 POP2 ] STH2k .Screen/addr DEO2
+	;button/down-chr ;button/up-chr STHkr swap? POP2 STH2k .Screen/addr DEO2
 	[ LIT2 81 -Screen/sprite ] DEO
 	STH2r #0060 ADD2 .Screen/addr DEO2
 	[ LIT2 81 -Screen/sprite ] DEO
@@ -215,7 +222,7 @@
 @draw-button-tall ( icon* state -- )
 	#00 NEQ STH
 	[ LIT2 26 -Screen/auto ] DEO
-	;button/down-chr ;button/up-chr STHkr [ JMP SWP2 POP2 ] STH2k .Screen/addr DEO2
+	;button/down-chr ;button/up-chr STHkr swap? POP2 STH2k .Screen/addr DEO2
 	[ LIT2 81 -Screen/sprite ] DEO
 	( body ) #0400
 	&>l
@@ -237,7 +244,7 @@
 @draw-button ( icon* state -- )
 	#00 NEQ STH
 	[ LIT2 26 -Screen/auto ] DEO
-	;button/down-chr ;button/up-chr STHkr [ JMP SWP2 POP2 ] .Screen/addr DEO2
+	;button/down-chr ;button/up-chr STHkr swap? POP2 .Screen/addr DEO2
 	[ LIT2 81 -Screen/sprite ] DEOk DEOk DEO
 	( icon ) .Screen/x DEI2 #0004 ADD2 .Screen/x DEO2
 	.Screen/y DEI2 #0014 SUB2 #00 STHr ADD2 .Screen/y DEO2
@@ -249,7 +256,7 @@
 @draw-button-opc ( icon* state -- )
 	#00 NEQ STH
 	[ LIT2 26 -Screen/auto ] DEO
-	;button/opc-down-chr ;button/opc-up-chr STHkr [ JMP SWP2 POP2 ] .Screen/addr DEO2
+	;button/opc-down-chr ;button/opc-up-chr STHkr swap? POP2 .Screen/addr DEO2
 	[ LIT2 81 -Screen/sprite ] DEOk DEOk DEO
 	( icon ) .Screen/x DEI2 #0004 ADD2 .Screen/x DEO2
 	.Screen/y DEI2 #0014 SUB2 #00 STHr ADD2 .Screen/y DEO2
@@ -277,7 +284,7 @@
 @print-value ( short* -- )
 	ORAk ?{
 		[ LIT2 "0 18 ] DEO
-		JMP2r }
+		POP2 JMP2r }
 	mode/is-dec ?print-dec
 
 @print-hex ( short* -- )
@@ -311,13 +318,15 @@
 	#0000 .&num STZ2 !display/<draw>
 
 @input/<append> ( val -- )
-	#00 SWP .&num LDZ2 #00 #0a10 mode/is-dec [ JMP SWP POP ] MUL2 ADD2 .&num STZ2 !/<draw>
+	#00 SWP .&num LDZ2 #0010 mode/is-dec #00 EQU ?{ POP2 #000a }
+	MUL2 ADD2 .&num STZ2 !/<draw>
 
 @input/<erase> ( -- )
 	.&num LDZ2 ORA ?{
 		;buttons/pop button/<press>
 		.stack/length LDZ2 ORA #01 [ JCN JMP2r ] stack/pop POP2 .&num STZ2 !display/<draw> }
-	.&num LDZ2 #00 #0a10 mode/is-dec [ JMP SWP POP ] DIV2 .&num STZ2 !display/<draw>
+	.&num LDZ2 #0010 mode/is-dec #00 EQU ?{ POP2 #000a }
+	DIV2 .&num STZ2 !display/<draw>
 
 @input/<clear> ( -- )
 	;buttons/clr button/<press>
@@ -362,7 +371,7 @@
 @fraction/<draw-proper-dot> ( num* den* -- )
 	#00 digit/<draw-num>
 	digit/<draw-dot>
-	SWP2 #03e8 #1000 mode/is-dec [ JMP SWP2 POP2 ] MUL2 SWP2 DIV2 !number/<draw>
+	SWP2 #03e8 #1000 mode/is-dec swap? POP2 MUL2 SWP2 DIV2 !number/<draw>
 
 @fraction/<draw-whole> ( num* den* -- )
 	POP2
@@ -389,7 +398,7 @@
 	ORAk ?{ POP2 #00 !digit/<draw-num> }
 	[ LIT2 00 _&zd ] STR
 	#2710 /parse-dec #03e8 /parse-dec #0064 /parse-dec #000a /parse-dec NIP
-	&emit ( -- )
+	&emit ( n -- )
 	DUP [ LIT &zd $1 ] EQU ?{
 		[ LIT2 ff _&zd ] STR
 		DUP digit/<draw-num> }
@@ -478,7 +487,7 @@
 	[ LIT2 fe _&value ] LDR AND
 	( >> )
 
-@mode/<set-mode> ( -- )
+@mode/<set-mode> ( mode -- )
 	,&value STR
 	display/<draw> !header/<draw>
 
@@ -497,10 +506,10 @@
 	header/<draw>
 	;buttons/mode !button/<press>
 
-@mode/get-name ( -- )
+@mode/get-name ( -- name* )
 	[ LIT2 00 _&value ] LDR DUP ADD ;&lut ADD2 LDA2 JMP2r
 
-@mode/lut [
+@mode/lut [2
 	=dict/calc-hex =dict/calc-dec
 	=dict/calc-hexd =dict/calc-decd
 	=dict/calc-hexe =dict/calc-dece
@@ -566,6 +575,19 @@
 			( inc ) .&length LDZ2k INC2 ROT STZ2
 			JMP2r } }
 	POP2 POP2 JMP2r
+
+@stack/equ ( -- )
+	input/<eval>
+	/is-lt2 ?{
+		( | 1st )
+		/pop OVR2 OVR2 u16/gcd STH2k DIV2 SWP2 STH2r DIV2 SWP2 ,&ad STR2
+		,&an STR2
+		( | 2nd )
+		/pop OVR2 OVR2 u16/gcd STH2k DIV2 SWP2 STH2r DIV2 SWP2 ,&bd STR2
+		,&bn STR2
+		( | Cmp )
+		[ LIT2 &an $2 ] [ LIT2 &bn $2 ] EQU2 [ LIT2 &ad $2 ] [ LIT2 &bd $2 ] EQU2 AND #00 SWP #0001 /<push> !display/<draw> }
+	JMP2r
 
 @stack/pop ( -- num* den* )
 	( dec ) .&length LDZ2k #0001 SUB2 ROT STZ2
@@ -796,7 +818,7 @@
 		( > ) ADDr INC2 LDAk ?/>ww
 	POP2 #00 STHr JMP2r
 
-@chicago/<draw-center> ( text* color -- )
+@chicago/<draw-center> ( text* -- )
 	.Screen/x DEI2 OVR2 /get-str-width #01 SFT2 SUB2 #0008 SUB2 .Screen/x DEO2
 	[ LIT2 15 -Screen/auto ] DEO
 	#20 /<draw-char>
@@ -949,6 +971,8 @@
 	1b =input/<clear>
 	"# =mode/<set-hex>
 	"$ =mode/<set-dec>
+	"= =stack/equ
+	": =stack/<reduce>
 	&end
 
 @layout [
