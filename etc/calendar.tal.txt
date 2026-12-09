@@ -16,6 +16,7 @@
 	@year $2
 	@month $1
 	@day $1
+	@days $1
 	@today $1
 	@is-month $1
 	@offset $1
@@ -44,12 +45,12 @@
 	( name ) "Calendar 0a
 	( details ) "CSV 20 "Events 20 "Planner 0a
 	( author ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( date ) "7 20 "Dec 20 "2026 00
+	( date ) "9 20 "Dec 20 "2026 00
 	( . ) 02
 	( - ) 56 =Varvara/version
 	( - ) 83 =appicon
 
-%MOD2 ( a* b* -- c* ) {
+%u16/mod ( a* b* -- c* ) {
 	DIV2k MUL2 SUB2 }
 
 (
@@ -144,7 +145,7 @@
 	POP
 	( 00x0 ) DUP2 #000a DIV2 /<push-num>
 	POP
-	( 000x ) #000a DIV2k MUL2 SUB2 /<push-num>
+	( 000x ) #000a u16/mod /<push-num>
 	POP
 	( - ) [ LIT "- ] /<push>
 	( | inject month )
@@ -343,7 +344,7 @@
 @|select )
 
 %to-dec {
-		#000a DIV2k MUL2 SUB2 [ LIT "0 ] ADD }
+		#000a u16/mod [ LIT "0 ] ADD }
 
 @is-selected ( event* -- f )
 	.day LDZ .offset LDZ SUB INC ,&day STR
@@ -358,7 +359,7 @@
 
 @select/<next-day> ( -- )
 	.day LDZ INC
-	( clamp ) DUP .offset LDZ SUB .diam LDZ LTH ?{ POP !/<next-month> }
+	( clamp ) DUP .offset LDZ SUB .days LDZ LTH ?{ POP !/<next-month> }
 	.day STZ !<draw-page>
 
 @select/<prev-week> ( -- )
@@ -368,7 +369,7 @@
 
 @select/<next-week> ( -- )
 	[ LIT2 07 -day ] LDZ ADD
-	( clamp ) DUP .offset LDZ SUB .diam LDZ LTH ?{ POP !/<next-month> }
+	( clamp ) DUP .offset LDZ SUB .days LDZ LTH ?{ POP !/<next-month> }
 	.day STZ !<draw-page>
 
 @select/<reselect> ( -- )
@@ -383,12 +384,12 @@
 @select/<month> ( year* m -- )
 	.month STZ
 	.year STZ2
-	[ LIT2 00 -month ] LDZ .year LDZ2 diam .diam STZ
+	[ LIT2 00 -month ] LDZ .year LDZ2 diam .days STZ
 	.year LDZ2 .month LDZ #01 year-month-day/dotw .offset STZ
 	( | adjust selection )
 	[ LIT2 7f -day ] LDZ NEQ ?{ .offset LDZ .day STZ }
 	[ LIT2 ff -day ] LDZ NEQ ?{
-		.diam LDZ .offset LDZ #01 SUB ADD .day STZ }
+		.days LDZ .offset LDZ #01 SUB ADD .day STZ }
 	( | create filepath )
 	.year LDZ2
 	( x000 ) DUP2 #03e8 DIV2 to-dec .&x000 STZ
@@ -397,7 +398,7 @@
 	POP
 	( 00x0 ) DUP2 #000a DIV2 to-dec .&00x0 STZ
 	POP
-	( 000x ) #000a DIV2k MUL2 SUB2 to-dec .&000x STZ
+	( 000x ) #000a u16/mod to-dec .&000x STZ
 	POP
 	( | load )
 	events/import header/<draw> !<draw-page>
@@ -432,38 +433,26 @@
 	sdec [ LIT2 00 -month ] LDZ INC NEQ2 JMP2r
 
 @events/<erase-selected> ( -- )
+	/find INC2k ORA ?{ POP2 JMP2r }
+	,&target STR2
 	;select/filepath .File/name DEO2
 	.&ptr LDZ2 ;&buf [ LIT2r 0000 ]
 	&>ler
-		DUP2 is-selected ?{ INC2r DUP2 /<save-event> }
+		DUP2 [ LIT2 &target $2 ] EQU2 ?{ INC2r DUP2 /<save-event> }
 		lcap GTH2k ?/>ler
 	POP2 POP2 ORAr STHr ?select/<reselect>
 	[ LIT2 01 -File/delete ] DEO
 	;select/filepath .File/name DEO2 !select/<reselect>
 
 @events/<copy> ( -- )
-	;select/filepath .File/name DEO2
-	.&ptr LDZ2 ;&buf
-	&>lco
-		DUP2 is-selected #00 EQU ?{
-			DUP2 #000b ADD2 ;dict/snarf-txt .File2/name DEO2
-			DUP2 lcap OVR2 SUB2 .File2/length DEO2
-			.File2/write DEO2
-			POP2 POP2 JMP2r }
-		lcap GTH2k ?/>lco
-	POP2 POP2 !select/<reselect>
+	/find INC2k ORA ?{ POP2 JMP2r }
+	#000b ADD2 ;dict/snarf-txt .File2/name DEO2
+	DUP2 lcap #0001 SUB2 OVR2 SUB2 .File2/length DEO2
+	.File2/write DEO2
+	JMP2r
 
 @events/<cut> ( -- )
-	;select/filepath .File/name DEO2
-	.&ptr LDZ2 ;&buf
-	&>lcu
-		DUP2 is-selected #00 EQU ?{
-			DUP2 #000b ADD2 ;dict/snarf-txt .File2/name DEO2
-			DUP2 lcap OVR2 SUB2 .File2/length DEO2
-			.File2/write DEO2
-			POP2 POP2 !/<erase-selected> }
-		lcap GTH2k ?/>lcu
-	POP2 POP2 !select/<reselect>
+	/<copy> !/<erase-selected>
 
 @events/<paste> ( -- )
 	input/<start>
@@ -484,7 +473,8 @@
 	;select/filepath .File/name DEO2
 	#8000 .File/length DEO2
 	;&buf DUP2 .File/read DEO2
-	.File/success DEI2 ADD2 .&ptr STZ2
+	.File/success DEI2 ADD2 DUP2 .&ptr STZ2
+	#00 ROT ROT STA
 	JMP2r
 
 @events/<export> ( -- )
@@ -493,12 +483,12 @@
 	.File/write DEO2
 	JMP2r
 
-@events/find ( -- {event}* )
+@events/find ( -- event* )
 	.&ptr LDZ2 ;&buf
 	&>lf
+		GTH2k ?{ POP2 POP2 #ffff JMP2r }
 		DUP2 is-selected #00 EQU ?{ NIP2 JMP2r }
-		lcap GTH2k ?/>lf
-	POP2 POP2 #ffff JMP2r
+		lcap !/>lf
 
 @events/find-event ( day* -- {events}* )
 	STH2
@@ -564,11 +554,6 @@
 (
 @|chicago )
 
-@<pword> ( str* -- )
-	LDAk #20 GTH ?{ POP2 JMP2r }
-	LDAk #18 DEO
-	INC2 !<pword>
-
 @chicago/get-word-width ( text* -- width* )
 	[ LITr 00 ]
 	&>ww
@@ -603,7 +588,7 @@
 	,&color STR
 	#000a SWP2 [ LITr ff ]
 	&>get
-		SWP2k DIV2k MUL2 SUB2 STH
+		SWP2k u16/mod STH
 		POP OVR2 DIV2 ORAk ?/>get
 	POP2 POP2
 	&>put
@@ -700,7 +685,7 @@
 
 @<draw-day> ( day -- day )
 	( | outside )
-	DUP .offset LDZ SUB .diam LDZ LTH ?{
+	DUP .offset LDZ SUB .days LDZ LTH ?{
 		.anchor/x LDZ2 #0008 ADD2 .Screen/x DEO2
 		.anchor/y LDZ2 #0030 ADD2 .Screen/y DEO2
 		#05f6 ;hash-icn #51 !<draw-times> }
@@ -714,7 +699,7 @@
 
 	&type-event ( day event* -- day )
 	#0006 ADD2 LDA [ LIT "* ] EQU ?{
-		#03 <draw-bg>
+		#02 <draw-bg>
 		#05 <draw-date>
 		#05 !<draw-event> }
 	#00 <draw-bg>
@@ -727,7 +712,7 @@
 	#0f !<draw-event>
 
 	&type-selected ( day -- day )
-	#02 <draw-bg>
+	#03 <draw-bg>
 	#05 <draw-arvelie>
 	#05 !<draw-event>
 
@@ -752,7 +737,7 @@
 	( doty ) [ LIT2 00 -day ] LDZ .offset LDZ SUB get-doty ADD2
 	( letter ) DUP2 #000e DIV2 NIP #11 ADD DUP #2a GTH #30 MUL SUB
 	( letter ) [ LIT "0 ] ADD chicago/<draw-char>
-	#000e DIV2k MUL2 SUB2 STHr !chicago/<draw-dec>
+	#000e u16/mod STHr !chicago/<draw-dec>
 
 @<draw-event> ( day color -- day )
 	STH
@@ -786,7 +771,7 @@
 @|utils )
 
 @get-doty ( -- doty* )
-	[ LIT2r 0000 ] [ LIT2 00 -month ] LDZ NEQk ?{ POP2 STH2r JMP2r }
+	[ LIT2r 0000 ] .month LDZ #00 NEQk ?{ POP2 STH2r JMP2r }
 	&>l
 		GTHk ?{ POP2 STH2r JMP2r }
 		#00 OVR .year LDZ2 diam LITr 00 STH
@@ -801,7 +786,7 @@
 	( y+y/4-y/100+y/400* ) OVR2 #0190 DIV2 ADD2 ADD2
 	( y+y/4-y/100+y/400+d* ) #00 STHr ADD2
 	( y+y/4-y/100+y/400+d+lut[m]* ) #0000 STHr ;&lut ADD2 LDA ADD2
-	( % 7 ) #0007 MOD2 NIP JMP2r
+	( % 7 ) #0007 u16/mod NIP JMP2r
 
 	&lut [ 00 03 02 05 00 03 05 01 04 06 02 04 ]
 
@@ -813,10 +798,8 @@
 	&m 1f 1c 1f 1e 1f 1e 1f 1f 1e 1f 1e 1f
 
 @is-leap-year ( year* -- bool )
-	( leap year if perfectly divisible by 400 ) DUP2 #0190
-	( MOD2 ) DIV2k MUL2 SUB2 #0000 EQU2 ?/leap
-	( not a leap year if divisible by 100 ) ( but not divisible by 400 ) DUP2 #0064
-	( MOD2 ) DIV2k MUL2 SUB2 #0000 EQU2 ?/not-leap
+	( leap year if perfectly divisible by 400 ) DUP2 #0190 u16/mod #0000 EQU2 ?/leap
+	( not a leap year if divisible by 100 ) ( but not divisible by 400 ) DUP2 #0064 u16/mod #0000 EQU2 ?/not-leap
 	( leap year if not divisible by 100 ) ( but divisible by 4 ) DUP2 #0003 AND2 #0000 EQU2 ?/leap
 	( all other years are not leap years ) &not-leap POP2 #00 JMP2r
 	&leap POP2 #01 JMP2r
@@ -854,8 +837,6 @@
 ( assets )
 
 @fill-icn [ ffff ffff ffff ffff ffff ffff ffff ffff ]
-
-@diag-icn [ 1122 4488 1122 4488 1122 4488 1122 4488 ]
 
 @underline-icn [ 0000 0000 0000 0000 0000 0000 0000 00aa ]
 

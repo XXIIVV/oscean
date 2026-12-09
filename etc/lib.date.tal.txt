@@ -1,44 +1,4 @@
-( 54K . lib/date )
-
-|c0 @DateTime/year $2 &month $1 &day $1 &hour $1 &minute $1 &second $1 &dotw $1 &doty $2 &isdst $1
-
-|100
-
-@on-reset ( -> )
-	( | Doty )
-	.DateTime/doty DEI2 #1a DEO2
-	#2018 DEO
-	.DateTime/year DEI2 .DateTime/month DEI .DateTime/day DEI year-month-day/doty #1a DEO2
-	#0a18 DEO
-	( | Dotw: 2019-07-04, Thu )
-	#04 dotw/<print>
-	#2018 DEO
-	#07e3 #0604 year-month-day/dotw dotw/<print>
-	#0a18 DEO
-	( | Dotw: 2020-02-29, Sat )
-	#06 dotw/<print>
-	#2018 DEO
-	#07e4 #011d year-month-day/dotw dotw/<print>
-	#0a18 DEO
-	( | Dotw: 1900-03-01, Thu )
-	#04 dotw/<print>
-	#2018 DEO
-	#076c #0201 year-month-day/dotw dotw/<print>
-	#0a18 DEO
-	( | Dotw: 2000-02-29, Tue )
-	#02 dotw/<print>
-	#2018 DEO
-	#07d0 #011d year-month-day/dotw dotw/<print>
-	#0a18 DEO
-	( | Date Format )
-	.DateTime/doty DEI2 .DateTime/year DEI2 doty-year/year-month-day year-month-day/<print>
-	#0a18 DEO
-	.DateTime/year DEI2 .DateTime/month DEI .DateTime/day DEI year-month-day/doty .DateTime/year DEI2 doty-year/year-month-day year-month-day/<print>
-	#0a18 DEO
-	BRK
-
-%MOD2 ( a* b* -- c* ) {
-	DIV2k MUL2 SUB2 }
+( @|LibDate )
 
 @year-month-day/<print> ( year* month day -- )
 	OVR2 OVR2 /dotw dotw/<print>
@@ -50,14 +10,14 @@
 	#2018 DEO !dec/<print>
 
 @year-month-day/doty ( year* month day -- doty* )
-	SWP2 ,&y STR2
-	( acc ) LITr 00 STH
+	#01 SUB #00 SWP STH2
+	ROT ROT ,&y STR2
 	#00
 	&>l
 		EQUk ?{
-			DUP [ LIT2 &y $2 ] ROT year-month/days STH2
-			ADD2r INC GTHk ?&>l }
-	POP STH2r #0001 SUB2 JMP2r
+			DUP [ LIT2 &y $2 ] ROT year-month/days #00 SWP STH2
+			ADD2r INC GTHk ?/>l }
+	POP2 STH2r JMP2r
 
 @year-month-day/dotw ( year* m d -- dotw )
 	OVR #01 GTH ?{
@@ -68,7 +28,7 @@
 	( y+y/4-y/100+y/400* ) OVR2 #0190 DIV2 ADD2 ADD2
 	( y+y/4-y/100+y/400+d* ) #00 STHr ADD2
 	( y+y/4-y/100+y/400+d+lut[m]* ) #0000 STHr ;&lut ADD2 LDA ADD2
-	( % 7 ) #0007 MOD2 NIP JMP2r
+	( % 7 ) #0007 u16/mod NIP JMP2r
 
 	&lut [ 00 03 02 05 00 03 05 01 04 06 02 04 ]
 
@@ -81,8 +41,8 @@
 	&lut [ 1f 1c 1f 1e 1f 1e 1f 1f 1e 1f 1e 1f ]
 
 @year/is-leap ( year* -- true )
-	DUP2 #0190 MOD2 #0000 EQU2 ?&leap
-	DUP2 #0064 MOD2 #0000 EQU2 ?&not-leap
+	DUP2 #0190 u16/mod #0000 EQU2 ?/leap
+	DUP2 #0064 u16/mod #0000 EQU2 ?/not-leap
 	#0003 AND2 #0000 EQU2 JMP2r
 	&not-leap POP2 #00 JMP2r
 	&leap POP2 #01 JMP2r
@@ -92,43 +52,22 @@
 	STH2
 	#0c00
 	&>l2
-		DUP [ LIT2 &year $2 ] ROT year-month/days #00 SWP DUP2 STH2kr GTH2 ?&skip2
-		STH2k SUB2r !&continue2
+		DUP [ LIT2 &year $2 ] ROT year-month/days #00 SWP DUP2 STH2kr GTH2 ?/skip2
+		STH2k SUB2r !/continue2
 		&skip2 POP2 !{
-		&continue2 POP2 INC GTHk ?&>l2 }
+		&continue2 POP2 INC GTHk ?/>l2 }
 	NIP STHr POPr INC ,&year LDR2 SWP2 JMP2r
 
 @dotw/<print> ( dotw -- )
 	#00 SWP #20 SFT2 ;&lut ADD2 !str/<print>
 
 	&lut [
-	"Sun $1 "Mon $1 "Tue $1 "Wed $1
-	"Thu $1 "Fri $1 "Sat $1 ]
+	"Sun $1 "Mon $1 "Tue $1 "Wed $1 "Thu $1 "Fri $1 "Sat $1 ]
 
 @month/<print> ( month -- )
 	#00 SWP #20 SFT2 ;&lut ADD2 !str/<print>
 
 	&lut [
-	"Jan $1 "Feb $1 "Mar $1 "Apr $1
-	"May $1 "Jun $1 "Jul $1 "Aug $1
+	"Jan $1 "Feb $1 "Mar $1 "Apr $1 "May $1 "Jun $1 "Jul $1 "Aug $1
 	"Sep $1 "Oct $1 "Nov $1 "Dec $1 ]
-
-(
-@|Helpers )
-
-@dec/<print> ( short* -- )
-	[ LIT2r ff00 ]
-	&>read
-		#000a DIV2k STH2k MUL2 SUB2 STH2r INCr ORAk ?&>read
-	POP2
-	&>write
-		NIP #30 ADD #18 DEO
-		OVRr ADDr STHkr ?&>write
-	POP2r JMP2r
-
-@str/<print> ( str* -- )
-	&>wp
-		LDAk DUP #1f GTH ?{ POP POP2 JMP2r }
-		#18 DEO
-		INC2 !&>wp
 
