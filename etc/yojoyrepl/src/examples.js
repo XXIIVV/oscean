@@ -45,3 +45,24 @@ examples.fibonacci=`( Fibonacci: n -- F(n) F(n+1) n )
 
 xor ~0
 `
+examples.reverse_list=`( Reverse a list in place, 
+	every ~pair frees the cell the next pair takes )
+
+1 2 3 0 pair pair pair 0
+
+[0 0 eq] [] [1 dig ~pair -2 dig 1 dig pair] [1 dig 0 0 eq] loop
+
+1 dig ~0
+`
+examples.factorial=`( Psi-Lisp factorial )
+
+5 1 1 dig
+[1 dig 1 0 eq]
+[	0 -2 dig 0 [0 0 eq] [] [3 dig 3 dig add 3 dig 3 dig 1 add ~1] [0 eq] loop xor ~0 2 dig
+	-2 dig 1 dig
+	[1 dig 0 xor -2 dig 0 [0 0 eq] [] [-3 dig 1 dig ~add 1 dig 3 dig 1 add ~1] [1 dig 0 0 eq] loop 1 dig ~0] ~run
+	~[1 dig 0 xor -2 dig 0 [0 0 eq] [] [-3 dig 1 dig ~add 1 dig 3 dig 1 add ~1] [1 dig 0 0 eq] loop 1 dig ~0] ]
+[-1 add ~-1]
+[1 0 eq] loop
+
+~1`
