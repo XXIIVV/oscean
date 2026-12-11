@@ -12,19 +12,18 @@ operation can account for the information it contains.</p>
 <pre>
 v         [0 . v]
 roll       1  ( .. n -- .. n )
-condroll   2  ( .. n f -- .. n f )
-pair       3  ( a b -- [a . b] )
-add        4  ( a b -- a+b b )
+pair       2  ( a b -- [a . b] )
+add        3  ( a b -- a+b b )
+xor        4  ( x y &lt;&gt; x x^y )
 
-xor        5  ( x y &lt;&gt; x x^y )
-eq         6  ( a b f &lt;&gt; a b f^(a=b) )
-cell       7  ( x f &lt;&gt; x f^cell?(x) )
-
-run        8  ( .. [P] -- P(..) [P] )
+run        5  ( .. [P] -- P(..) [P] )
+try        6  ( .. [P] -- P(..) [P] 0 )
+body       7  ( w -- w [P] )
 
 if        [9 test result then else]
 loop      [10 from do loop until]
 dig       [11 . k]
+word      [13 . w]
 </pre>
 
 <p>Instructions prefixed with <code>~</code> run the other way. A literal ran backward removes the matching value from the top of the stack, and given any other value the program <a href='#stuck'>gets stuck</a>.</p>
@@ -36,14 +35,14 @@ dig       [11 . k]
 
 <h3>Primitives</h3>
 
-<p><b>pair(3)</b> joins two values into a cell, and <code>~pair</code> splits a cell and frees it.</p>
+<p><b>pair(2)</b> joins two values into a cell, and <code>~pair</code> splits a cell and frees it.</p>
 
 <pre>
 1 2 pair           ->  [1 . 2]
 1 2 pair ~pair     ->  1 2
 </pre>
 
-<p><b>add(4)</b> keeps the top value and adds it into the next one, and <code>~add</code> subtracts. Atoms wrap, so <code>0x7fff</code> is <code>-1</code>.</p>
+<p><b>add(3)</b> keeps the top value and adds it into the next one, and <code>~add</code> subtracts. Atoms wrap, so <code>0x7fff</code> is <code>-1</code>.</p>
 
 <pre>
 3 10 add         ->  13 10
@@ -51,27 +50,12 @@ dig       [11 . k]
 1 0xFFFF add     ->  0 -1
 </pre>
 
-<p><b>xor(5)</b> combines two atoms. With a zero on top it builds a copy of the value under it from fresh cells, and with an equal value on top it turns the top back into <code>0</code> and frees its cells. </p>
+<p><b>xor(4)</b> combines two atoms. With a zero on top it builds a copy of the value under it from fresh cells, and with an equal value on top it turns the top back into <code>0</code> and frees its cells. </p>
 
 <pre>
 5 12 xor                  ->  5 9
 1 2 pair 0 xor            ->  [1 . 2] [1 . 2]
 1 2 pair 1 2 pair xor     ->  [1 . 2] 0
-</pre>
-
-<p><b>eq(6)</b> compares two values and toggles the flag above them when they are equal. Followed by <code>~1</code> it becomes an assertion, when the values differ the program <a href='#stuck'>gets stuck</a>. Any atom can be a flag, it is true when odd.</p>
-
-<pre>
-7 7 0 eq ~1      ->  7 7
-7 8 0 eq         ->  7 8 0
-</pre>
-
-<p><b>cell(7)</b> toggles the flag above a value when that value is a cell. Quotations are cells, but <code>[]</code> is the atom <code>0</code>.</p>
-
-<pre>
-1 2 pair 0 cell    ->  [1 . 2] 1
-[1 2] 0 cell       ->  [1 2] 1
-7 0 cell           ->  7 0
 </pre>
 
 <p><b>roll(1)</b> moves a value through the stack by a signed index. A positive index brings the value at that depth to the top, a negative index sends the top value down. The index stays on the stack, so <code>~roll</code> reverses the roll. An index past the bottom of the stack wraps around.</p>
@@ -82,21 +66,14 @@ a b c -2 roll    ->  c a b -2
 b c a 2 ~roll    ->  a b c 2
 </pre>
 
-<p><b>dig[12]</b> is a roll whose index is written in the program, <code>k dig</code> becomes the cell <code>[12 . k]</code>, the index never touches the stack.</p>
+<p><b>dig[11]</b> is a roll whose index is written in the program, <code>k dig</code> becomes the cell <code>[11 . k]</code>, the index never touches the stack.</p>
 
 <pre>
 a b c 2 dig     ->  b c a
 a b c -2 dig    ->  c a b
 </pre>
 
-<p><b>condroll(2)</b> rolls only when its flag is odd, with index <code>1</code> it is a conditional swap.</p>
-
-<pre>
-a b c 2 1 condroll  ->  b c a 2 1
-a b c 2 0 condroll  ->  a b c 2 0
-</pre>
-
-<p><b>run(8)</b> pops a quotation, executes it against the stack beneath, and pushes it back. While it runs the quotation cannot see itself. <code>~run</code> executes it backward.</p>
+<p><b>run(5)</b> pops a quotation, executes it against the stack beneath, and pushes it back. While it runs the quotation cannot see itself. <code>~run</code> executes it backward.</p>
 
 <pre>
 5 12 [xor] run          ->  5 9 [xor]
@@ -104,42 +81,80 @@ a b c 2 0 condroll  ->  a b c 2 0
 2 3 [add 1 dig] run     ->  3 5 [add 1 dig]
 </pre>
 
-<p><b>if[9]</b> takes four quotations, <i>test</i>, <i>result</i>, <i>then</i> and <i>else</i>. Forward, <i>test</i> picks the arm and is undone, and after the arm runs, <i>result</i> must agree with the choice. Backward, <i>result</i> picks the arm and <i>test</i> checks it. When the two disagree, the program <a href='#stuck'>gets stuck</a>.</p>
+<p><b>try(6)</b> runs a quotation like <code>run</code> and pushes <code>0</code> after it. When the quotation <a href='#stuck'>gets stuck</a>, the machine runs itself back to where <code>try</code> began and pushes the reason instead. <code>~try</code> undoes either outcome, given <code>0</code> it runs the quotation backward, given a reason it checks that the quotation really does get stuck that way.</p>
 
 <pre>
-5 [5 0 eq] [9 0 eq] [~5 9] [~6 8] if  ->  9
-6 [5 0 eq] [9 0 eq] [~5 9] [~6 8] if  ->  8
+5 [1 add ~1] try      ->  6 [1 add ~1] 0
+5 [~6] try            ->  5 [~6] 1
+5 [~6] 1 ~try         ->  5 [~6]
 </pre>
 
-<p><b>loop[10]</b> is a <a href='https://esolangs.org/wiki/Janus' target='_blank'>Janus loop</a>, it takes four quotations, <i>from</i>, <i>do</i>, <i>loop</i> and <i>until</i>. <i>from</i> must be true on entry and false on every re-entry, which is what lets a loop be run backward, otherwise the program <a href='#stuck'>gets stuck</a>. It runs <i>do</i>, stops if <i>until</i> is true, and otherwise runs <i>loop</i> and goes around again.</p>
+<p><b>if[9]</b> takes four quotations, <i>test</i>, <i>result</i>, <i>then</i> and <i>else</i>. Forward, <i>test</i> picks the arm, and after the arm runs, <i>result</i> must agree with the choice. Backward, <i>result</i> picks the arm and <i>test</i> checks it. When the two disagree, the program <a href='#stuck'>gets stuck</a>.</p>
 
 <pre>
-0 [0 0 eq] [] [1 add ~1] [3 0 eq] loop   ->  3
-3 [0 0 eq] [] [1 add ~1] [3 0 eq] ~loop  ->  0
+5 [~5] [~9] [~5 9] [~6 8] if  ->  9
+6 [~5] [~9] [~5 9] [~6 8] if  ->  8
+</pre>
+
+<p><b>loop[10]</b> is a <a href='https://esolangs.org/wiki/Janus' target='_blank'>Janus loop</a>, it takes four quotations, <i>from</i>, <i>do</i>, <i>loop</i> and <i>until</i>. <i>from</i> must hold on entry and fail on every re-entry, which is what lets a loop be run backward, otherwise the program <a href='#stuck'>gets stuck</a>. It runs <i>do</i>, stops if <i>until</i> holds, and otherwise runs <i>loop</i> and goes around again.</p>
+
+<pre>
+0 [~0] [] [1 add ~1] [~3] loop   ->  3
+3 [~0] [] [1 add ~1] [~3] ~loop  ->  0
 </pre>
 
 <q>The hell happened here?<br>
 It hasn't happened yet.</q>
 
+<h3>Patterns</h3>
+
+<p>The quotations that <code>if</code> and <code>loop</code> test are patterns. A pattern holds when it runs without getting stuck, and it is always undone, so testing leaves no trace. There are no flags, <code>[~5]</code> holds when the top of the stack is <code>5</code>, <code>[~pair]</code> when it is a cell, <code>[xor ~0]</code> when the two values on top are equal, and <code>[]</code> always holds.</p>
+
+<pre>
+1 2 pair [~pair] [~7] [7] [8] if    ->  [1 . 2] 7
+3 3 [xor ~0] [~7] [7] [8] if        ->  3 3 7
+3 4 [xor ~0] [~7] [7] [8] if        ->  3 4 8
+</pre>
+
 <h3 id='stuck'>Stuck</h3>
 
-<p>An operation running backward can only undo what it did. <code>~5</code> expects a <code>5</code> on top of the stack, given anything else there is no stack it could have come from, and the program gets stuck. It stops and prints the reason with the stack as it was.</p>
+<p>An operation running backward can only undo what it did. <code>~5</code> expects a <code>5</code> on top of the stack, given anything else there is no stack it could have come from, and the program gets stuck. It stops and prints the reason with the stack as it was, unless a <code>try</code> catches it.</p>
 
 <pre>
 5 ~6    ->  stuck: bad literal
             state: [5]
 </pre>
 
-<h3>Macros</h3>
-
-<p>A macro is text the reader replaces its name for, prefixed with <code>~</code>, a macro runs backward like any instruction. The names of the numbered instructions are themselves macros, so a program can name its instructions in any language.</p>
+<p>The reason why something fails are numbered, that number is what <code>try</code> pushes. The error codes are:</p>
 
 <pre>
-%swap ( a b -- b a ) { 1 dig }
-%inc ( n -- n+1 ) { 1 add ~1 }
+1 bad literal
+2 bad stack
+3 not atom  
+4 not cell
+5 bad code
+6 bad xor
+7 bad flow</pre>
+
+<h3>Words</h3>
+
+<p>A word is a named quotation, <code>@name [ .. ]</code> reads it once and each use of its name is the cell <code>[13 . w]</code>. Prefixed with <code>~</code>, a word runs backward like any instruction. A word can call itself, and a new definition replaces the old one.</p>
+
+<pre>
+@swap ( a b -- b a ) [ 1 dig ]
+@inc ( n -- n+1 ) [ 1 add ~1 ]
+@down ( n -- n ) [ [~0] [~0] [] [-1 add ~-1 down 1 add ~1] if ]
 
 3 4 swap          ->  4 3
 5 inc inc ~inc    ->  6
+40 down           ->  40
+</pre>
+
+<p><b>body(7)</b> takes a word and pushes a fresh copy of the quotation that defines it. The copy is an ordinary value and can be taken apart like any other, the definition itself is never shared. <code>~body</code> checks that the quotation on top is the body of the word under it, and frees it.</p>
+
+<pre>
+[inc] ~pair ~0 body       ->  [13 . k] [1 add ~1]
+[inc] ~pair ~0 [9] ~body  ->  stuck: bad literal
 </pre>
 
 <h3>Idioms</h3>
