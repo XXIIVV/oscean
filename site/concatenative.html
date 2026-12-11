@@ -457,97 +457,147 @@ syntactically concatenative but semantically commutative
 <q>[] es nihil, identitat. 
 /n es predecesor.<br />
 n es sucesor.</q>
-<h2>Yo-Joy is a reversible concatenative abstract machine.</h2>
+<h2>Yo-Joy is thermodynamically honest.</h2>
 
-<p>Every operation is reversible. Code outside a quotation runs forward. A quotation carries an
-orientation, forward runs its operations left to right, backward runs them right to left, each one undone.</p>
+<p>Yo-Joy is a reversible homoiconic concatenative language in which every operation is <a href='reversible_computing.html'>reversible</a>, programs can be run backward from their result to their input. There is no garbage collection and needs no execution history. The program doesn't need a history because its present state is the only one that could have come from its past.</p>
 
-<p>Operations never destroy information. Values may be moved,
-combined, or reversibly transformed, but every operation
-preserves enough information to reconstruct its input.</p>
+<iframe src="../etc/yojoyrepl/index.html" height='405'></iframe>
 
-<p>Directional operations: roll, condroll, pair, add, and
-literals, perform their inverse in a backward quotation.
-Self-inverse operations: xor, eq, cell, and run, behave
-the same in either orientation.</p>
+<p>A value is an atom, a 15-bit unsigned integer, or a cell, an ordered pair of values. A program is a list of cells ending in <code>0</code>. Yo-joy has 12 operations:</p>
 
-<h3>literal</h3>
-<p>Forward, a literal pushes its value. Backward, it pops the top value and requires it to equal the literal, otherwise the machine sticks. This is how constants and ancillas enter and leave the stack.</p>
 <pre>
-a        [2]+ run  -&gt;  a 2 [2]-
-a 2      [2]- run  -&gt;  a [2]+
-a 3      [2]- run  -&gt;  stuck
+n           ( -- n )
+[P]         ( -- [P] )
+pair        ( a b -- {a b} )
+add         ( a b -- a+b b )
+
+xor         ( x y -- x x^y )
+eq          ( a b f -- a b f^(a=b) )
+cell        ( x f -- x f^cell?(x) )
+
+roll        ( .. n -- .. n )
+condroll    ( .. n f -- .. n f )
+run         ( .. [P] -- P(..) [P] )
+
+if          ( s -- A(s) | B(s) )
+loop        ( s -- s' )
 </pre>
 
-<h3>roll</h3>
-<p>Moves a value through the stack by a signed index. A positive index moves the value at that depth to the top; a negative index moves the top value down to that depth. The index is retained unchanged. Backward, the permutation is undone.</p>
+<p>Prefix any instruction with <code>~</code> and it runs the other way. A literal run backward removes the matching value from the top of the stack, and if it does not match exactly, the machine gets <i>stuck</i>!</p>
+
 <pre>
-a b c  2 roll         -&gt;  b c a 2
-a b c -2 roll         -&gt;  c a b -2
-a b    0 roll         -&gt;  a b 0
-b c a  2 [roll]- run  -&gt;  a b c 2 [roll]+
+3 10 add     ->  13 10
+13 10 ~add   ->  3 10
 </pre>
 
-<h3>condroll</h3>
-<p>Performs a signed roll when the condition is nonzero, otherwise leaves the stack unchanged. The index and condition are retained, so the condition must be unchanged between a forward run and its undoing. Backward, the roll is undone under the same condition.</p>
+<h3>Primitives</h3>
+
+<p><b>pair</b> joins two values into a cell, and <code>~pair</code> splits it and frees the cell.</p>
+
 <pre>
-a b c  2 1 condroll         -&gt;  b c a 2 1
-a b c  2 0 condroll         -&gt;  a b c 2 0
-b c a  2 1 [condroll]- run  -&gt;  a b c 2 1 [condroll]+
+1 2 pair     ->  {1 2}
+{1 2} ~pair  ->  1 2
 </pre>
 
-<h3>pair</h3>
-<p>Forward, combines two values into an ordered cell, taking the cell from the free list. Backward, destructures a cell into its components and returns the cell to the free list. Direction comes from orientation, so forward pair always combines, even when the second value is a cell.</p>
+<p><b>add</b> keeps the top value and adds it into the one beneath, and <code>~add</code> subtracts. Atoms wrap, so <code>0xFFFF</code> is <code>-1</code>.</p>
+
 <pre>
-a b      pair         -&gt;  [a b]
-1 [2 3]  pair         -&gt;  [1 [2 3]]
-[a b]    [pair]- run  -&gt;  a b [pair]+
+3 10 add         ->  13 10
+13 10 ~add       ->  3 10
+1 0xFFFF add     ->  0 -1
 </pre>
 
-<h3>add</h3>
-<p>Adds the nex value to the top value. The next value is retained unchanged. Backward, it is subtracted.</p>
+<p><b>xor</b> combines two atoms. With a zero on top it builds a copy of the value beneath from fresh cells, and with an equal value on top it turns the top back into <code>0</code> and frees its cells. Any other pair of cells is stuck. Quotations are cells too, so they can be copied.</p>
+
 <pre>
-3 10 add         -&gt;  3 13
-3 13 [add]- run  -&gt;  3 10 [add]+
+5 12 xor         ->  5 9
+{1 2} 0 xor      ->  {1 2} {1 2}
+{1 2} {1 2} xor  ->  {1 2} 0
 </pre>
 
-<h3>xor, si</h3>
-<p>Applies bitwise exclusive OR to the top value using the next. The first operand remains unchanged, so applying it again restores the original value.</p>
+<p><b>eq</b> compares two values and toggles the flag above them when they are equal. Followed by <code>~1</code> it becomes an assertion. Flags must be <code>0</code> or <code>1</code>.</p>
+
 <pre>
-5 12 xor  -&gt;  5 9
-5 9  xor  -&gt;  5 12
+7 7 0 eq ~1      ->  7 7
+7 8 0 eq         ->  7 8 0
 </pre>
 
-<h3>eq, si</h3>
-<p>Compares two values and toggles a flag when they are equal. The operands are retained and an existing flag is modified, so applying it again restores the flag.</p>
+<p><b>cell</b> toggles the flag above a value when that value is a cell. Quotations are cells, but <code>[]</code> is the atom <code>0</code>.</p>
+
 <pre>
-7 7 0 eq  -&gt;  7 7 1
-7 7 1 eq  -&gt;  7 7 0
-7 8 0 eq  -&gt;  7 8 0
+{1 2} 0 cell     ->  {1 2} 1
+[1 2] 0 cell     ->  [1 2] 1
+7 0 cell         ->  7 0
 </pre>
 
-<h3>cell, si</h3>
-<p>Toggles a flag when the next is a cell. The value and flag are retained, so applying it again restores the flag. Together with eq it allows structure to be traversed and copied.</p>
+<p><b>roll</b> moves a value through the stack by a signed index. A positive index brings the value at that depth to the top, a negative index sends the top value down. The index stays on the stack, so <code>~roll</code> reverses the permutation.</p>
+
 <pre>
-[a b] 0 cell  -&gt;  [a b] 1
-7     0 cell  -&gt;  7 0
-[a b] 1 cell  -&gt;  [a b] 0
+a b c 2 roll     ->  b c a 2
+a b c -2 roll    ->  c a b -2
+b c a 2 ~roll    ->  a b c 2
 </pre>
 
-<h3>run, si</h3>
-<p>Executes a quotation against the stack beneath it, in the quotation's own orientation. The quotation remains available, but its orientation is flipped after execution. Running it again executes the inverse computation, restoring both the original stack and the quotation orientation. Run is its own inverse.</p>
+<p><b>dig</b> is sugar, <code>k dig</code> turns into <code>k roll ~k</code>, so the index does not stay behind.</p>
+
 <pre>
-5 12 [xor]+ run      -&gt;  5 9 [xor]-
-5 9  [xor]- run      -&gt;  5 12 [xor]+
-3 10 [add xor]+ run  -&gt;  3 14 [add xor]-
-3 14 [add xor]- run  -&gt;  3 10 [add xor]+
+a b c 2 dig     ->  b c a
+a b c -2 dig    ->  c a b
 </pre>
+
+<p><b>condroll</b> rolls only when its flag is <code>1</code>, and a flag of <code>0</code> leaves the stack alone. With index <code>1</code> it is a conditional swap.</p>
+
+<pre>
+a b c 2 1 condroll  ->  b c a 2 1
+a b c 2 0 condroll  ->  a b c 2 0
+</pre>
+
+<p><b>run</b> pops a quotation, executes it against the stack beneath, and pushes it back. While it runs the quotation cannot see itself, but it can be handed a copy. <code>~run</code> executes it backward.</p>
+
+<pre>
+5 12 [xor] run          ->  5 9 [xor]
+5 9 [xor] ~run          ->  5 12 [xor]
+2 3 [add 1 dig] run     ->  3 5 [add 1 dig]
+</pre>
+
+<p><b>if</b> takes four quotations, <i>test</i>, <i>result</i>, <i>then</i> and <i>else</i>. Forward, <i>test</i> picks the arm and is undone, and after the arm runs, <i>result</i> must agree with the choice or the machine is stuck. Backward, <i>result</i> picks the arm and <i>test</i> checks it, so the branch is never stored.</p>
+
+<pre>
+5 [5 0 eq] [9 0 eq] [~5 9] [~6 8] if  ->  9
+6 [5 0 eq] [9 0 eq] [~5 9] [~6 8] if  ->  8
+</pre>
+
+<p><b>loop</b> is a Janus loop, it takes four quotations, <i>from</i>, <i>do</i>, <i>loop</i> and <i>until</i>. <i>from</i> must be true on entry and false on every re-entry, which is what lets a loop be run backward. It runs <i>do</i>, stops if <i>until</i> is true, and otherwise runs <i>loop</i> and goes around again.</p>
+
+<pre>
+0 [0 0 eq] [] [1 add ~1] [3 0 eq] loop   ->  3
+3 [0 0 eq] [] [1 add ~1] [3 0 eq] ~loop  ->  0
+</pre>
+
+<h3>Idioms</h3>
+
+<p>There is no <i>dup</i> and no <i>pop</i>, so the familiar words are built from the primitives. Each is a fragment, put it after its inputs.</p>
+
+<pre>
+7 0 xor                ->  7 7      <i>( copy )</i>
+3 4 1 dig              ->  4 3      <i>( swap )</i>
+5 1 add ~1             ->  6        <i>( increment )</i>
+5 0 1 dig ~add         ->  -5 5     <i>( negate )</i>
+</pre>
+
+<p>To keep a result and give the inputs back, compute it, copy it into a zero, and run the computation backward.</p>
+
+<pre>
+0 3 10 add -2 dig add 2 dig ~add  ->  13 3 10
+</pre>
+
+<q>The hell happened here?<br>
+It hasn't happened yet.</q>
 
 <ul>
 	<li><a href='../etc/yo_joy.tal.txt' target='_blank'>Source</a>, Uxntal.</li>
-	<li><a href='https://git.sr.ht/~rabbits/yo-joy' target='_blank'>Repository</a>, Uxntal.</li>
+	<li><a href='../docs/baker_thermodynamics.html' target='_blank'>Thermodynamics of Garbage Collection</a>, Henry G. Baker.</li>
 </ul>
-
 <h2>Forth is a programming language that uses two stacks and a dictionary of words.</h2>
 
 <p>A Forth environment combines the compiler with an interactive shell, where the user defines and runs subroutines called words. Words can be tested, redefined, and debugged as the source is entered without recompiling or restarting the whole program.</p>
