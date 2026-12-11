@@ -73,11 +73,15 @@ examples.factorial=`( Psi-Lisp factorial )
 	0 -2 dig 0 [is-zero] [] [flip add flip inc] [0 eq] loop xor ~0 2 dig }
 
 %div ( p n -- p n p/n ) {
-	swap 0 xor -2 dig 0 [is-zero] [] [-3 dig swap ~add swap 3 dig inc] [swap is-zero] loop swap ~0 }
+	swap 0 xor -2 dig 0
+	[is-zero] [] [-3 dig swap ~add swap 3 dig inc] [swap is-zero] loop
+	swap ~0 }
 
-%mul-in ( a i -- a*i i ) { mul -2 dig swap ~div }
+%mul-in ( a i -- a*i i ) {
+	mul -2 dig swap ~div }
 
-%fact ( n -- n! ) { 1 swap [swap 1 0 eq] [mul-in] [dec] [1 0 eq] loop ~1 }
+%fact ( n -- n! ) {
+	1 swap [swap 1 0 eq] [mul-in] [dec] [1 0 eq] loop ~1 }
 
 5 fact          ( 120 )
 720 ~fact       ( 6 )`

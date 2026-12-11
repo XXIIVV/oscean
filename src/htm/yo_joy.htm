@@ -2,9 +2,11 @@
 
 <p>Yo-Joy is a reversible homoiconic concatenative language in which every operation is <a href='reversible_computing.html'>reversible</a>, programs can be run backward from their result to their input. There is no garbage collection and the program keeps no history.</p>
 
+<p>The REPL prints a cell as <code>[a . b]</code> and a list as <code>[a b c]</code>. A quotation prints as the values it is made of, so <code>[xor]</code> shows up as <code>[5]</code>.</p>
+
 <iframe src="../etc/yojoyrepl/index.html" height='405'></iframe>
 
-<p>A value is an atom, a 15-bit unsigned integer, or a cell, an ordered pair of values. A program is a list of cells ending in <code>0</code>. Yo-joy has 12 operations:</p>
+<p>A value is an atom, a 15-bit integer that wraps, or a cell, an ordered pair of values. A program is a list of cells ending in <code>0</code>. Yo-joy has 12 operations:</p>
 
 <pre>
 n           ( -- n )
@@ -33,14 +35,14 @@ loop        ( s -- s' )
 
 <h3>Primitives</h3>
 
-<p><b>pair</b> joins two values into a cell, and <code>~pair</code> splits it and frees the cell.</p>
+<p><b>pair</b> joins two values into a cell, and <code>~pair</code> splits a cell and frees it.</p>
 
 <pre>
-1 2 pair     ->  {1 2}
-{1 2} ~pair  ->  1 2
+1 2 pair           ->  [1 . 2]
+1 2 pair ~pair     ->  1 2
 </pre>
 
-<p><b>add</b> keeps the top value and adds it into the one beneath, and <code>~add</code> subtracts. Atoms wrap, so <code>0xFFFF</code> is <code>-1</code>.</p>
+<p><b>add</b> keeps the top value and adds it into the one beneath, and <code>~add</code> subtracts. Atoms wrap, so <code>0x7fff</code> is <code>-1</code>.</p>
 
 <pre>
 3 10 add         ->  13 10
@@ -51,9 +53,9 @@ loop        ( s -- s' )
 <p><b>xor</b> combines two atoms. With a zero on top it builds a copy of the value beneath from fresh cells, and with an equal value on top it turns the top back into <code>0</code> and frees its cells. Quotations are cells too, so they can be copied.</p>
 
 <pre>
-5 12 xor         ->  5 9
-{1 2} 0 xor      ->  {1 2} {1 2}
-{1 2} {1 2} xor  ->  {1 2} 0
+5 12 xor                  ->  5 9
+1 2 pair 0 xor            ->  [1 . 2] [1 . 2]
+1 2 pair 1 2 pair xor     ->  [1 . 2] 0
 </pre>
 
 <p><b>eq</b> compares two values and toggles the flag above them when they are equal. Followed by <code>~1</code> it becomes an assertion. Flags must be <code>0</code> or <code>1</code>.</p>
@@ -66,9 +68,9 @@ loop        ( s -- s' )
 <p><b>cell</b> toggles the flag above a value when that value is a cell. Quotations are cells, but <code>[]</code> is the atom <code>0</code>.</p>
 
 <pre>
-{1 2} 0 cell     ->  {1 2} 1
-[1 2] 0 cell     ->  [1 2] 1
-7 0 cell         ->  7 0
+1 2 pair 0 cell    ->  [1 . 2] 1
+[1 2] 0 cell       ->  [1 2] 1
+7 0 cell           ->  7 0
 </pre>
 
 <p><b>roll</b> moves a value through the stack by a signed index. A positive index brings the value at that depth to the top, a negative index sends the top value down. The index stays on the stack, so <code>~roll</code> reverses the permutation.</p>
