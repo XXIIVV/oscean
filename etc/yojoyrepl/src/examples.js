@@ -11,58 +11,73 @@ examples.hello_world=`( Yo!Joy is thermodynamically honest. )
 ( The whole program is then ran
 	backward to validate it )
 `
-examples.loop=`( Counted loop )
+examples.loop=`( Counted loop: total n i )
+
+%inc ( n -- n+1 ) { 1 add ~1 }
+%swap ( a b -- b a ) { 1 dig }
+%is-zero ( n -- n f ) { 0 0 eq }
+%accumulate ( total n i -- total+i n i ) { 2 dig swap add 2 dig swap }
 
 0 4 0
-
-[0 0 eq] [] [1 add ~1 2 dig 1 dig add 2 dig 1 dig] [0 eq] loop
+[is-zero] [] [inc accumulate] [0 eq] loop
 
 ( i met n, so xor leaves a zero to remove )
 
-xor ~0
-`
+xor ~0`
 examples.multiply=`( Multiply: x n -- x n x*n )
 
+%inc ( n -- n+1 ) { 1 add ~1 }
+%is-zero ( n -- n f ) { 0 0 eq }
+%flip ( a b c d -- c d a b ) { 3 dig 3 dig }
+
 4 3
-
 0 -2 dig 0
-
-[0 0 eq] [] [3 dig 3 dig add 3 dig 3 dig 1 add ~1] [0 eq] loop
+[is-zero] [] [flip add flip inc] [0 eq] loop
 
 ( i met n, so xor leaves a zero to remove )
 
-xor ~0 2 dig
-`
+xor ~0 2 dig`
 examples.fibonacci=`( Fibonacci: n -- F(n) F(n+1) n )
 
-10 0 1 2 dig
+%inc ( n -- n+1 ) { 1 add ~1 }
+%swap ( a b -- b a ) { 1 dig }
+%is-zero ( n -- n f ) { 0 0 eq }
+%flip ( a b c d -- c d a b ) { 3 dig 3 dig }
 
-( [from] [do] [loop] [until] loop: count i up to n )
-
-0 [0 0 eq] [] [3 dig 3 dig add 1 dig 3 dig 3 dig 1 add ~1] [0 eq] loop
+10 0 1 2 dig 0
+[is-zero] [] [flip add swap flip inc] [0 eq] loop
 
 ( i now equals n, xor leaves a 0 for ~0 to remove )
 
-xor ~0
-`
-examples.reverse_list=`( Reverse a list in place, 
+xor ~0`
+examples.reverse_list=`( Reverse a list in place,
 	every ~pair frees the cell the next pair takes )
 
+%swap ( a b -- b a ) { 1 dig }
+%is-zero ( n -- n f ) { 0 0 eq }
+%move ( list acc -- list' acc' ) { swap ~pair -2 dig swap pair }
+
 1 2 3 0 pair pair pair 0
+[is-zero] [] [move] [swap is-zero] loop
 
-[0 0 eq] [] [1 dig ~pair -2 dig 1 dig pair] [1 dig 0 0 eq] loop
-
-1 dig ~0
-`
+swap ~0`
 examples.factorial=`( Psi-Lisp factorial )
 
-5 1 1 dig
-[1 dig 1 0 eq]
-[	0 -2 dig 0 [0 0 eq] [] [3 dig 3 dig add 3 dig 3 dig 1 add ~1] [0 eq] loop xor ~0 2 dig
-	-2 dig 1 dig
-	[1 dig 0 xor -2 dig 0 [0 0 eq] [] [-3 dig 1 dig ~add 1 dig 3 dig 1 add ~1] [1 dig 0 0 eq] loop 1 dig ~0] ~run
-	~[1 dig 0 xor -2 dig 0 [0 0 eq] [] [-3 dig 1 dig ~add 1 dig 3 dig 1 add ~1] [1 dig 0 0 eq] loop 1 dig ~0] ]
-[-1 add ~-1]
-[1 0 eq] loop
+%inc ( n -- n+1 ) { 1 add ~1 }
+%dec ( n -- n-1 ) { -1 add ~-1 }
+%swap ( a b -- b a ) { 1 dig }
+%is-zero ( n -- n f ) { 0 0 eq }
+%flip ( a b c d -- c d a b ) { 3 dig 3 dig }
 
-~1`
+%mul ( x n -- x n x*n ) {
+	0 -2 dig 0 [is-zero] [] [flip add flip inc] [0 eq] loop xor ~0 2 dig }
+
+%div ( p n -- p n p/n ) {
+	swap 0 xor -2 dig 0 [is-zero] [] [-3 dig swap ~add swap 3 dig inc] [swap is-zero] loop swap ~0 }
+
+%mul-in ( a i -- a*i i ) { mul -2 dig swap ~div }
+
+%fact ( n -- n! ) { 1 swap [swap 1 0 eq] [mul-in] [dec] [1 0 eq] loop ~1 }
+
+5 fact          ( 120 )
+720 ~fact       ( 6 )`
