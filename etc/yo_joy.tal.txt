@@ -194,6 +194,7 @@
 @src/<eof> ( -- )
 	.&depth LDZ2 ORA ?/bad
 	;&def LDA ?/bad
+	def/<check>
 	;mem/lists LDA2 list/reverse ;main/prog STA2 !main/<run>
 
 @src/<open> ( -- )
@@ -257,8 +258,8 @@
 	&other LITr _&d LDR2r LDAkr STHr LIT "@ EQU ?/name
 	LDAkr STHr LIT "' EQU ?/raw
 	STH2kr def/find ORAk ?{
-		POP2 STH2r /to-num ?{ POP2 ;dict/parse !stuck }
-		;&g LDA2 !item/<emit-literal> }
+		POP2 STH2kr /to-num ?{ POP2 STH2r def/<write> !/call }
+		POP2r ;&g LDA2 !item/<emit-literal> }
 	POP2r LDAk #01 EQU ?/call
 	INC2 LDA #00 SWP ;&g LDA2 !src/<wrap>
 
@@ -355,29 +356,47 @@
 	NIP2 str/end DUP2 str/end !/>wf
 
 @def/<name> ( name* -- )
-	LDAk ?{ POP2 !src/bad }
+	DUP2 /find /is-open ?{ POP2 DUP2 /<write> }
+	NIP2 INC2 LDA ;&k STA
+	#01 ;src/def STA
+	JMP2r
+
+@def/is-open ( body* -- body* f )
+	ORAk ?{ #00 JMP2r }
+	LDAk #01 EQU ?{ #00 JMP2r }
+	INC2k LDA #00 SWP DUP2 ADD2 ;mem/defs ADD2 LDA2 ORA #00 EQU JMP2r
+
+@def/<write> ( name* -- body* )
+	LDAk ?{
+		POP2 ;dict/parse
+		( <> x* ) !stuck }
 	&>sd
 		LDAk DUP /<put>
 		?{ POP2 !/<slot> }
 		INC2 !/>sd
 
-@def/<slot> ( -- )
-	[ LIT &count $1 ] INC DUP ?{
+@def/<slot> ( -- body* )
+	;&at LDA2 [ LIT &count $1 ] INC DUP ?{
 		;dict/deep
 		( x <> ) !stuck }
 	DUP ,&count STR
 	#01 /<put>
 	/<put>
-	#00 /<put>
-	#01 ;src/def STA
-	JMP2r
+	#00 !/<put>
+
+@def/<check> ( -- )
+	;&count LDA
+	&>lc
+		DUP ?{ POP JMP2r }
+		#00 OVR DUP2 ADD2 ;mem/defs ADD2 LDA2 ORA ?{ POP !src/bad }
+		#01 SUB !/>lc
 
 @def/<bind> ( item* -- )
 	#00 ;src/def STA
 	DUP2 head ORA ?{
 		DUP2 tail SWP2 pool/<free>
 		cell? ?{ POP2 !src/bad }
-		[ LIT2 00 _&count ] LDR DUP2 ADD2 ;mem/defs ADD2 STA2
+		[ LIT2 00 &k $1 ] DUP2 ADD2 ;mem/defs ADD2 STA2
 		JMP2r }
 	POP2 !src/bad
 
@@ -1022,15 +1041,15 @@
 	"xor 00 02 04 00
 	"run 00 02 05 00
 	"try 00 02 06 00
-	"body 00 02 07 00 ] &free $17ff &end $1
+	"body 00 02 07 00 ] &free $0c00 &end $1
 
 (
 @|memory )
 
-|3000 @mem/items $1000 &items-end
-|4000 @mem/stack $800
+|2000 @mem/items $1000 &items-end
+|3000 @mem/stack $800
 	&stack-end [ &work $800 &work-half $800 &work-end ]
 	&frames [
-	$1800 &frames-end &lists $202 &inverts $202 &word $40 &defs $200 ]
+	$3000 &frames-end &lists $202 &inverts $202 &word $40 &defs $200 ]
 |8000 @mem/pool
 
