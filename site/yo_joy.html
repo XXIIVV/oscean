@@ -18,13 +18,14 @@
 <nav><ul><li><a href="assembly.html">assembly</a></li><li><a href="imperative.html">imperative</a></li><li><a href="concatenative.html" class="parent">concatenative</a></li><li><a href="rewriting.html">rewriting</a></li><li><a href="functional.html">functional</a></li><li><a href="neural_nets.html">neural nets</a></li><li><a href="graphical.html">graphical</a></li></ul><ul><li><a href="uxn.html">uxn</a></li><li><a href="rejoice.html">rejoice</a></li><li><a href="yo_joy.html" class="self">yo joy</a></li><li><a href="forth.html">forth</a></li><li><a href="postscript.html">postscript</a></li></ul><ul></ul></nav>
 <main><figure><img alt="The cloth is the record of the weaving" src="../media/diary/953.jpg"><figcaption>The cloth is the record of the weaving<span class="right">20Y07</span></figcaption></figure><h2>Yo-Joy is thermodynamically honest.</h2>
 
-<p>Yo-Joy is a reversible homoiconic concatenative language in which every operation is <a href='reversible_computing.html'>reversible</a>, programs can be run backward from their result to their input. There is no garbage collection and the program keeps no history.</p>
-
-<p>The REPL prints a cell as <code>[a . b]</code> and a list as <code>[a b c]</code>. Each line of a program prints the stack it leaves behind, so splitting a program over several lines shows its steps.</p>
+<p>Yo-Joy is a reversible, homoiconic concatenative language. Every instruction has an inverse, a program can be run backward to undo
+its effects. An inverse only works on a state that the forward instruction could have produced otherwise the program <a
+href='#stuck'>gets stuck</a>. There is no garbage collection and the program keeps no history, but a value can only be released when an
+operation can account for the information it contains.</p>
 
 <iframe src="../etc/yojoyrepl/index.html" height='405'></iframe>
 
-<p>A value is an atom, a 15-bit integer that wraps, or a cell, an ordered pair of values. A program is a list of instructions ending in <code>0</code>. An instruction is a number, and <code>'n</code> runs instruction <i>n</i>, so <code>5 12 '5</code> and <code>5 12 xor</code> are the same. Yo-joy has 12 operations:</p>
+<p>The REPL prints a cell as <code>[a . b]</code> and a list as <code>[a b c]</code>. Each line of a program prints the stack it leaves behind, so splitting a program over several lines shows its steps. A program is a list of instructions ending in <code>0</code>, instruction are encoded as numbers. Yo-joy has 12 operations:</p>
 
 <pre>
 v         [0 . v]
@@ -60,7 +61,7 @@ dig       [11 . k]
 1 2 pair ~pair     ->  1 2
 </pre>
 
-<p><b>add(4)</b> keeps the top value and adds it into the one beneath, and <code>~add</code> subtracts. Atoms wrap, so <code>0x7fff</code> is <code>-1</code>.</p>
+<p><b>add(4)</b> keeps the top value and adds it into the next one, and <code>~add</code> subtracts. Atoms wrap, so <code>0x7fff</code> is <code>-1</code>.</p>
 
 <pre>
 3 10 add         ->  13 10
@@ -68,7 +69,7 @@ dig       [11 . k]
 1 0xFFFF add     ->  0 -1
 </pre>
 
-<p><b>xor(5)</b> combines two atoms. With a zero on top it builds a copy of the value beneath from fresh cells, and with an equal value on top it turns the top back into <code>0</code> and frees its cells. Quotations are cells too, so they can be copied.</p>
+<p><b>xor(5)</b> combines two atoms. With a zero on top it builds a copy of the value under it from fresh cells, and with an equal value on top it turns the top back into <code>0</code> and frees its cells. </p>
 
 <pre>
 5 12 xor                  ->  5 9
@@ -91,7 +92,7 @@ dig       [11 . k]
 7 0 cell           ->  7 0
 </pre>
 
-<p><b>roll(1)</b> moves a value through the stack by a signed index. A positive index brings the value at that depth to the top, a negative index sends the top value down. The index stays on the stack, so <code>~roll</code> reverses the permutation. An index past the bottom of the stack wraps around.</p>
+<p><b>roll(1)</b> moves a value through the stack by a signed index. A positive index brings the value at that depth to the top, a negative index sends the top value down. The index stays on the stack, so <code>~roll</code> reverses the roll. An index past the bottom of the stack wraps around.</p>
 
 <pre>
 a b c 2 roll     ->  b c a 2
@@ -106,14 +107,14 @@ a b c 2 dig     ->  b c a
 a b c -2 dig    ->  c a b
 </pre>
 
-<p><b>condroll(2)</b> rolls only when its flag is odd, and an even flag leaves the stack alone. With index <code>1</code> it is a conditional swap.</p>
+<p><b>condroll(2)</b> rolls only when its flag is odd, with index <code>1</code> it is a conditional swap.</p>
 
 <pre>
 a b c 2 1 condroll  ->  b c a 2 1
 a b c 2 0 condroll  ->  a b c 2 0
 </pre>
 
-<p><b>run(8)</b> pops a quotation, executes it against the stack beneath, and pushes it back. While it runs the quotation cannot see itself, but it can be handed a copy. <code>~run</code> executes it backward.</p>
+<p><b>run(8)</b> pops a quotation, executes it against the stack beneath, and pushes it back. While it runs the quotation cannot see itself. <code>~run</code> executes it backward.</p>
 
 <pre>
 5 12 [xor] run          ->  5 9 [xor]
@@ -140,7 +141,7 @@ It hasn't happened yet.</q>
 
 <h3 id='stuck'>Stuck</h3>
 
-<p>An operation run backward can only undo what it did. <code>~5</code> expects a <code>5</code> on top of the stack, given anything else there is no stack it could have come from, and the program gets stuck. It stops and prints the reason with the stack as it was.</p>
+<p>An operation running backward can only undo what it did. <code>~5</code> expects a <code>5</code> on top of the stack, given anything else there is no stack it could have come from, and the program gets stuck. It stops and prints the reason with the stack as it was.</p>
 
 <pre>
 5 ~6    ->  stuck: bad literal
@@ -149,7 +150,7 @@ It hasn't happened yet.</q>
 
 <h3>Macros</h3>
 
-<p>A macro is text the reader puts in place of its name, defined with <code>%name ( effect ) { body }</code>. Prefixed with <code>~</code>, a macro runs backward like any instruction. The names of the numbered instructions are themselves macros, so a program can name its instructions in any language, <code>%ou-exclusif { '5 }</code>.</p>
+<p>A macro is text the reader replaces its name for, prefixed with <code>~</code>, a macro runs backward like any instruction. The names of the numbered instructions are themselves macros, so a program can name its instructions in any language.</p>
 
 <pre>
 %swap ( a b -- b a ) { 1 dig }
