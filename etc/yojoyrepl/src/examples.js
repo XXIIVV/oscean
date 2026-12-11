@@ -1,5 +1,5 @@
 let examples={}
-examples.hello_world=`( Yo!Joy can always undo a computation )
+examples.hello_world=`( Yo!Joy is thermodynamically honest. )
 
 1 2 pair            ( a cell: [1 . 2] )
 3 4 add             ( add keeps its right side: 7 4 )
