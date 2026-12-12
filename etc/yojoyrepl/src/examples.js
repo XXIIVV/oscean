@@ -97,20 +97,20 @@ examples.metacircular=`( eval is defined by using three main functions called ev
   [atom?] [atomic?] [evatom] [evcell] if]
 
 @evatom ( x -- X ) [
-  [~5]   [EVAL xor ~0]   [~5 EVAL]
-  [[~21] [UNEVAL xor ~0] [~21 UNEVAL]
-  [[~6]  [TRY xor ~0]    [~6 TRY]
-  [[~22] [UNTRY xor ~0]  [~22 UNTRY]
-                         [] if] if] if] if]
+  [~RUN]    [EVAL xor ~0]    [~RUN EVAL]
+  [[~UNRUN] [UNEVAL xor ~0]  [~UNRUN UNEVAL]
+  [[~TRY]   [EVTRY xor ~0]   [~TRY EVTRY]
+  [[~UNTRY] [UNEVTRY xor ~0] [~UNTRY UNEVTRY]
+                             [] if] if] if] if]
 
 @evcell ( x -- X ) [
-  [12 head?]  [9 block?]  [evword 9 block]
-  [[28 head?] [25 block?] [evword 25 block]
-  [[9 head?]  [9 head?]   [evcon]
-  [[25 head?] [25 head?]  [evcon]
-  [[10 head?] [10 head?]  [evcon]
-  [[26 head?] [26 head?]  [evcon]
-                          [] if] if] if] if] if] if]
+  [CALL head?]    [IF block?]    [evword IF block]
+  [[UNCALL head?] [UNIF block?]  [evword UNIF block]
+  [[IF head?]     [IF head?]     [evcon]
+  [[UNIF head?]   [UNIF head?]   [evcon]
+  [[LOOP head?]   [LOOP head?]   [evcon]
+  [[UNLOOP head?] [UNLOOP head?] [evcon]
+                                 [] if] if] if] if] if] if]
 
 ( head? and block? are defined below. )
 
@@ -124,8 +124,8 @@ examples.metacircular=`( eval is defined by using three main functions called ev
   copy unlit 0 pair EVAL cons swap lit cons]
 
 @evword ( w -- [w body swap ~w eval w swap ~body ~w] ) [
-  0 swap copy unlit emit 23 emit 11 1 pair emit copy lit emit
-  EVAL emit copy unlit emit 11 1 pair emit 7 emit lit cons]
+  0 swap copy unlit emit UNBODY emit DIG 1 pair emit copy lit emit
+  EVAL emit copy unlit emit DIG 1 pair emit BODY emit lit cons]
 
 @evtry ( S q -- S' q c ) [
   evquo try swap ~evquo swap]
@@ -135,8 +135,15 @@ examples.metacircular=`( eval is defined by using three main functions called ev
 
 @EVAL [[eval] ~pair ~0]
 @UNEVAL [[~eval] ~pair ~0]
-@TRY [[evtry] ~pair ~0]
-@UNTRY [[~evtry] ~pair ~0]
+@EVTRY [[evtry] ~pair ~0]
+@UNEVTRY [[~evtry] ~pair ~0]
+
+(
+@|Dictionary )
+
+@RUN [5]    @TRY [6]    @BODY [7]    @IF [9]    @LOOP [10]   @CALL [12]
+@UNRUN [21] @UNTRY [22] @UNBODY [23] @UNIF [25] @UNLOOP [26] @UNCALL [28]
+@DIG [11]
 
 ( 
 @|Utils )
@@ -144,7 +151,8 @@ examples.metacircular=`( eval is defined by using three main functions called ev
 @atom? ( x -- x ) [
   [~pair pair] [~pair pair] [0 ~1] [] if]
 @atomic? ( X -- X ) [
-  [~pair pair] [~pair pair] [[12 head?] [12 head?] [] [28 head?] if] [] if]
+  [~pair pair] [~pair pair] [[CALL head?] [CALL head?] [] [UNCALL head?] if]
+                            [] if]
 @head? ( [h . t] h -- [h . t] ) [
   swap ~pair swap 2 dig xor ~0 swap pair]
 @block? ( X h -- X ) [
