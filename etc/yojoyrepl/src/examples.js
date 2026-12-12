@@ -80,6 +80,33 @@ examples.factorial=`( Psi-Lisp factorial )
 
 5 fact          ( 120 )
 720 ~fact       ( 6 )`
+examples.church=`( Numbers are quotations that runs a program n times )
+
+@count ( N -- N n ) [
+	0 [1 add ~1] 2 dig run swap ~[1 add ~1] swap]
+
+@plus ( M N -- M M+N ) [
+	[1 dig ~0] [1 dig ~0] []
+	[swap ~pair -2 dig copy -3 dig swap pair plus -2 dig pair swap] if]
+
+@times ( M N -- M N M*N )
+	[0 times']
+
+@times' ( M N P -- M N P' ) [
+	[2 dig ~0] [2 dig ~0] []
+	[2 dig ~pair -3 dig -3 dig plus times' 3 dig 3 dig pair -2 dig] if]
+
+@copy [0 xor]
+@swap [1 dig]
+@succ ( N -- N+1 ) [5 swap pair]
+@zero ( -- N ) [[]]
+@one ( -- N ) [[run]]
+@two [one succ]
+@three [two succ]
+@four [three succ]
+
+two three plus four times count
+`
 examples.metacircular=`( eval is defined by using three main functions called evitem,
   evcon and evlis. evitem handles an item of a program,
   while evcon and evlis handle the quotations. Each clause
