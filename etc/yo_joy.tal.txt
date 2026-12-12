@@ -4,11 +4,11 @@
 |10 @Console/vector $2 &read $1 &pad $4 &type $1 &write $1 &error $1
 |0050 @Varvara/version
 |0000 @frame/item $2 &pc $1 &expect $1 &state $1 &state+1 $1 &size
-|0008 @tag/show
 |0009 @tag/if
 |000a @tag/loop
 |000b @tag/dig
-|000d @tag/call
+|000c @tag/call
+|000f @tag/show
 |0010 @tag/back
 |0600 @pc/loop
 |0601 @pc/enter
@@ -591,15 +591,16 @@
 	#ffef AND2 JMP2r
 
 @item/<run-op> ( op* -- )
-	#0001 SUB2 DUP2 #0008 LTH2 ?{ POP2 ;dict/code !stuck }
+	DUP2 ;tag/show NEQ2 ?{ POP2 !op/show }
+	#0001 SUB2 DUP2 #0007 LTH2 ?{ POP2 ;dict/code !stuck }
 	DUP2 ;&spec ADD2 LDA stack/<assert>
 	DUP2 ADD2 ;&ops ADD2 LDA2 JMP2
 
 @item/ops [4
 	=op/roll =op/pair =op/add =op/xor
-	=op/run =op/try =op/body =op/show ]
+	=op/run =op/try =op/body ]
 
-@item/spec [ 11 00 22 20 10 10 10 00 ]
+@item/spec [ 11 00 22 20 10 10 10 ]
 
 @item/<run-push> ( x* -- )
 	.&d LDZ ?{ tree/copy !stack/<push> }
@@ -1045,8 +1046,7 @@
 (
 @|memory )
 
-|2000 @mem/items $1000 &items-end
-|3000 @mem/stack $800
+@mem/items $1000 &items-end &stack $800
 	&stack-end [ &work $800 &work-half $800 &work-end ]
 	&frames [
 	$3000 &frames-end &lists $202 &inverts $202 &word $40 &defs $200 ]
