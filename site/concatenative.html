@@ -599,9 +599,9 @@ It hasn't happened yet.</q>
 <p>A word is a named quotation, <code>@name [ .. ]</code> reads it once and each use of its name is the cell <code>[13 . w]</code>. Prefixed with <code>~</code>, a word runs backward like any instruction. A word can be used before its definition, so words can call each other, but a name still undefined at the end of the program is an error. A new definition replaces the old one.</p>
 
 <pre>
-@swap ( a b -- b a ) [ 1 dig ]
-@inc ( n -- n+1 ) [ 1 add ~1 ]
-@down ( n -- n ) [ [~0] [~0] [] [-1 add ~-1 down 1 add ~1] if ]
+<b>@swap</b> <i>( a b -- b a )</i> [ 1 dig ]
+<b>@inc</b> <i>( n -- n+1 )</i> [ 1 add ~1 ]
+<b>@down</b> <i>( n -- n )</i> [ [~0] [~0] [] [-1 add ~-1 down 1 add ~1] if ]
 
 3 4 swap          ->  4 3
 5 inc inc ~inc    ->  6
@@ -650,8 +650,10 @@ It hasn't happened yet.</q>
 <p><b>Product?</b> Add <code>x</code> into a total <code>n</code> times. Ran backward, the same word takes the product away.</p>
 
 <pre>
-@mul ( x n -- x n x*n ) [
-	0 -2 dig 0 [~0] [] [3 dig 3 dig add 3 dig 3 dig 1 add ~1] [xor ~0] loop xor ~0 2 dig ]
+<b>@mul</b> <i>( x n -- x n x*n )</i> 
+	[0 -2 dig 0
+		[~0] [] [3 dig 3 dig add 3 dig 3 dig 1 add ~1] [xor ~0] loop 
+		xor ~0 2 dig ]
 
 6 7 mul        ->  6 7 42
 6 7 42 ~mul    ->  6 7
@@ -660,8 +662,8 @@ It hasn't happened yet.</q>
 <p><b>Greater?</b> Count up from zero, the number met first is the smaller one. <code>gt?</code> is a pattern, it holds when <code>a</code> is greater than <code>b</code>, it works on positive numbers.</p>
 
 <pre>
-@gt? ( a b -- a b ) [
-	0 [~0] [] [1 add ~1] [[xor ~0] [xor ~0] [] [2 dig xor ~0] if] loop
+<b>@gt?</b> <i>( a b -- a b )</i> 
+	[0 [~0] [] [1 add ~1] [[xor ~0] [xor ~0] [] [2 dig xor ~0] if] loop
 	[2 dig xor ~0] [2 dig xor ~0] [0 ~1] [] if xor ~0 ]
 
 7 3 [gt?] [~1] [1] [0] if   ->  7 3 1
@@ -671,7 +673,8 @@ It hasn't happened yet.</q>
 <p><b>Max?</b> Copy the larger one, the inputs stay so the choice can be checked backward.</p>
 
 <pre>
-@max ( a b -- a b m ) [ [gt?] [-2 dig gt?] [1 dig 0 xor -2 dig] [0 xor] if ]
+<b>@max</b> <i>( a b -- a b m )</i>
+	[ [gt?] [-2 dig gt?] [1 dig 0 xor -2 dig] [0 xor] if ]
 
 3 7 max     ->  3 7 7
 </pre>
@@ -679,8 +682,8 @@ It hasn't happened yet.</q>
 <p><b>Fib?</b> Count up to <code>n</code> and add the counter into a total.</p>
 
 <pre>
-@sum ( n -- n 1+..+n ) [
-	0 0 [~0] [] [1 add ~1 add] [2 dig xor ~0] loop 2 dig xor ~0 1 dig ]
+<b>@sum</b> <i>( n -- n 1+..+n )</i> 
+	[0 0 [~0] [] [1 add ~1 add] [2 dig xor ~0] loop 2 dig xor ~0 1 dig ]
 
 10 sum      ->  10 55
 </pre>
@@ -688,8 +691,10 @@ It hasn't happened yet.</q>
 <p><b>Odd/Even?</b> Two patterns calling each other, each takes one away and gives it back.</p>
 
 <pre>
-@even? ( n -- n ) [ [~0] [~0] [] [-1 add ~-1 odd? 1 add ~1] if ]
-@odd? ( n -- n ) [ [~0] [~0] [0 ~1] [-1 add ~-1 even? 1 add ~1] if ]
+<b>@even?</b> <i>( n -- n )</i>
+	[ [~0] [~0] [] [-1 add ~-1 odd? 1 add ~1] if ]
+<b>@odd?</b> <i>( n -- n )</i>
+	[ [~0] [~0] [0 ~1] [-1 add ~-1 even? 1 add ~1] if ]
 
 4 [even?] [~1] [1] [0] if   ->  4 1
 7 [even?] [~1] [1] [0] if   ->  7 0
@@ -698,7 +703,8 @@ It hasn't happened yet.</q>
 <p><b>Length?</b> To get the length of a list count the rest of the list, add one, and put the cell back, an empty list has length 0.</p>
 
 <pre>
-@length ( L -- L n ) [ [~0] [1 dig ~0] [0] [~pair length 1 add ~1 -2 dig pair 1 dig] if ]
+<b>@length</b> <i>( L -- L n )</i> 
+	[ [~0] [1 dig ~0] [0] [~pair length 1 add ~1 -2 dig pair 1 dig] if ]
 
 [5 6 7] length   ->  [5 6 7] 3
 </pre>
@@ -706,10 +712,31 @@ It hasn't happened yet.</q>
 <p><b>Reverse?</b> Move each cell from one list onto another, every <code>~pair</code> frees the cell the next <code>pair</code> takes.</p>
 
 <pre>
-@reverse ( L -- L' ) [ 0 [~0] [] [1 dig ~pair -2 dig 1 dig pair] [1 dig ~0] loop 1 dig ~0 ]
+<b>@reverse</b> <i>( L -- L' )</i> 
+	[ 0 
+		[~0] [] [1 dig ~pair -2 dig 1 dig pair] [1 dig ~0] loop 1 dig ~0 ]
 
 [1 2 3] reverse   ->  [3 2 1]
 </pre>
+
+<!--
+
+	comparing with try
+
+	3 3 [xor ~0 0 xor] try     ->  3 3 [xor ~0 0 xor] 0
+	3 4 [xor ~0 0 xor] try     ->  3 4 [xor ~0 0 xor] 1
+
+	comparing with if
+
+	3 3 [xor ~0] [~0] [0] [1] if  ->  [3 3 0]
+	3 4 [xor ~0] [~0] [0] [1] if  ->  [3 4 1]
+
+	comparing with xor
+
+	3 3 xor -> 0
+	3 4 xor -> ?
+
+-->
 
 <ul>
 	<li><a href='../etc/yo_joy.tal.txt' target='_blank'>Source</a>, Uxntal.</li>
