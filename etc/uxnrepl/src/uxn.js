@@ -40,7 +40,7 @@ function Uxn(emu) {
 		switch(ins & 0x1f) {
 		case 0x00: /* IMM */
 			switch(ins) {
-			case 0x20: /* JCI */ if(stk[0][--ptr[0]]) Jmi(); else pc[0] += 2; break;
+			case 0x20: /* JCI */ ptr[0]--; if(stk[0][ptr[0]]) Jmi(); else pc[0] += 2; break;
 			case 0x40: /* JMI */ Jmi(); break;
 			case 0x60: /* JSI */ Pu2(1, pc[0] + 2); Jmi(); break;
 			case 0xa0: /* LI2 */ Pu1(0, ram[pc[0]++]);

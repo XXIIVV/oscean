@@ -22,6 +22,8 @@
 its effects. There is no garbage collection and the program keeps no history, but a value can only be released when an
 operation can account for the information it contains.</p>
 
+<p>In most reversible languages, recovering past states relies on machinery the program cannot see. In Yo-Joy, the entire program and its state are accessible to the program itself.</p>
+
 <iframe src="../etc/yojoyrepl/index.html" height='405'></iframe>
 
 <p>The REPL prints a cell as <code>[a . b]</code> and a list as <code>[a b c]</code>. Each line of a program prints the stack it leaves behind, so splitting a program over several lines shows its steps. A program is a list of instructions ending in <code>0</code>, instructions are encoded as numbers. Yo-joy has 12 operations:</p>
@@ -40,7 +42,7 @@ body       7  ( w -- w [P] )
 if        [9 test result then else]
 loop      [10 from do loop until]
 dig       [11 . k]
-word      [13 . w]
+word      [12 . w]
 </pre>
 
 <p>Instructions prefixed with <code>~</code> run the other way. A literal ran backward removes the matching value from the top of the stack, and given any other value the program <a href='#stuck'>gets stuck</a>.</p>
@@ -123,14 +125,46 @@ a b c -2 dig    ->  c a b
 <q>The hell happened here?<br>
 It hasn't happened yet.</q>
 
-<h3>Patterns</h3>
+<center>
+	<img src='../media/refs/loom.png'/>
+</center>
 
-<p>The quotations that <code>if</code> and <code>loop</code> test are patterns. A pattern holds when it runs without getting stuck, and it is always undone, so testing leaves no trace. There are no flags, <code>[~5]</code> holds when the top of the stack is <code>5</code>, <code>[~pair]</code> when it is a cell, <code>[xor ~0]</code> when the two values on top are equal, and <code>[]</code> always holds.</p>
+<h3>Words</h3>
+
+<p>A word is a named quotation, <code>@name [ .. ]</code> reads it once and each use of its name is the cell <code>[12 . w]</code>. Prefixed with <code>~</code>, a word runs backward like any instruction. A word can be used before its definition, so words can call each other, but a name still undefined at the end of the program is an error. A new definition replaces the old one.</p>
 
 <pre>
-1 2 pair [~pair] [~7] [7] [8] if    ->  [1 . 2] 7
-3 3 [xor ~0] [~7] [7] [8] if        ->  3 3 7
-3 4 [xor ~0] [~7] [7] [8] if        ->  3 4 8
+<b>@swap</b> <i>( a b -- b a )</i> [ 1 dig ]
+<b>@inc</b> <i>( n -- n+1 )</i> [ 1 add ~1 ]
+<b>@down</b> <i>( n -- n )</i> [ [~0] [~0] [] [-1 add ~-1 down 1 add ~1] if ]
+
+3 4 swap          ->  4 3
+5 inc inc ~inc    ->  6
+40 down           ->  40
+</pre>
+
+<p><b>body(7)</b> takes a word and pushes a fresh copy of the quotation that defines it. The copy is an ordinary value and can be taken apart like any other, the definition itself is never shared. <code>~body</code> checks that the quotation on top is the body of the word under it, and frees it.</p>
+
+<pre>
+[inc] ~pair ~0 body       ->  [12 . k] [1 add ~1]
+[inc] ~pair ~0 [9] ~body  ->  stuck: bad literal
+</pre>
+
+<h3>Idioms</h3>
+
+<p>There is no <i>dup</i> and no <i>pop</i>, the familiar words like <i>swap</i> are built from the primitives.</p>
+
+<pre>
+7 0 xor                ->  7 7      <i>( copy )</i>
+3 4 1 dig              ->  4 3      <i>( swap )</i>
+5 1 add ~1             ->  6        <i>( increment )</i>
+5 0 1 dig ~add         ->  -5 5     <i>( negate )</i>
+</pre>
+
+<p>To keep a result and give the inputs back, compute it, copy it into a zero, and run the computation backward.</p>
+
+<pre>
+0 3 10 add -2 dig add 2 dig ~add  ->  13 3 10
 </pre>
 
 <h3 id='stuck'>Stuck</h3>
@@ -152,44 +186,6 @@ It hasn't happened yet.</q>
 5 bad code
 6 bad xor
 7 bad flow</pre>
-
-<h3>Words</h3>
-
-<p>A word is a named quotation, <code>@name [ .. ]</code> reads it once and each use of its name is the cell <code>[13 . w]</code>. Prefixed with <code>~</code>, a word runs backward like any instruction. A word can be used before its definition, so words can call each other, but a name still undefined at the end of the program is an error. A new definition replaces the old one.</p>
-
-<pre>
-<b>@swap</b> <i>( a b -- b a )</i> [ 1 dig ]
-<b>@inc</b> <i>( n -- n+1 )</i> [ 1 add ~1 ]
-<b>@down</b> <i>( n -- n )</i> [ [~0] [~0] [] [-1 add ~-1 down 1 add ~1] if ]
-
-3 4 swap          ->  4 3
-5 inc inc ~inc    ->  6
-40 down           ->  40
-</pre>
-
-<p><b>body(7)</b> takes a word and pushes a fresh copy of the quotation that defines it. The copy is an ordinary value and can be taken apart like any other, the definition itself is never shared. <code>~body</code> checks that the quotation on top is the body of the word under it, and frees it.</p>
-
-<pre>
-[inc] ~pair ~0 body       ->  [13 . k] [1 add ~1]
-[inc] ~pair ~0 [9] ~body  ->  stuck: bad literal
-</pre>
-
-<h3>Idioms</h3>
-
-<p>There is no <i>dup</i> and no <i>pop</i>, the familiar words like <i>swap</i> are built from the primitives.</p>
-
-<pre>
-7 0 xor                ->  7 7      <i>( copy )</i>
-3 4 1 dig              ->  4 3      <i>( swap )</i>
-5 1 add ~1             ->  6        <i>( increment )</i>
-5 0 1 dig ~add         ->  -5 5     <i>( negate )</i>
-</pre>
-
-<p>To keep a result and give the inputs back, compute it, copy it into a zero, and run the computation backward.</p>
-
-<pre>
-0 3 10 add -2 dig add 2 dig ~add  ->  13 3 10
-</pre>
 
 <h3>Examples</h3>
 
@@ -266,7 +262,7 @@ It hasn't happened yet.</q>
 	[ 0 
 		[~0] [] [1 dig ~pair -2 dig 1 dig pair] [1 dig ~0] loop 1 dig ~0 ]
 
-[1 2 3] reverse   ->  [3 2 1]
+[1 2 3] reverse   ->  [[0 . 3] [0 . 2] [0 . 1]]
 </pre>
 
 <!--
