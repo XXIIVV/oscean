@@ -1,5 +1,6 @@
 ( 54K . POP-2 )
 
+|00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &metadata $2 &r $2 &g $2 &b $2 &debug $1 &state $1
 |10 @Console &vector $2 &read $1 &pad $4 &type $1 &write $1 &error $1
 |00 @token/buf
 
@@ -31,7 +32,8 @@
 	.Console/read DEI
 	( | handlers )
 	DUP LIT "" NEQ ?{
-		[ LIT2 00 _&string ] LDR EQU ,&string STR }
+		,&ptr LDR #01 SUB LDZ LIT "\ EQU ?{
+			[ LIT2 00 _&string ] LDR EQU ,&string STR } }
 	[ LIT &string $1 ] ?{
 		DUP #20 GTH ?{ POP /<parse>
 			BRK } }
@@ -375,6 +377,7 @@
 	( | Unknown )
 	;dict/err-unknown-expr err/<print>
 	DUP2 err/<print-lb>
+	[ LIT2 01 -System/state ] DEO
 	INC2 JMP2r
 
 @expr/walk-label ( str* -- str* )
@@ -446,6 +449,7 @@
 @expr/<reset> ( -- )
 	#0000 ;&buf STA2
 	;&buf ,&ptr STR2
+	[ LIT2 00 _&quoted ] STR
 	JMP2r
 
 @expr/<push-str> ( str* -- )
@@ -456,13 +460,20 @@
 		INC2 !/>w
 
 @expr/<push> ( c -- )
+	DUP LIT "" NEQ ?{
+		,&ptr LDR2 #0001 SUB2 LDA LIT "\ EQU ?{
+			[ LIT &quoted $1 ] #01 EOR ,&quoted STR } }
 	#00 [ LIT2 &ptr =&buf ] INC2k ,&ptr STR2
 	STA2
 	JMP2r
 
 @expr/push-until-keyword ( c -- reached )
+	DUP #20 GTH ,&quoted LDR ORA ?{
+		/get-last-word keywords/find INC2 ORA ?{ /<push>
+			#00 JMP2r }
+		POP #01 JMP2r }
 	/<push>
-	/get-last-word keywords/find INC2 ORA JMP2r
+	#00 JMP2r
 
 @expr/realloc-keyword ( -- dict* )
 	/get-last-word STH2k dict/alloc
@@ -596,12 +607,13 @@
 @|Stdlib )
 
 @chr/hex ( c -- val )
+	( case ) #20 ORA
 	( dec ) [ LIT "0 ] SUB DUP #09 GTH [ JMP JMP2r ]
 	( hex ) #27 SUB DUP #0a SUB #05 GTH [ JMP JMP2r ]
 	( nil ) POP #ff JMP2r
 
 @chr/not-sc ( c -- c t )
-	DUP LIT "; NEQ JMP2r
+	DUP LIT "; NEQ ;expr/quoted LDA ORA JMP2r
 
 @chr/is-num ( c -- t )
 	LIT "0 SUB #0a LTH JMP2r

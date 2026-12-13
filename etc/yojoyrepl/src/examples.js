@@ -1,5 +1,7 @@
 let examples={}
-examples.hello_world=`( Yo!Joy is thermodynamically honest. )
+examples.hello_world=`( This is a comment, and is ignored by the compiler.
+  Click the Reduce button to evaluate the program.
+  Select the next example with the dropdown. )
 
 1 2 pair            ( a cell: [1 . 2] )
 3 4 add             ( add keeps its right side: 7 4 )
@@ -9,8 +11,9 @@ examples.hello_world=`( Yo!Joy is thermodynamically honest. )
 5 9 [xor] ~run      ( ~ runs them backward: 5 12 )
 5 [~6] try          ( try reports getting stuck: 5 [~6] 1 )
 
-( The whole program is then ran
-	backward to validate it )`
+( The whole program is then ran backward and validated, 
+	It will print "Ok." if it is reversible, enjoy! )
+`
 examples.loop=`( Counted loop: total n i )
 
 @inc ( n -- n+1 ) [1 add ~1]
