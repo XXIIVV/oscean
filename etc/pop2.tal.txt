@@ -17,7 +17,7 @@
 	( name ) "POP-2 0a
 	( desc ) "A 20 "POP-2 20 "Compiler 0a
 	( auth ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( date ) "2 20 "Sep 20 "2026 0000
+	( date ) "13 20 "Dec 20 "2026 0000
 
 @<bind> ( vector* -- )
 	.Console/vector DEO2
@@ -196,6 +196,9 @@
 (
 @|BlockEnd )
 
+@brk/<bind> ( -- )
+	;dict/brk-op str/<print-ws> !token/<bind>
+
 @end/<bind> ( -- )
 	;dict/jmp2r str/<print-ws>
 	LIT2 "} 18 DEO
@@ -210,7 +213,7 @@
 @goto/on-console ( -> )
 	.Console/read DEI
 	( | handlers )
-	DUP chr/is-an ?{ POP /<parse>
+	DUP chr/is-label ?{ POP /<parse>
 		BRK }
 	token/<push>
 	BRK
@@ -255,8 +258,8 @@
 	[ LIT &case $1 ] INC ,&case STR
 	JMP2r
 
-@if/<print-nest> ( -- v )
-	,&ptr LDR2 #0001 SUB2 LDA !chr/<lc>
+@if/<print-nest> ( -- )
+	,&ptr LDR2 #0001 SUB2 LDA !u8/<print>
 
 @if/<push> ( -- )
 	[ LIT &nest 00 ] INCk ,&nest STR
@@ -434,6 +437,7 @@
 	LDA2k LIT2 "<- NEQ2 ?{ POP2 ;dict/lda2 !str/<print-ws> }
 	LDA2k LIT2 "=> NEQ2 ?{ POP2 ;dict/deo2 !str/<print-ws> }
 	LDA2k LIT2 "<> NEQ2 ?{ POP2 ;dict/jsr2 !str/<print-ws> }
+	LDA2k LIT2 "<= NEQ2 ?{ POP2 ;dict/dei !str/<print-ws> }
 	LDAk operators/find INC2k ORA ?{ POP2 !prefab-scope/<emit> }
 	INC2 LDA2 NIP2 !str/<print-ws>
 
@@ -766,7 +770,7 @@
 	=dict/goto =goto/<bind> =dict/if =if/<bind>
 	=dict/then =then/<bind> =dict/elseif =elseif/<bind>
 	=dict/else =else/<bind> =dict/close =close/<bind>
-	&lutend ]
+	=dict/brk =brk/<bind> &lutend ]
 
 @operators/find ( c -- ffff|addr* )
 	STH
@@ -801,6 +805,8 @@
 	&then "then 00
 	&else "else 00
 	&close "close 00
+	&brk "brk 00
+	&brk-op "BRK 00
 	&stdout "stdout 00
 	&stderr "stderr 00
 	&err-unknown-expr "Unknown 20 "expression: 20 00
@@ -813,6 +819,7 @@
 	&jmp2r "JMP2r 00
 	&sth2r "STH2r 00
 	&deo2 "NIP 20 "DEO2 00
+	&dei "NIP 20 "DEI 20 "#00 20 "SWP 00
 	&mod2 "DIV2k 20 "MUL2 20 "SUB2 00
 	&equ2-s "EQU2 20 "#00 20 "SWP 00
 	&neq2-s "NEQ2 20 "#00 20 "SWP 00

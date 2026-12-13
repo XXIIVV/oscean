@@ -22,7 +22,7 @@
 
 ( release macros )
 %DBGINIT { }
-%VBLANK { POP2 POP2 BRK }
+%VBLANK { POP2 ;prevCycles STA2 BRK }
 %PRINTSTATE { }
 
 ( cli debug macros )
@@ -163,7 +163,7 @@ BRK
   ( read source )
   .Console/read DEI
   DUP #20 LTH OVR #7f GTH ORA ?&end
-  STH2kr slen #003f GTH2 ?&end
+  STH2kr slen #003e GTH2 ?&end
     STH2r sput BRK
     &end
   POP
@@ -173,8 +173,9 @@ BRK
 BRK
 
 @saveExtension "sav $1
+@bank-template "_bankA.sav 00
 @start ( src* -- )
-
+  ;bank-template ;bankPath scpy
   ( build .sav version of filename for SRAM, even if not battery backed )
   ;filepath ;savepath STH2k scpy ( copy filepath to savepath )
   ;saveExtension ( source for .sav extension )
@@ -211,7 +212,7 @@ BRK
       #00 ( counter )
       &unpackLoop
         DUP #41 ADD ( calculate ASCII value for bank number (A-P), hex would be nice but is harder to generate )
-        ;bankPathDigit STA ( replace bank character in bankPath )
+        ;bankPath/digit STA ( replace bank character in bankPath )
         ;bankPath .File0/name DEO2 ( set name for bank file )
         ;sram .File1/read DEO2k POP .File0/write DEO2 ( read from SAV file to memory, write out to bank file )
         #0000 .File0/name DEO2 ( close bank file )
@@ -369,12 +370,8 @@ JMP2r
 @SRAMBankCounts [ 00 00 01 04 10 08 ]
 
 @MBCNone
-  ( Dummy MBC write [2000-3fff] )
-  OVR #e0 AND #20 NEQ ?{
-    POP2 POP ( some games, like Tetris 1.1, perform dummy ROM writes. Ignore them. )
-    JMP2r
-  }
-  STA
+  OVR #80 LTH ?{ STA JMP2r }
+  POP2 POP
 JMP2r
 
 @MBCInvalid
@@ -387,6 +384,7 @@ JMP2r
   ( ROM bank number [2000-3fff] )
   DUP #20 NEQ ?&notROMBank
     POP POP2 ( discard MBC high bits and addr )
+    #1f AND
     DUP ?{ INC } ( 0 -> bank 1 )
     INC ( increment counter target )
 
@@ -436,13 +434,13 @@ JMP2r
 
     ( write current SRAM contents to previously loaded bank file )
     #41 ADD ( calculate ASCII value for bank number [A-P], hex would be nice but is harder to generate )
-    ;bankPathDigit STA ( replace bank character in bankPath )
+    ;bankPath/digit STA ( replace bank character in bankPath )
     ;bankPath .File1/name DEO2 ( set name for bank file )
     ;sram .File1/write DEO2 ( write out to bank file )
 
     ( load new bank contents from file into SRAM )
     DUP #41 ADD ( calculate ASCII value for bank number [A-P], hex would be nice but is harder to generate )
-    ;bankPathDigit STA ( replace bank character in bankPath )
+    ;bankPath/digit STA ( replace bank character in bankPath )
     ;bankPath .File1/name DEO2 ( set name for bank file )
     ;sram .File1/read DEO2 ( read from bank file )
     #0000 .File1/name DEO2 ( close file )
@@ -461,15 +459,18 @@ JMP2r
   ( Banking mode select [6000-7fff] )
 
   POP ( discard MBC high bits )
-  STA
+  OVR #80 LTH ?{ STA JMP2r }
+  POP2 POP
 JMP2r
 
 @MBC2Handler
-  STA
+  OVR #80 LTH ?{ STA JMP2r }
+  POP2 POP
 JMP2r
 
 @MMM01Handler
-  STA
+  OVR #80 LTH ?{ STA JMP2r }
+  POP2 POP
 JMP2r
 
 @MBC3Handler
@@ -479,6 +480,7 @@ JMP2r
   ( ROM bank number [2000-3fff] )
   DUP #20 NEQ ?&notROMBank
     POP POP2 ( discard MBC high bits and addr )
+    #7f AND ( MBC3 has a 7 bit ROM bank number )
     DUP ?{ INC } ( 0 -> bank 1 )
     INC ( increment counter target )
 
@@ -529,13 +531,13 @@ JMP2r
 
     ( write current SRAM contents to previously loaded bank file )
     #41 ADD ( calculate ASCII value for bank number [A-P], hex would be nice but is harder to generate )
-    ;bankPathDigit STA ( replace bank character in bankPath )
+    ;bankPath/digit STA ( replace bank character in bankPath )
     ;bankPath .File1/name DEO2 ( set name for bank file )
     ;sram .File1/write DEO2 ( write out to bank file )
 
     ( load new bank contents from file into SRAM )
     DUP #41 ADD ( calculate ASCII value for bank number [A-P], hex would be nice but is harder to generate )
-    ;bankPathDigit STA ( replace bank character in bankPath )
+    ;bankPath/digit STA ( replace bank character in bankPath )
     ;bankPath .File1/name DEO2 ( set name for bank file )
     ;sram .File1/read DEO2 ( read from bank file )
     #0000 .File1/name DEO2 ( close file )
@@ -558,7 +560,8 @@ JMP2r
   ( Banking mode select [6000-7fff] )
 
   POP ( discard MBC high bits )
-  STA
+  OVR #80 LTH ?{ STA JMP2r }
+  POP2 POP
 JMP2r
 
 @MBC5Handler
@@ -570,7 +573,8 @@ JMP2r
 
   ( ROM bank number [2000-3fff] )
   DUP #20 NEQ ?&notROMBank
-    POP POP2 ( discard MBC high bits and addr )
+    POP OVR #30 LTH ?{ POP2 POP JMP2r } ( ignore bank bit 8 at [3000-3fff] )
+    POP2 ( discard addr )
     INC ( increment counter target )
 
     ( since we can't seek, we read 16KB at a time into the ROM1
@@ -617,13 +621,13 @@ JMP2r
 
     ( write current SRAM contents to previously loaded bank file )
     #41 ADD ( calculate ASCII value for bank number [A-P], hex would be nice but is harder to generate )
-    ;bankPathDigit STA ( replace bank character in bankPath )
+    ;bankPath/digit STA ( replace bank character in bankPath )
     ;bankPath .File1/name DEO2 ( set name for bank file )
     ;sram .File1/write DEO2 ( write out to bank file )
 
     ( load new bank contents from file into SRAM )
     DUP #41 ADD ( calculate ASCII value for bank number [A-P], hex would be nice but is harder to generate )
-    ;bankPathDigit STA ( replace bank character in bankPath )
+    ;bankPath/digit STA ( replace bank character in bankPath )
     ;bankPath .File1/name DEO2 ( set name for bank file )
     ;sram .File1/read DEO2 ( read from bank file )
     #0000 .File1/name DEO2 ( close file )
@@ -642,7 +646,8 @@ JMP2r
   ( Banking mode select [6000-7fff] )
   
   POP ( discard MBC high bits )
-  STA
+  OVR #80 LTH ?{ STA JMP2r }
+  POP2 POP
 JMP2r
 
 
@@ -665,7 +670,7 @@ JMP2r
 	( .File0/success DEI2 )
   #0000 .File0/name DEO2 ( close file to reset addr )
 
-  #4000 .File0/length DEO2 ( setup for 8KB per ROM bank reads during runtime )
+  #4000 .File0/length DEO2 ( setup for 16KB per ROM bank reads during runtime )
 
   DBGINIT ( optional bypass when dumping tracelog )
 
@@ -676,7 +681,6 @@ JMP2r
   [ LIT2 &on-buttonADDR =on-button ] .Controller/vector DEO2
 BRK
 
-@bankPath "_bank @bankPathDigit "A.sav $1
 @on-button ( -- )
 
   ( keyboard controls )
@@ -689,19 +693,19 @@ BRK
 
         ;isSingleRAMBank LDA ?&saveSingleBank
           ( write current bank to its bank file )
-          ;MBCRegs/RAMBank LDA ( get current bank number )
+          #2000 .File0/length DEO2
+          ;loadedRAMBank LDA
           #41 ADD ( calculate ASCII value for bank number (A-P), hex would be nice but is harder to generate )
-          ,bankPathDigit STR ( replace bank character in bankPath )
+          ;bankPath/digit STA
           ;bankPath .File0/name DEO2 ( set name for bank file )
           ;sram .File0/write DEO2 ( write out to bank file )
           #0000 .File0/name DEO2 ( close bank file )
 
           ( repack multiple SRAM bank files )
-          #2000 .File0/length DEO2 ( set length for reads from bank files )
           #00 ( counter )
           &packLoop
             DUP #41 ADD ( calculate ASCII value for bank number (A-P), hex would be nice but is harder to generate )
-            ,bankPathDigit STR ( replace bank character in bankPath )
+            ;bankPath/digit STA ( replace bank character in bankPath )
             ;bankPath .File0/name DEO2 ( set name for bank file )
             ;sram .File0/read DEO2k POP .File1/write DEO2 ( read from bank file to memory, write out to SAV file )
             [ LIT2 00 -File0/delete ] DEO ( delete bank file )
@@ -782,7 +786,7 @@ JMP2r
             EOR ( clear appropriate IF flag )
             ROT ROT STA ( store new rIF value )
           #00 ;IME STA ( clear IME )
-          ;cycles LDA2k #0008 ADD2 SWP2 STA2 ( cycles += 8 )
+          ;cycles LDA2k #000c ADD2 SWP2 STA2 ( cycles += 12 )
           ;PC LDA2 SWP pushShort ( push PC )
           #00 STHkr #30 SFT #40 ADD ( calculate handler address )
           ;PC STA2 ( set PC to interrupt handler location )
@@ -849,8 +853,15 @@ JMP2r
     POP ( cleanup wst )
 
     ;io/rLCDC LDA #80 AND ?{
-      #00 ;io/rLY STAk POP2 DUP ;ppuDot STA2 ( if the LCD is disabled, LY = 0, ppuDot = 0, skip rendering )
-      POP2r ( discard cycle delta )
+      #00 ;io/rLY STA ( if the LCD is disabled, LY = 0, skip rendering )
+      LIT2r =ppuDot LDA2kr ROT2r ADD2r SWP2r STA2kr POP2r ( ppuDot += cycleDelta )
+      STH2r #01c7 GTH2 ?{ !&doneModeCycle }
+      ;ppuDot LDA2k #01c8 SUB2 SWP2 STA2
+      LIT [ &offLines $1 ] INC DUP #9a NEQ ?{
+        POP #00 ,&offLines STR
+        POP2 ;prevCycles STA2
+        BRK }
+      ,&offLines STR
       !&doneModeCycle
     }
       LIT2r =ppuDot LDA2kr ROT2r ADD2r SWP2r STA2kr POP2r ( ppuDot += cycleDelta )
@@ -995,7 +1006,7 @@ BRK
   #a000 ( setup 0-160 pixel counter )
   &pxLoop
     ( Is BG enabled? If not, set bgPxColor to 0 and jump to sprite handling )
-    LIT2 &isBGEnabled [ $1 _&bgEnabled ] JCN #00 ( bgPxColor = 0 ) !&sprites
+    LIT2 &isBGEnabled [ $1 _&bgEnabled ] JCN #47 ;pxPaletteAddr STA #00 ( bgPxColor = 0 ) !&sprites
     &bgEnabled ( applies to window as well on DMG )
 
     ( Is window active this scanline? )
@@ -1184,18 +1195,17 @@ BRK
   &doneModeAdvance
   ;io/rLY LDAk ( get current LY ) INC ( increment LY )
 
-  ;io/rSTAT LDA #40 AND #00 EQU ?&noStatLYC
-    DUP ;io/rLYC LDA NEQ ?&lyNEQlyc
-      ;io/rIF LDAk #02 ORA ROT ROT STA ( request STAT LYC interrupt if enabled )
-  &noStatLYC
-  &lyNEQlyc
-
   DUP #9a LTH ?&not-new-frame ( check if we're done VBlank )
     POP #0000 ( reset to LY = 0 )
     ;WLY STA ( reset WLY for next frame )
     ;io/rSTAT LDAk #fc AND #02 ORA ROT ROT STA ( set STAT mode to OAM scan [2] )
   &not-new-frame
   ROT ROT STA ( LY = [LY + 1] % 154 )
+
+  ;io/rSTAT LDAk #fb AND
+    ;io/rLY LDA ;io/rLYC LDA EQU #20 SFT ORA
+    DUP #44 AND #44 NEQ ?{ ;io/rIF LDAk #02 ORA ROT ROT STA }
+    ROT ROT STA
   ;ppuDot LDA2k #01c8 SUB2 SWP2 STA2 ( subtract a line of ppuDots off, since we allow overshooting )
   #ff ;bgwinMaskedXOffset STA ( reset bgwinMaskedXOffset for the next scanline )
 
@@ -1635,8 +1645,9 @@ JMP2r
   #1f ;IME STA ( Note: Enabled with 1f to allow easy ANDing together with IF/IE flags )
 JMP2r
 
-@do-STOP
-  !do-STOP
+@do-STOP ( instr -- instr )
+  READ8PC POP ( STOP is 2 bytes, treat as NOP )
+JMP2r
 
 @do-ADDu8 ( instr -- instr )
   READ8PC ( read u8 )
@@ -2169,9 +2180,9 @@ JMP2r
   ( General write handlers regardless of MBC )
 
   ( Quick check for base register writes )
-  ( e6 is HIGH(reg8), and all registers must be on the same page )
-  ( Note: No measurable performance gains for cpu_instrs test ROM, oddly )
-  OVR #e6 NEQ ?{ STA JMP2r }
+  OVR #fc NEQ ?{ STA JMP2r }
+
+  OVR #e0 SUB #1d GTH ?{ #2000 SUB2 }
 
   ( Quick down-select to I/O range )
   OVR INC ?MBCHandler
@@ -2219,6 +2230,10 @@ JMP2r
     STAk ( carry out actual write )
     POP2 ( discard target addr )
     ;timerShort STA ( duplicate write to shadow byte, leaving low byte untouched )
+    JMP2r }
+
+  DUP #41 NEQ ?{
+    LDAk #07 AND STH ROT #78 AND STHr ORA ROT ROT STA
     JMP2r }
 
   ( IF is a 5 bit register, so always set the top 3 bits )
@@ -2281,5 +2296,7 @@ JMP2r
   this, and a way to ensure we don't clobber it by accident. There might even be a sneaky place to
   store it to minimize waste. )
 |fcd8 @oamScanTable $29 ( [ xCoord tileHighByte tileLowByte attr ] * 10, plus terminator )
+
+@bankPath $5 &digit $6
 
 ( Note: This must end before fdff to avoid overflowing into Game Boy address space )
