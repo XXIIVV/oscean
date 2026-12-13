@@ -105,11 +105,12 @@ a b c -2 dig    ->  c a b
 5 [~6] 1 ~try         ->  5 [~6]
 </pre>
 
-<p><b>if[9]</b> takes four quotations, <i>test</i>, <i>result</i>, <i>then</i> and <i>else</i>. Forward, <i>test</i> picks the arm, and after the arm runs, <i>result</i> must agree with the choice. Backward, <i>result</i> picks the arm and <i>test</i> checks it. When the two disagree, the program <a href='#stuck'>gets stuck</a>.</p>
+<p><b>if[9]</b> takes four quotations, <i>test</i>, <i>result</i>, <i>then</i> and <i>else</i>. Forward, <i>test</i> picks the arm, and after the arm runs, <i>result</i> must agree with the choice. Backward, <i>result</i> picks the arm and <i>test</i> checks it. When the two disagree, the program <a href='#stuck'>gets stuck</a>. When <i>result</i> is empty, <i>test</i> is asked again.</p>
 
 <pre>
 5 [~5] [~9] [~5 9] [~6 8] if  ->  9
 6 [~5] [~9] [~5 9] [~6 8] if  ->  8
+3 [~0] [] [] [1 add ~1] if    ->  4
 </pre>
 
 <p><b>loop[10]</b> is a <a href='https://esolangs.org/wiki/Janus' target='_blank'>Janus loop</a>, it takes four quotations, <i>from</i>, <i>do</i>, <i>loop</i> and <i>until</i>. <i>from</i> must hold on entry and fail on every re-entry, which is what lets a loop be run backward, otherwise the program <a href='#stuck'>gets stuck</a>. It runs <i>do</i>, stops if <i>until</i> holds, and otherwise runs <i>loop</i> and goes around again.</p>
@@ -133,7 +134,7 @@ It hasn't happened yet.</q>
 <pre>
 <b>@swap</b> <i>( a b -- b a )</i> [1 dig]
 <b>@inc</b> <i>( n -- n+1 )</i> [1 add ~1]
-<b>@down</b> <i>( n -- n )</i> [[~0] [~0] [] [-1 add ~-1 down 1 add ~1] if]
+<b>@down</b> <i>( n -- n )</i> [[~0] [] [] [-1 add ~-1 down 1 add ~1] if]
 
 3 4 swap          ->  4 3
 5 inc inc ~inc    ->  6
@@ -215,8 +216,8 @@ It hasn't happened yet.</q>
 
 <pre>
 <b>@gt?</b> <i>( a b -- a b )</i> 
-	[0 [~0] [] [1 add ~1] [[xor ~0] [xor ~0] [] [2 dig xor ~0] if] loop
-	[2 dig xor ~0] [2 dig xor ~0] [0 ~1] [] if xor ~0]
+	[0 [~0] [] [1 add ~1] [[xor ~0] [] [] [2 dig xor ~0] if] loop
+	[2 dig xor ~0] [] [0 ~1] [] if xor ~0]
 
 7 3 [gt?] [~1] [1] [0] if   ->  7 3 1
 3 7 [gt?] [~1] [1] [0] if   ->  3 7 0
@@ -235,9 +236,9 @@ It hasn't happened yet.</q>
 
 <pre>
 <b>@even?</b> <i>( n -- n )</i>
-	[[~0] [~0] [] [-1 add ~-1 odd? 1 add ~1] if]
+	[[~0] [] [] [-1 add ~-1 odd? 1 add ~1] if]
 <b>@odd?</b> <i>( n -- n )</i>
-	[[~0] [~0] [0 ~1] [-1 add ~-1 even? 1 add ~1] if]
+	[[~0] [] [0 ~1] [-1 add ~-1 even? 1 add ~1] if]
 
 4 [even?] [~1] [1] [0] if   ->  4 1
 7 [even?] [~1] [1] [0] if   ->  7 0
