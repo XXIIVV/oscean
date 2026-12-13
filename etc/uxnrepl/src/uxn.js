@@ -86,7 +86,7 @@ function Uxn(emu) {
 	this.init = () => { pc[0] = 0x100; return this }
 
 	this.eval = (at) => {
-		let steps = 0x8000000
+		let steps = 0x10000000
 		pc[0] = at
 		while(this.step())
 			if(--steps == 0) {
