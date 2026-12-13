@@ -3,10 +3,15 @@
 |00 @System/vector $2 &expansion $2 &wst $1 &rst $1 &metadata $2 &r $2 &g $2 &b $2 &debug $1 &state $1
 |20 @Screen/vector $2 &width $2 &height $2 &auto $2 &x $2 &y $2 &addr $2 &pixel $1 &sprite $1
 |80 @Controller/vector $2 &button $1 &key $1
-|0 @Vector/x $2 &y $2 &z $2
+|0 @Vector/x $2 &y $2 &z $2 &size
+|0 @Edge/a $2 &b $2 &size
 |0 @Side/top $1 &bottom $1 &left $1 &right $1
 |0 @Outcode/center $1 &top &near $1 &bottom &far $2 &left $4 &right
 |0008 @camera/speed
+|1000 @scene/cache
+|4000 @scene/verts
+|6000 @scene/edges
+|e000 @scene/colors
 
 |000
 
@@ -102,7 +107,7 @@
 	&>c
 		DUP /corner pen/apply scene/<push-vertex>
 		POP2 INC DUP #08 NEQ ?/>c
-	POP #00
+	DUP EOR
 	&>a
 		#01
 		&>b
@@ -124,7 +129,7 @@
 	JMP2r
 
 @cube/vertex ( i -- v* )
-	#00 SWP #0006 MUL2 [ LIT2 &v $2 ] ADD2 JMP2r
+	.Vector/size MUL #00 SWP [ LIT2 &v $2 ] ADD2 JMP2r
 
 (
 @|Pen )
@@ -156,9 +161,9 @@
 
 @pen/<init> ( -- )
 	#01 /<set-color>
-	#0100 #0000 #0000 ;&ex vector/<from-raw-triple>
+	#0100 #0000 DUP2 ;&ex vector/<from-raw-triple>
 	#0000 #0100 #0000 ;&ey vector/<from-raw-triple>
-	#0000 #0000 #0100 ;&ez !vector/<from-raw-triple>
+	#0000 DUP2 #0100 ;&ez !vector/<from-raw-triple>
 
 @pen/get-color ( -- color )
 	.&color LDZ JMP2r
@@ -187,7 +192,7 @@
 		( b ) [ LIT2 &b $2 ] STH2kr ADD2 LDA2 /<rot2>
 		,&b LDR2 STH2kr ADD2 STA2
 		,&a LDR2 STH2kr ADD2 STA2
-		INC2r INC2r STH2kr #0006 NEQ2 ?/>l
+		INC2r INC2r STH2kr ;Vector/size NEQ2 ?/>l
 	POP2r JMP2r
 
 @pen/<rot2> ( av* bv* -- a* b* )
@@ -286,8 +291,9 @@
 	#1000 .&distance STZ2
 	( f ) #4000 /<set-fov>
 	;&on-frame .Screen/vector DEO2
+	;&on-key .Controller/vector DEO2
 	( x ) #0001
-	( y ) #0001
+	( y ) DUP2
 	( w ) .Screen/width DEI2 #0002 SUB2
 	( h ) .Screen/height DEI2 #0002 SUB2 viewport/<set>
 	#0010 #ffff viewport/<set-frustum>
@@ -323,6 +329,20 @@
 	x16/normalize-angle x16/tan x16/recip .viewport/f STZ2
 	JMP2r
 
+@camera/<zoom> ( dir* -- )
+	.&distance LDZ2 #05 SFT2 INC2 MUL2 .&distance LDZ2 ADD2
+	( >> )
+
+@camera/<set-distance> ( distance* -- )
+	#0040 #7800 x16/clamp .&distance STZ2
+	JMP2r
+
+@camera/<lens> ( dir* -- )
+	[ LIT2 &fov 4000 ] DUP2 #03 SFT2 ROT2 MUL2 ADD2 #0b80 #5000 x16/clamp DUP2 ,&fov STR2
+	.viewport/f LDZ2 SWP2
+	/<set-fov>
+	.&distance LDZ2 SWP2 x16/div .viewport/f LDZ2 x16/mul !/<set-distance>
+
 @camera/on-frame ( -> )
 	[ LIT2 ff -Controller/button ] DEI EOR
 	( | Orbit )
@@ -331,8 +351,8 @@
 	DUP #40 AND ?{ .&yaw /mod-dec }
 	DUP #80 AND ?{ .&yaw /mod-inc }
 	( | Zoom )
-	DUP #01 AND ?{ .&distance /mod-inc }
-	DUP #02 AND ?{ .&distance /mod-dec }
+	DUP #01 AND ?{ #0001 /<zoom> }
+	DUP #02 AND ?{ #ffff /<zoom> }
 	( | Roll )
 	DUP #04 AND ?{ #fff8 /bank }
 	DUP #08 AND ?{ #0008 /bank }
@@ -340,11 +360,17 @@
 	/<redraw>
 	BRK
 
+@camera/on-key ( -> )
+	.Controller/key DEI
+	DUP LIT "[ NEQ ?{ POP #0001 /<lens> /<redraw> BRK }
+	LIT "] NEQ ?{ #ffff /<lens> /<redraw> BRK }
+	BRK
+
 (
 @|Scene )
 
 %scene/to-cache ( v* -- c* ) {
-	#1000 ADD2 }
+	;scene/cache ADD2 }
 
 @scene/<draw> ( -- )
 	/<transform>
@@ -353,21 +379,21 @@
 			( color ) STH2kr ;&colors ADD2 LDA ;&color STA
 			( a ) LDA2k /to-cache
 			( b ) OVR2 INC2 INC2 LDA2 /to-cache /<draw-edge>
-			( next ) #0004 ADD2 INC2r GTH2k ?/>l }
+			( next ) ;Edge/size ADD2 INC2r GTH2k ?/>l }
 	POP2 POP2 POP2r JMP2r
 
 @scene/<push-vertex> ( x* y* z* -- v* )
-	[ LIT2 &vptr =&verts ] STH2k #0004 ADD2 STA2
+	[ LIT2 &vptr =&verts ] STH2k ;Vector/z ADD2 STA2
 	STH2kr INC2 INC2 STA2
 	STH2kr STA2
-	STH2kr #0006 ADD2 ,&vptr STR2
+	STH2kr ;Vector/size ADD2 ,&vptr STR2
 	STH2r JMP2r
 
 @scene/<push-edge> ( a* b* -- )
 	pen/get-color /<push-color>
 	[ LIT2 &eptr =&edges ] STH2k INC2 INC2 STA2
 	STH2kr STA2
-	STH2r #0004 ADD2 ,&eptr STR2
+	STH2r ;Edge/size ADD2 ,&eptr STR2
 	JMP2r
 
 @scene/<push-color> ( value -- )
@@ -379,7 +405,7 @@
 	,&vptr LDR2 ;&verts EQU2k ?{
 		&>lt
 			DUP2k /to-cache viewport/<point-to-viewport>
-			#0006 ADD2 GTH2k ?/>lt }
+			;Vector/size ADD2 GTH2k ?/>lt }
 	POP2 POP2 JMP2r
 
 @scene/<draw-edge> ( a* b* -- )
@@ -498,8 +524,8 @@
 		LITr 01 SUBr !/>try
 	&end POPr
 	( Calculate dir ) ;&bx LDA2 ;&ax LDA2 x16/sub ;&dirx STA2
-	;&by LDA2 ;&ay LDA2 x16/sub ;&diry STA2
-	( >> ) &direction-ready ;&ax LDA2 ;&ay LDA2 /outcode ;&bx LDA2 ;&by LDA2 /outcode
+	,&by LDR2 ,&ay LDR2 x16/sub ,&diry STR2
+	( >> ) &direction-ready ,&ax LDR2 ,&ay LDR2 /outcode ,&bx LDR2 ,&by LDR2 /outcode
 	&>l
 		&>ll
 			ORAk ?{ POP2 /load #01 JMP2r }
@@ -513,7 +539,7 @@
 	!/calculate-b
 
 	&load ( -- a** b** )
-	;&ax LDA2 ;&ay LDA2 ;&bx LDA2 ;&by LDA2 JMP2r
+	,&ax LDR2 ,&ay LDR2 ,&bx LDR2 ,&by LDR2 JMP2r
 	( a ) &a &ax $2 &ay $2 &az $2
 	( b ) &b &bx $2 &by $2 &bz $2
 	( d ) &dir &dirx $2 &diry $2
@@ -669,21 +695,14 @@
 @vector/<cross> ( a* b* dest* -- )
 	STH2
 	OVR2 ;Vector/z ADD2 LDA2 OVR2 ;Vector/y ADD2 LDA2 x16/mul STH2
-	OVR2 ;Vector/y ADD2 LDA2 OVR2 ;Vector/z ADD2 LDA2 x16/mul STH2r x16/sub ;&x STA2
+	OVR2 ;Vector/y ADD2 LDA2 OVR2 ;Vector/z ADD2 LDA2 x16/mul STH2r x16/sub ,&x STR2
 	OVR2 LDA2 OVR2 ;Vector/z ADD2 LDA2 x16/mul STH2
-	OVR2 ;Vector/z ADD2 LDA2 OVR2 LDA2 x16/mul STH2r x16/sub ;&y STA2
+	OVR2 ;Vector/z ADD2 LDA2 OVR2 LDA2 x16/mul STH2r x16/sub ,&y STR2
 	OVR2 ;Vector/y ADD2 LDA2 OVR2 LDA2 x16/mul STH2
-	OVR2 LDA2 OVR2 ;Vector/y ADD2 LDA2 x16/mul STH2r x16/sub ;&z STA2
+	OVR2 LDA2 OVR2 ;Vector/y ADD2 LDA2 x16/mul STH2r x16/sub ,&z STR2
 	;&crossbuf STH2r /<clone>
 	POP2 POP2 JMP2r
 	&crossbuf &x $2 &y $2 &z $2
-
-@resume
-|e000 @scene/colors
-|2000 @scene/verts
-|3000 @scene/cache
-|4000 @scene/edges
-|resume
 
  ( 54K . Fixed-point arithmetic at 8.8, original project by Eiríkr Åsheim )
 
