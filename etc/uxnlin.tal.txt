@@ -55,10 +55,9 @@
 	#0001 .File/length DEO2
 	;&c .File/read
 	&>s
-		DEO2k .File/succ-lb DEI ?{ POP2 POP !<print-summary> }
-		[ LIT &c $1 ] DUP #0a NEQ ?{
-			.stats/lines LDZ2k INC2 ROT STZ2 }
-		piece-a/handle-char !/>s
+		DEO2k .File/succ-lb DEI ?{ POP2 POP reach/<resolve> !<print-summary> }
+		[ LIT &c $1 ] DUP piece-a/handle-char #0a NEQ ?/>s
+	.stats/lines LDZ2k INC2 ROT STZ2 !/>s
 
 (
 @|Scope )
@@ -112,23 +111,22 @@
 	INC NEQ ?walk-comment
 	!str/<clear>
 
-@walk-block ( t* -- )
-	;&c .File/read DEO2
-	;File/succ-lb DEI EQU ?str/<clear>
-	[ LIT2 &c $1 "[ ]
-	( linebreak ) OVR #0a NEQ ?{
-		.stats/lines LDZ2k INC2 ROT STZ2 }
-	INC INC NEQ ?walk-block
-	reset !str/<clear>
-
 @parse-token ( t* -- )
 	LDAk [ LIT "( ] EQU ?walk-comment
-	LDAk [ LIT "[ ] EQU ?walk-block
-	LDAk [ LIT "% ] NEQ ?{ INC2k macros/<push-str> }
 	( blank ) LDAk #00 EQU ?str/<clear>
+	( reach ) DUP2 reach/<track>
+	( mute ) LDAk [ LIT "[ ] NEQ ?{
+		[ LIT2 01 _&mute ] STR !str/<clear> }
+	[ LIT &mute $1 ] #00 EQU ?{
+		LDAk [ LIT "] ] NEQ ?str/<clear>
+		[ LIT2 00 _&mute ] STR
+		reset !str/<clear> }
+	LDAk [ LIT "% ] NEQ ?{ INC2k macros/<push-str> }
 	( token count ) .stats/tokens LDZ2k INC2 ROT STZ2
-	( new scope ) is-new-scope #00 EQU ?{ INC2k scope/<set> }
-	( macro reset scope ) LDAk LIT "% NEQ ?{ scope/<unset> }
+	( new scope ) is-new-scope #00 EQU ?{ INC2k is-inside-scope ?{ reach/<resolve> }
+		POP2 INC2k scope/<set> }
+	( macro reset scope ) LDAk LIT "% NEQ ?{ reach/<resolve>
+		scope/<unset> }
 	( include ) LDA [ LIT "~ ] EQU ?include
 	;hints/rules2-end ;hints/rules2
 	&>loop2
@@ -302,7 +300,7 @@
 	POP2 POP2 POP2 #00 JMP2r
 
 	&dict-match ( target* to* from* -- flag )
-	NIP2 INC2 INC2 LDA2 SWP2 afnd INC2 ORA JMP2r
+	NIP2 INC2 INC2 LDA2 SWP2 afnd INC2 ORA #00 NEQ JMP2r
 
 @scmp-template ( a* b* -- flag )
 	SWP2 INC2 LDA
@@ -323,6 +321,184 @@
 
 	&pass ( a* . b* -- f )
 	POP2 POP2r #01 JMP2r
+
+(
+@|Reach )
+
+@reach/<track> ( t* -- )
+	;&mode LDA ?/<macro-body>
+	LDAk LIT "% EQU ?/<macro-name>
+	LDAk LIT "& EQU ?/<label>
+	LDAk LIT "| NEQ ?{
+		INC2 DUP2 /is-hex ?{
+			POP2 #00 ;&sure STA
+			JMP2r }
+		/hex ;&head STA2
+		JMP2r }
+	DUP2 ;dict/lda str/cmp3 STH
+	DUP2 ;dict/sta str/cmp3 STHr ORA ?/<ref>
+	( >> )
+
+@reach/<advance> ( t* -- )
+	/size ;&head LDA2 ADD2 ;&head STA2
+	JMP2r
+
+@reach/<ref> ( t* -- )
+	;piece-b/buf LDA2 LIT2 ";& NEQ2 ?/<advance>
+	;&head LDA2 #0003 SUB2 ;&rptr /<put-short>
+	.stats/lines LDZ2 ;&rptr /<put-short>
+	;piece-b/buf+2 ;&rptr /<put-str>
+	DUP2 ;&rptr /<put-str> !/<advance>
+
+@reach/<label> ( t* -- )
+	;&head LDA2 ;&lptr /<put-short>
+	INC2 ;&lptr
+	( >> )
+
+@reach/<put-str> ( str* slot* -- )
+	STH2k LDA2 SWP2 /<copy>
+	STH2r STA2
+	JMP2r
+
+@reach/<put-short> ( v* slot* -- )
+	STH2k LDA2 STA2k NIP2 INC2 INC2 STH2r STA2
+	JMP2r
+
+@reach/<copy> ( dst* str* -- dst'* )
+	SWP2 STH2
+	&>wc
+		LDAk DUP STH2kr STA
+		INC2r STH
+		INC2 STHr ?/>wc
+	POP2 STH2r JMP2r
+
+@reach/<macro-name> ( t* -- )
+	#01 ;&mode STA
+	;&mptr LDA2 ;&mslot STA2
+	#0000 ;&mptr /<put-short>
+	INC2 ;&mptr !/<put-str>
+
+@reach/<macro-body> ( t* -- )
+	;&mode LDA #01 NEQ ?{
+		LDA LIT "{ NEQ ?{
+			#02 ;&mode STA
+			#00 ;&depth STA
+			#0000 ;&msize STA2 }
+		JMP2r }
+	LDAk LIT "} NEQ ?{
+		POP2 ;&depth LDA ?{
+			;&msize LDA2 ;&mslot LDA2 STA2
+			#00 ;&mode STA
+			JMP2r }
+		;&depth LDA #01 SUB ;&depth STA
+		JMP2r }
+	DUP2 str/cap #0001 SUB2 LDA LIT "{ NEQ ?{
+		;&depth LDA INC ;&depth STA }
+	/size ;&msize LDA2 ADD2 ;&msize STA2
+	JMP2r
+
+@reach/size ( t* -- n* )
+	LDAk STH
+	;&runes
+	&>l
+		LDAk ?{ POP2 POPr !/size-word }
+		LDAk STHkr EQU ?{ INC2 INC2 !/>l }
+	POPr INC2 LDA DUP #ff EQU ?{ #00 SWP NIP2 JMP2r }
+	POP
+	( string, padding or literal ) LDAk LIT "" NEQ ?{ str/len #0001 SUB2 JMP2r }
+	LDAk LIT "$ NEQ ?{
+		INC2 DUP2 /is-hex ?/hex
+		POP2 #00 ;&sure STA
+		#0000 JMP2r }
+	str/len #01 SFT2 INC2 JMP2r
+
+@reach/size-word ( t* -- n* )
+	DUP2 is-opcode ?{
+		DUP2 /is-hex ?{
+			STH2
+			;&macros
+			&>m
+				DUP2 ;&mptr LDA2 LTH2 ?{ POP2 POP2r #0003 JMP2r }
+				INC2k INC2 STH2kr str/cmp ?{
+					INC2 INC2 str/cap INC2 !/>m }
+			LDA2 POP2r JMP2r }
+		str/len #01 SFT2 JMP2r }
+	POP2 #0001 JMP2r
+
+@reach/is-hex ( str* -- f )
+	LDAk ?{ POP2 #00 JMP2r }
+	&>wi
+		LDAk ?{ POP2 #01 JMP2r }
+		LDAk LIT "0 SUB #0a LTH ?{
+			LDAk LIT "a SUB #06 LTH ?{ POP2 #00 JMP2r } }
+		INC2 !/>wi
+
+@reach/hex ( str* -- n* )
+	#0000 SWP2
+	&>wh
+		LDAk ?{ POP2 JMP2r }
+		LDAk LIT "0 SUB DUP #09 GTH #27 MUL SUB #00 SWP
+		( ) ROT2 #40 SFT2 ADD2 SWP2 INC2 !/>wh
+
+@reach/<resolve> ( -- )
+	;&sure LDA ?{ !/<reset> }
+	;&refs
+	&>r
+		DUP2 ;&rptr LDA2 LTH2 ?{ POP2 !/<reset> }
+		DUP2 /<check>
+		#0004 ADD2 str/cap INC2 str/cap INC2 !/>r
+
+@reach/<check> ( ref* -- )
+	DUP2 #0004 ADD2 /find INC2k ORA ?{ POP2 POP2 JMP2r }
+	LDA2 OVR2 LDA2 #0003 ADD2 SUB2 #0080 ADD2 #0101 LTH2 ?/<print>
+	POP2 JMP2r
+
+@reach/find ( name* -- label* )
+	STH2
+	;&labels
+	&>f
+		DUP2 ;&lptr LDA2 LTH2 ?{ POP2 POP2r #ffff JMP2r }
+		INC2k INC2 STH2kr str/cmp ?{
+			INC2 INC2 str/cap INC2 !/>f }
+	POP2r JMP2r
+
+@reach/<print> ( ref* -- )
+	.stats/warnings LDZ2k INC2 ROT STZ2
+	[ LIT2 "- 18 ] DEOk DEO
+	#2018 DEO
+	[ LIT2 "; 18 ] DEO
+	[ LIT2 "& 18 ] DEO
+	DUP2 #0004 ADD2 DUP2 str/<print>
+	#2018 DEO
+	str/cap INC2 str/<print>
+	#2018 DEO
+	[ LIT2 "" 18 ] DEO
+	;&msg str/<print>
+	[ LIT2 "" 18 ] DEO
+	;dict/in-txt str/<print>
+	;scope/buf str/<print>
+	;dict/at-txt str/<print>
+	;src/buf str/<print>
+	[ LIT2 ": 18 ] DEO
+	INC2 INC2 LDA2 INC2 dec/<print>
+	#0a18 DEO
+	JMP2r
+
+	&msg "Relative 00
+
+@reach/<reset> ( -- )
+	;&labels ,&lptr STR2
+	;&refs ,&rptr STR2
+	#0000 ;&head STA2
+	[ LIT2 01 _&sure ] STR
+	JMP2r
+
+@reach/head $2 &lptr =&labels &rptr =&refs &mptr =&macros &mslot $2 &msize $2
+	&sure 01 &mode $1 &depth $1
+	&runes [
+	"; 03 "! 03 "? 03 "/ 03 "{ 03 ", 02 ". 02 "= 02
+	"- 01 "_ 01 "@ 00 "& 00 "} 00 "[ 00 "] 00 "~ 00
+	"% 00 "| 00 "" ff "$ ff "# ff 00 ]
 
 (
 @|Tests )
@@ -1367,9 +1543,11 @@
 
 @piece-a/buf 00 &buf+1 $50
 
-@piece-b/buf 00 &buf+1 $50
+@piece-b/buf 00 &buf+1 00 &buf+2 $4f
 
 @piece-c/buf 00 &buf+1 $50
+
+@reach/labels $1000 &refs $1000 &macros $800
 
 @name/buf $100
 
