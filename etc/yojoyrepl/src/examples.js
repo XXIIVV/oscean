@@ -22,7 +22,8 @@ examples.loop=`( Counted loop: total n i )
 
 ( i met n, so xor leaves a zero to remove )
 
-xor ~0`
+xor ~0
+`
 examples.multiply=`( Multiply: x n -- x n x*n )
 
 @inc ( n -- n+1 ) [1 add ~1]
@@ -34,7 +35,8 @@ examples.multiply=`( Multiply: x n -- x n x*n )
 
 ( i met n, so xor leaves a zero to remove )
 
-xor ~0 2 dig`
+xor ~0 2 dig
+`
 examples.fibonacci=`( Fibonacci: a b -- b a+b )
 
 @fib ( a b -- b a+b ) [add 1 dig]
@@ -47,16 +49,6 @@ fib5            ( 55 89 )
 ~fib5           ( 5 -3 )
 ~fib5           ( -55 34 )
 `
-examples.reverse_list=`( Reverse a list in place,
-	every ~pair frees the cell the next pair takes )
-
-@swap ( a b -- b a ) [1 dig]
-@move ( list acc -- list' acc' ) [swap ~pair -2 dig swap pair]
-
-1 2 3 0 pair pair pair 0
-[~0] [] [move] [swap ~0] loop
-
-swap ~0`
 examples.factorial=`( Psi-Lisp factorial )
 
 @inc ( n -- n+1 ) [1 add ~1]
@@ -80,177 +72,15 @@ examples.factorial=`( Psi-Lisp factorial )
 
 5 fact          ( 120 )
 720 ~fact       ( 6 )`
-examples.forth=`( Forth hosted in Yo-Joy. 
-  S=stack, G=graveyard, D=trace )
+examples.reverse_list=`( Reverse a list in place,
+	every ~pair frees the cell the next pair takes )
 
-@forth ( P -- S G D ) [
-  0 0 0 3 dig
-  [1 dig ~0] [] [step] [~0] loop ~0]
+@swap ( a b -- b a ) [1 dig]
+@move ( list acc -- list' acc' ) [swap ~pair -2 dig swap pair]
 
-@step ( S G D P -- S' G' D' P' ) [
-  [literal?] [1 dig ~pair 1 dig ~0]
-  [~pair 1 dig ~pair 5 dig pair -4 dig 2 dig pair 1 dig]
-  [~pair -4 dig 1 dig -3 dig 0 pair run ~pair ~0 3 dig pair 3 dig] if]
+1 2 3 0 pair pair pair 0
 
-@push ( L x -- [x . L] ) [
-  1 dig pair]
+[~0] [] [move] [swap ~0] loop
 
-@literal? ( [[0 . n] . P] -- ) [
-	~pair 1 dig ~pair 1 dig ~0]
-
-@mul ( x n -- x n x*n ) [0 -2 dig 0
-  [~0] [] [3 dig 3 dig add 3 dig 3 dig 1 add ~1] [xor ~0] loop
-  xor ~0 2 dig]
-
-@binary ( S G [f] -- S' G' [f] ) [
-  -2 dig 1 dig ~push 1 dig ~push 2 dig 4 dig run
-  -4 dig 3 dig 1 dig push -2 dig push 1 dig 2 dig]
-
-(
-@|Words )
-
-@+ ( a b -- a+b ) [[add] binary ~[add]]
-@- ( a b -- a-b ) [[~add] binary ~[~add]]
-@* ( a b -- a*b ) [[mul -2 dig pair] binary ~[mul -2 dig pair]]
-@dup ( a -- a a ) [1 dig ~push 0 xor -2 dig push 1 dig push 1 dig]
-@drop ( a -- ) [1 dig ~push 2 dig 1 dig push]
-@swap ( a b -- b a ) [1 dig ~push 1 dig ~push 1 dig 2 dig push 1 dig push 1 dig]
-
-(
-@|Test )
-
-[2 3 + 4 * dup drop]
-( run ) forth
-( undo ) ~forth
-`
-examples.church=`( Numbers are quotations that runs a program n times )
-
-@count ( N -- N n ) [
-	0 [1 add ~1] 2 dig run swap ~[1 add ~1] swap]
-
-@plus ( M N -- M M+N ) [
-	[1 dig ~0] [] []
-	[swap ~pair -2 dig copy -3 dig swap pair plus -2 dig pair swap] if]
-
-@times ( M N -- M N M*N )
-	[0 times']
-
-@times' ( M N P -- M N P' ) [
-	[2 dig ~0] [] []
-	[2 dig ~pair -3 dig -3 dig plus times' 3 dig 3 dig pair -2 dig] if]
-
-@copy [0 xor]
-@swap [1 dig]
-@succ ( N -- N+1 ) [5 swap pair]
-@zero ( -- N ) [[]]
-@one ( -- N ) [[run]]
-@two [one succ]
-@three [two succ]
-@four [three succ]
-
-two three plus four times count
-`
-examples.metacircular=`( eval is defined by using three main functions called evitem,
-  evcon and evlis. evitem handles an item of a program,
-  while evcon and evlis handle the quotations. Each clause
-  has a result column needed by the evaluator to run backward. )
-
-@eval ( S P -- S' P ) [
-  [~0]     []      []
-  [[atom?] []      [run]
-                   [evpair run ~evpair] if] if]
-
-@evpair ( [x . r] -- [X . [r eval ~r]] ) [
-  ~pair swap evitem swap evquo pair]
-
-@evitem ( x -- X ) [
-  [atom?] [atomic?] [evatom] [evcell] if]
-
-@evatom ( x -- X ) [
-  [~RUN]    [EVAL xor ~0]    [~RUN EVAL]
-  [[~UNRUN] [UNEVAL xor ~0]  [~UNRUN UNEVAL]
-  [[~TRY]   [EVTRY xor ~0]   [~TRY EVTRY]
-  [[~UNTRY] [UNEVTRY xor ~0] [~UNTRY UNEVTRY]
-                             [] if] if] if] if]
-
-@evcell ( x -- X ) [
-  [CALL head?]    [IF block?]    [evword IF block]
-  [[UNCALL head?] [UNIF block?]  [evword UNIF block]
-  [[IF head?]     []             [evcon]
-  [[UNIF head?]   []             [evcon]
-  [[LOOP head?]   []             [evcon]
-  [[UNLOOP head?] []             [evcon]
-                                 [] if] if] if] if] if] if]
-
-( head? and block? are defined below. )
-
-@evcon ( [h t r a b] -- [h T R A B] ) [
-  ~pair evlis pair]
-
-@evlis ( L -- L' ) [
-  [~0] [] [] [~pair evlis swap evfield cons] if]
-
-@evfield ( q -- Q ) [
-  [~0] [] [] [evquo] if]
-
-@evquo ( q -- [q eval ~q] ) [
-  copy unlit 0 pair EVAL cons swap lit cons]
-
-@evword ( w -- [w body swap ~w eval w swap ~body ~w] ) [
-  0 swap copy unlit emit UNBODY emit DIG 1 pair emit copy lit emit
-  EVAL emit copy unlit emit DIG 1 pair emit BODY emit lit cons]
-
-@evtry ( S q -- S' q c ) [
-  evquo try swap ~evquo swap]
-
-(
-@|Callers )
-
-@EVAL [[eval] ~pair ~0]
-@UNEVAL [[~eval] ~pair ~0]
-@EVTRY [[evtry] ~pair ~0]
-@UNEVTRY [[~evtry] ~pair ~0]
-
-(
-@|Dictionary )
-
-@RUN [5]    @TRY [6]    @BODY [7]    @IF [9]    @LOOP [10]   @CALL [12]
-@UNRUN [21] @UNTRY [22] @UNBODY [23] @UNIF [25] @UNLOOP [26] @UNCALL [28]
-@DIG [11]
-
-( 
-@|Utils )
-
-@atom? ( x -- x ) [
-  [~pair pair] [] [0 ~1] [] if]
-@atomic? ( X -- X ) [
-  [~pair pair] [] [[CALL head?] [] [] [UNCALL head?] if]
-                  [] if]
-@head? ( [h . t] h -- [h . t] ) [
-  swap ~pair swap 2 dig xor ~0 swap pair]
-@block? ( X h -- X ) [
-  head? ~pair ~pair swap ~0 0 swap pair pair]
-@block ( F h -- X ) [
-  swap 0 0 cons swap cons 0 cons 0 cons swap cons]
-@emit ( L w i -- L' w ) [
-  2 dig swap cons swap]
-@lit ( v -- [0 . v] ) [
-  0 swap pair]
-@unlit ( v -- [16 . v] ) [
-  16 swap pair]
-@cons ( L x -- [x . L] ) [
-  swap pair]
-@copy ( x -- x x ) [
-  0 xor]
-@swap ( a b -- b a ) [
-  1 dig]
-
-( 
-@|Test )
-
-5 12 [xor]
-( fwd evaluator ) eval
-( bwd evaluator ) ~eval
-( fwd evaluator interpreting fwd evaluator ) [eval] eval ~[eval]
-( fwd evaluator interpreting bwd evaluator ) [~eval] eval ~[~eval]
-`
+swap ~0`
+examples.sort=`

@@ -51,6 +51,28 @@ identify the arguments on which they operate, all terms denote unary functions a
 	@End
 </pre>
 
+<h3>Fizzbuzz, in <a href='yo_joy.html'>Yo-Joy</a>.</h3>
+
+<pre>
+@fizzbuzz ( -- L ) [
+	0 0 0 0 [3 dig ~0] [step] [] [2 dig ~100] loop
+	~0 ~1 ~100 reverse]
+@step ( L i f b -- L' i' f' b' ) [
+	2 dig 1 add ~1 -2 dig swap next3 swap next5
+	label 4 dig pair -3 dig]
+@label ( i f b -- i f b x ) [
+	[~0 ~0] [~115] [115]
+	[[swap ~0] [~103] [103]
+	[[~0] [~105] [105] [2 dig 0 xor -3 dig] if] if] if]
+@reverse ( L -- L' ) [
+	0 [~0] [] [1 dig ~pair -2 dig 1 dig pair] [1 dig ~0] loop 1 dig ~0]
+@next3 ( f -- f' ) [[~2] [~0] [~2 0] [1 add ~1] if]
+@next5 ( b -- b' ) [[~4] [~0] [~4 0] [1 add ~1] if]
+@swap ( a b -- b a ) [1 dig]
+
+fizzbuzz
+</pre>
+
 <q>Truth be told, the amount of good research into concatenative
 languages is nearly non-existent. </q>
 
@@ -546,7 +568,7 @@ a b c -2 dig    ->  c a b
 5 [~6] 1 ~try         ->  5 [~6]
 </pre>
 
-<p><b>if[9]</b> takes four quotations, <i>test</i>, <i>result</i>, <i>then</i> and <i>else</i>. Forward, <i>test</i> picks the arm, and after it runs, <i>result</i> must hold if <i>then</i> ran and fail if <i>else</i> ran. Backward, <i>result</i> picks the arm and <i>test</i> checks it. When the two disagree, the program <a href='#stuck'>gets stuck</a>. When <i>result</i> is empty, <i>test</i> is asked again.</p>
+<p><b>if[9]</b> takes four quotations, <i>test</i>, <i>result</i>, <i>then</i> and <i>else</i>. When ran forwards, if will execute the test quotation. If test succeeds, the output must match the result branch. When ran backwards, the opposite will happen. If the output of the false branch diverge, then if cannot be reversed and the program is erroneous. Unfortunately, the halting problems prevents this from being checked statically in all cases.</p>
 
 <pre>
 5 [~5] [~9] [~5 9] [~6 8] if  ->  9
