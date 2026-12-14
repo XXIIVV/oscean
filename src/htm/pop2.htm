@@ -24,7 +24,7 @@ foo := 123; <i style='float:right'>( In Pascal )</i>
 
 <h3>Interpreter</h3>
 
-<p>The language can easily be compiled for <a href='uxn.html'>Uxn</a>, in fact, the language is so elegant and small that an entire compiler is less than 800 lines and fits within 2.5kb of memory.</p>
+<p>The language can easily be compiled for <a href='uxn.html'>Uxn</a>, in fact, the language is so elegant and small that an entire compiler is less than 900 lines and fits within 3kb of memory. It is small enough to be reimplemented in an afternoon, and capable enough that a <a href='uxntal.html'>Uxntal</a> assembler written in POP-2 rebuilds <a href='drifblim.html'>Drifloon</a> byte for byte.</p>
 
 <iframe src="../etc/pop2repl/index.html" height='450'></iframe>
 
@@ -38,7 +38,30 @@ foo := 123; <i style='float:right'>( In Pascal )</i>
 sum(5,6) * 2;
 </pre>
 
-<p>But it's important to remember that everything is evaluated by a stack machine, a function returning multiple values, is merely leaving them on the stack for the next one to use.</p>
+<p>But it's important to remember that everything is evaluated by a stack machine, a function returning multiple values, is merely leaving them on the stack for the next one to use. Chained arrows take them back off, last value first:</p>
+
+<pre style='margin-bottom:1px'>
+<b>vars</b> q r;
+
+<b>function</b> divmod a b;
+	a / b; a % b;
+<b>end</b>
+
+divmod(17, 5) -> r -> q;
+</pre>
+<pre>q = 3, r = 2</pre>
+
+<h3>Evaluation Order</h3>
+
+<p>There is no operator precedence, an expression is read strictly from left to right, each operator applying to everything before it. Parentheses group:</p>
+
+<pre style='margin-bottom:1px'>
+1 + 2 * 3;
+1 + (2 * 3);
+</pre>
+<pre>9 7</pre>
+
+<p>This is also why comparisons joined by a logical operator need parentheses: <code>(a = b) &amp; (c = d)</code>.</p>
 
 <h3>Comment</h3>
 <p>The comment statement will block out a length of text until a terminating semi-colon.</p>
@@ -48,7 +71,7 @@ sum(5,6) * 2;
 </pre>
 
 <h3>Vars</h3>
-<p>Variables are allocated inside the vars statement, these can be of any length, by default in a 16-bit system, a variable is made of two 8-bit cells.</p>
+<p>Variables are allocated inside the vars statement, these can be of any length, by default in a 16-bit system, a variable is made of two 8-bit cells. Variables are static, they hold their value between calls.</p>
 <pre>
 <b>comment</b> <i>These are 3 variables x, y and z;</i>
 <b>vars</b> x y z;
@@ -59,7 +82,7 @@ sum(5,6) * 2;
 <b>comment</b> <i>The variable foo is 10 bytes long;</i>
 <b>vars</b> foo[10];
 
-<b>comment</b> <i>The variable foo is 10 words long;</i>
+<b>comment</b> <i>The variable bar is 10 words long;</i>
 <b>vars</b> bar{10};
 
 <b>comment</b> <i>The variable baz is 4 bytes long;</i>
@@ -83,7 +106,7 @@ sum(5,6) * 2;
 <pre>2</pre>
 
 <h3>Function/End</h3>
-<p>Functions are declared in the typical ALGOL fashion, recursion leaves the arguments on the stack:</p>
+<p>Functions are declared in the typical ALGOL fashion. Arguments are static variables too, so recursion works as long as a value needed after the recursive call is already on the stack, here <code>n</code> is pushed before <code>factRec</code> overwrites it:</p>
 
 <pre>
 <b>function</b> factRec n;
@@ -96,7 +119,20 @@ sum(5,6) * 2;
 
 factRec(5);
 </pre>
-<!--
+
+<p>The return statement leaves a function early, whatever is on the stack is the result:</p>
+
+<pre style='margin-bottom:1px'>
+<b>function</b> sign n;
+	<b>if</b> n = 0 <b>then</b> 0 <b>return</b> <b>close</b>
+	<b>if</b> n > 0x7fff <b>then</b> 0xffff <b>return</b> <b>close</b>
+	1;
+<b>end</b>
+
+sign(0 - 3);
+</pre>
+<pre>0xffff</pre>
+
 <p>A function can be quoted with the <kbd>@</kbd> prefix, and applied with the diamond operator:</p>
 
 <pre style='margin-bottom:1px'>
@@ -111,7 +147,6 @@ factRec(5);
 apply(@double, 5);
 </pre>
 <pre>10</pre>
--->
 
 <h3>Goto</h3>
 <p>Loops are written with simple <a href='basic.html'>GOTOs</a>, there are no iterators.</p>
@@ -127,46 +162,70 @@ i;
 </pre>
 <pre>10</pre>
 
-<h3>I/O</h3>
+<h3>Memory</h3>
 
-<p>While the original implementation used the big arrow(=>) without a destination, here the host system of this implementing is <a href='varvara.html'>Varvara</a> and so it can make use of multiple output destinations. The <code>stdout</code> value corresponds to the <a href='varvara.html#console'>Console port</a> number(0x17, 0x18) to output the <a href='ascii.html'>ASCII</a> letter "H":</p>
-
-<pre>
-0x48 => stdout; <i>Outputs: H</i>
-</pre>
-
-<h3>Arrays</h3>
-
-<p>A variable can hold a length of cells, each cell is a byte, the absolute position of a reference in memory(a pointer) is accessed with the <kbd>#</kbd> prefix. To store the short <code>0x0048</code> in the third and fourth cells of the array:</p>
-
-<pre><b>vars</b> array[10] i; 2 -> i; 
-0x48 -&gt; (#array+i);
-</pre>
-
-<p>The curlies can enclose pointer arithmetic and load the value at a location in memory. The big arrow is sending it to the Console port.</p>
-<pre>
-{array+i} => stdout;
-</pre>
-
-<p>Putting it all together, we can make a string printing function:</p>
+<p>A variable can hold a length of cells, each cell is a byte, the absolute position of a reference in memory(a pointer) is accessed with the <kbd>#</kbd> prefix. Curlies read and write a word at a location, square brackets read and write a byte, both can enclose pointer arithmetic. To store the short <code>0x0048</code> in the third and fourth cells of the array:</p>
 
 <pre>
-<b>comment</b> <i>Emit a single byte;</i>
-<b>function</b> putChar c;
-	c => stdout;
-<b>end</b>
+<b>vars</b> array[10] i; 2 -> i;
+0x48 -> {#array+i};
+</pre>
 
+<p>Words are big-endian, so the fourth cell holds the low byte. The big arrow is sending it to the Console port:</p>
+
+<pre style='margin-bottom:1px'>
+[#array+i+1] => stdout;
+</pre>
+<pre>H</pre>
+
+<p>Putting it all together, we can make a string printing function, a string literal leaves its address on the stack:</p>
+
+<pre>
 <b>function</b> printString s;
-	<b>vars</b> c[1] i; 0 -> i;
 <b>loop</b>:
-	{s+i} >> 8 -> c;
-	<b>if</b> c
-		<b>then</b> putChar(c), i + 1 -> i, <b>goto</b> loop
+	<b>if</b> [s]
+		<b>then</b> [s] => stdout, s + 1 -> s, <b>goto</b> loop
 	<b>close</b>
 <b>end</b>
 
 printString("Hello World!\n");
 </pre>
+
+<p>The older <code>x -> (p)</code> form of the word store is still accepted.</p>
+
+<h3>I/O</h3>
+
+<p>While the original implementation used the big arrow(=>) without a destination, here the host system of this implementation is <a href='varvara.html'>Varvara</a> and so it can make use of multiple output destinations. The <code>stdout</code> value corresponds to the <a href='varvara.html#console'>Console port</a> number(0x17, 0x18) to output the <a href='ascii.html'>ASCII</a> letter "H":</p>
+
+<pre>
+0x48 => stdout; <i>Outputs: H</i>
+</pre>
+
+<p>The small arrow(&lt;=) reads a byte from a port. Sending a quoted function to a vector port makes it a handler, and brk ends the handler until the next event. This program shifts every letter it receives by one:</p>
+
+<pre style='margin-bottom:1px'>
+<b>function</b> onConsole;
+	<b>vars</b> c;
+	&lt;= 0x12 -> c;
+	<b>if</b> &lt;= 0x17 = 4 <b>then</b> 0x0a => stdout, <b>brk</b> <b>close</b>
+	c + 1 => stdout;
+	<b>brk</b>
+<b>end</b>
+
+@onConsole => 0x10;
+</pre>
+<pre>HAL → IBM</pre>
+
+<h3>Operators</h3>
+
+<table border='1'>
+	<tr><th>Arithmetic</th><td><code>+ - * / %</code></td></tr>
+	<tr><th>Bitwise</th><td><code>&amp; | ^ &lt;&lt; &gt;&gt;</code></td></tr>
+	<tr><th>Comparison</th><td><code>= ! &gt; &lt;</code>, equal, not equal, greater, less, give 1 or 0</td></tr>
+	<tr><th>Memory</th><td><code>-&gt; {p} [p]</code>, store, load word, load byte</td></tr>
+	<tr><th>Devices</th><td><code>=&gt; &lt;=</code>, write and read a port</td></tr>
+	<tr><th>Call</th><td><code>&lt;&gt;</code>, apply a quoted function</td></tr>
+</table>
 
 <ul>
 	<li><a href='../etc/pop2.tal.txt' target='_blank'>Source</a>, Uxntal.</li>

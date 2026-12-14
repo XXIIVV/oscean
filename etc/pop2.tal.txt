@@ -198,6 +198,9 @@
 (
 @|BlockEnd )
 
+@return/<bind> ( -- )
+	;dict/jmp2r str/<print-ws> !token/<bind>
+
 @brk/<bind> ( -- )
 	;dict/brk-op str/<print-ws> !token/<bind>
 
@@ -238,8 +241,8 @@
 
 @if/<bind> ( -- )
 	;&on-console <bind>
-	#00 ;&case STA
-	#00 ;&else STA
+	[ LIT2 00 _&case ] STR
+	[ LIT2 00 _&else ] STR
 	/<push> !expr/<reset>
 
 @if/on-console ( -> )
@@ -367,11 +370,13 @@
 	LDAk chr/is-label ?/walk-label
 	LDAk chr/is-operand ?/walk-operator
 	( | Special )
-	LDAk LIT "{ NEQ ?{
-		INC2 ;dict/backarrow stack/<push>
-		;&nil !stack/<push> }
+	LDAk LIT "{ NEQ ?{ INC2 ;dict/backarrow ;dict/store2 !/<open> }
+	LDAk LIT "[ NEQ ?{ INC2 ;dict/load1 ;dict/store1 !/<open> }
 	LDAk LIT "} NEQ ?{ INC2 /<pop-postfix> !/<pop-postfix> }
-	LDAk LIT "( NEQ ?{ INC2 ;&nil !stack/<push> }
+	LDAk LIT "] NEQ ?{ INC2 /<pop-postfix> !/<pop-postfix> }
+	LDAk LIT "( NEQ ?{
+		INC2 str/walk-ws LDAk LIT ") NEQ ?{ INC2 /<pop-postfix> !/<pop-postfix> }
+		;&nil !stack/<push> }
 	LDAk LIT ") NEQ ?{ INC2 /<pop-postfix> !/<pop-postfix> }
 	LDAk LIT "" EQU ?/walk-string
 	( | Unknown )
@@ -379,6 +384,10 @@
 	DUP2 err/<print-lb>
 	[ LIT2 01 -System/state ] DEO
 	INC2 JMP2r
+
+@expr/<open> ( load* store* -- )
+	stack/is-allocator ?{ POP2 stack/<push> ;&nil !stack/<push> }
+	NIP2 stack/pop POP2 stack/<push> ;&nil !stack/<push>
 
 @expr/walk-label ( str* -- str* )
 	/walk-label-core
@@ -441,6 +450,9 @@
 	LDA2k LIT2 "=> NEQ2 ?{ POP2 ;dict/deo2 !str/<print-ws> }
 	LDA2k LIT2 "<> NEQ2 ?{ POP2 ;dict/jsr2 !str/<print-ws> }
 	LDA2k LIT2 "<= NEQ2 ?{ POP2 ;dict/dei !str/<print-ws> }
+	LDA2k LIT2 "{> NEQ2 ?{ POP2 ;dict/sta2 !str/<print-ws> }
+	LDA2k LIT2 "[< NEQ2 ?{ POP2 ;dict/lda1 !str/<print-ws> }
+	LDA2k LIT2 "[> NEQ2 ?{ POP2 ;dict/sta1 !str/<print-ws> }
 	LDAk operators/find INC2k ORA ?{ POP2 !prefab-scope/<emit> }
 	INC2 LDA2 NIP2 !str/<print-ws>
 
@@ -782,7 +794,8 @@
 	=dict/goto =goto/<bind> =dict/if =if/<bind>
 	=dict/then =then/<bind> =dict/elseif =elseif/<bind>
 	=dict/else =else/<bind> =dict/close =close/<bind>
-	=dict/brk =brk/<bind> &lutend ]
+	=dict/brk =brk/<bind> =dict/return =return/<bind>
+	&lutend ]
 
 @operators/find ( c -- ffff|addr* )
 	STH
@@ -818,6 +831,7 @@
 	&else "else 00
 	&close "close 00
 	&brk "brk 00
+	&return "return 00
 	&brk-op "BRK 00
 	&stdout "stdout 00
 	&stderr "stderr 00
@@ -825,6 +839,11 @@
 	&fn-prefix "fn- 00
 	&anon-jump "!{ 00
 	&backarrow "<- 00
+	&store2 "{> 00
+	&load1 "[< 00
+	&store1 "[> 00
+	&lda1 "LDA 20 "#00 20 "SWP 00
+	&sta1 "STH2 20 "NIP 20 "STH2r 20 "STA 00
 	&ora "ORA 00
 	&sft2-l "NIP 20 "#40 20 "SFT 20 "SFT2 00
 	&sft2-r "NIP 20 "SFT2 00

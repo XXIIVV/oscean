@@ -1,16 +1,10 @@
 let examples={}
 examples.hello_world=`comment Welcome to POP-2;
 
-function putChar c;
-	c => stdout;
-end
-
 function printString s;
-	vars c i; 0 -> i;
 loop:
-	{s+i} >> 8 -> c;
-	if c
-		then putChar(c), i + 1 -> i, goto loop
+	if [s]
+		then [s] => stdout, s + 1 -> s, goto loop
 	close
 end
 
@@ -21,10 +15,10 @@ examples.string_length=`comment Get the length of a string;
 function getStringLength s;
 	vars start; s -> start;
 loop:
-	if {s} & 0xff;
-		then s + 1 -> s, goto loop; 
+	if [s]
+		then s + 1 -> s, goto loop
 	close
-	s - start + 1;
+	s - start;
 end
 
 getStringLength("POP-2");
@@ -87,7 +81,7 @@ fact(5);
 examples.fizzbuzz=`function fizzbuzz;
 	vars i; 1 -> i;
 loop:
-	if i % 15 = 0 
+	if i % 15 = 0
 		then printString("FizzBuzz");
 	elseif i % 5 = 0
 		then printString("Buzz");
@@ -97,23 +91,21 @@ loop:
 		printNumber(i);
 	close
 	if i < 100
-		then 0xa => 23, i + 1 -> i, goto loop
+		then 0xa => stdout, i + 1 -> i, goto loop
 	close
 end
 
 function printNumber n;
-	if n > 9; 
-		then n/10  % 10 + 0x30 => 23
+	if n > 9
+		then n / 10 % 10 + 0x30 => stdout
 	close
-	n % 10 + 0x30 => 23;
+	n % 10 + 0x30 => stdout;
 end
 
 function printString s;
-	vars c[1] cells[2] i; 0 -> i;
 loop:
-	{s+i} -> cells;
-	if c
-		then c => 23, i + 1 -> i, goto loop
+	if [s]
+		then [s] => stdout, s + 1 -> s, goto loop
 	close
 end
 
@@ -154,27 +146,27 @@ printProquints(128, 30, 52, 45);
 
 function printVowel id;
 	vars arr:"aiou";
-	{#arr + (id & 0x3)}/0x100 => 23;
+	[#arr + (id & 0x3)] => stdout;
 end
 
 function printConsonant id;
 	vars arr:"bdfghjklmnprstvz";
-	{#arr + (id & 0xf)}/0x100 => 23;
+	[#arr + (id & 0xf)] => stdout;
 end
 
 function printProquint hb lb;
-	vars combined; 
+	vars combined;
 	hb * 0x100 | lb -> combined;
-	printConsonant(combined/0x1000);
-	printVowel(combined/0x400);
-	printConsonant(combined/0x40);
-	printVowel(combined/0x10);
+	printConsonant(combined / 0x1000);
+	printVowel(combined / 0x400);
+	printConsonant(combined / 0x40);
+	printVowel(combined / 0x10);
 	printConsonant(combined);
 end
 
 function printProquints a b c d;
 	printProquint(a, b);
-	0x2d => 23;
+	0x2d => stdout;
 	printProquint(c, d);
 end
 `
