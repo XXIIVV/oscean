@@ -18,7 +18,7 @@
 	( name ) "POP-2 0a
 	( desc ) "A 20 "POP-2 20 "Compiler 0a
 	( auth ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( date ) "13 20 "Dec 20 "2026 0000
+	( date ) "14 20 "Dec 20 "2026 0000
 
 @<bind> ( vector* -- )
 	.Console/vector DEO2
@@ -31,13 +31,16 @@
 @token/on-console ( -> )
 	.Console/read DEI
 	( | handlers )
-	DUP LIT "" NEQ ?{
-		,&ptr LDR #01 SUB LDZ LIT "\ EQU ?{
-			[ LIT2 00 _&string ] LDR EQU ,&string STR } }
-	[ LIT &string $1 ] ?{
-		DUP #20 GTH ?{ POP /<parse>
-			BRK } }
+	DUP LIT "" EQU ?/<string>
+	DUP #20 GTH ?{ POP /<parse>
+		BRK }
 	/<push>
+	BRK
+
+@token/<string> ( c -> )
+	expr/<bind>
+	;&buf expr/<push-str>
+	expr/<push>
 	BRK
 
 @token/<push> ( c -- )
@@ -156,8 +159,18 @@
 		LDAk DUP ?{
 			POP POP2 /<parse-token>
 			LIT2 "} 18 DEO !chr/<lb> }
+		DUP LIT "" NEQ ?{ POP /<parse-string> !/resume }
 		DUP #20 GTH ?{ POP /<parse-token> !/resume }
 		token/<push> &resume INC2 !/>w
+
+@vars/<parse-string> ( expr* -- expr* )
+	;token/buf
+	&>n
+		LDAk DUP LIT ": EQU SWP #00 EQU ORA ?{ INC2 !/>n }
+	LITr 00 STH2 STAr
+	;token/buf DUP2 dict/alloc stack/<push>
+	prefab-sublab/<emit>
+	prefab-string/emit !token/<reset>
 
 @vars/<parse-token> ( -- )
 	;token/buf LDAk ?{ POP2 JMP2r }
@@ -241,6 +254,7 @@
 
 @if/<bind> ( -- )
 	;&on-console <bind>
+	,&case LDR ,&else LDR /<save>
 	[ LIT2 00 _&case ] STR
 	[ LIT2 00 _&else ] STR
 	/<push> !expr/<reset>
@@ -259,7 +273,7 @@
 	[ LIT &else $1 ] INC ,&else STR
 	JMP2r
 
-@if/<case-inc> ( -- )
+@if/<inc-case> ( -- )
 	[ LIT &case $1 ] INC ,&case STR
 	JMP2r
 
@@ -270,6 +284,16 @@
 	[ LIT &nest 00 ] INCk ,&nest STR
 	[ LIT2 &ptr =&buf ] INC2k ,&ptr STR2
 	STA
+	JMP2r
+
+@if/<save> ( case else -- )
+	[ LIT2 &sptr =&saved ] STA2k INC2 INC2 ,&sptr STR2
+	POP2 JMP2r
+
+@if/<restore> ( -- )
+	,&sptr LDR2 #0002 SUB2 DUP2 ,&sptr STR2
+	LDA2 ,&else STR
+	,&case STR
 	JMP2r
 
 @if/<pop> ( -- )
@@ -283,7 +307,7 @@
 	/<print-case>
 	;&b str/<print>
 	/<print-nest>
-	/<print-case> !/<case-inc>
+	/<print-case> !/<inc-case>
 
 @if/<emit-jump> ( -- )
 	;&c str/<print>
@@ -341,8 +365,8 @@
 	BRK
 
 @close/<bind> ( -- )
-	;if/else LDA ?{ if/<emit-jump> }
-	if/<emit-close-label> !token/<bind>
+	;if/case LDA ;if/else LDA EQU ?{ if/<emit-jump> }
+	if/<emit-close-label> if/<restore> !token/<bind>
 
 (
 @|BlockExpr )
@@ -372,18 +396,26 @@
 	( | Special )
 	LDAk LIT "{ NEQ ?{ INC2 ;dict/backarrow ;dict/store2 !/<open> }
 	LDAk LIT "[ NEQ ?{ INC2 ;dict/load1 ;dict/store1 !/<open> }
-	LDAk LIT "} NEQ ?{ INC2 /<pop-postfix> !/<pop-postfix> }
-	LDAk LIT "] NEQ ?{ INC2 /<pop-postfix> !/<pop-postfix> }
-	LDAk LIT "( NEQ ?{
-		INC2 str/walk-ws LDAk LIT ") NEQ ?{ INC2 /<pop-postfix> !/<pop-postfix> }
-		;&nil !stack/<push> }
-	LDAk LIT ") NEQ ?{ INC2 /<pop-postfix> !/<pop-postfix> }
+	LDAk LIT "} NEQ ?{ INC2 !/<close> }
+	LDAk LIT "] NEQ ?{ INC2 !/<close> }
+	LDAk LIT "( NEQ ?{ INC2 ;&nil !stack/<push> }
+	LDAk LIT ") NEQ ?{ INC2 !/<close> }
 	LDAk LIT "" EQU ?/walk-string
 	( | Unknown )
 	;dict/err-unknown-expr err/<print>
 	DUP2 err/<print-lb>
 	[ LIT2 01 -System/state ] DEO
 	INC2 JMP2r
+
+@expr/<close> ( -- )
+	/<reduce> stack/pop POP2
+	( >> )
+
+@expr/<reduce> ( -- )
+	&>r
+		stack/depth ?{ JMP2r }
+		stack/top LDA ?{ JMP2r }
+		/<pop-postfix> !/>r
 
 @expr/<open> ( load* store* -- )
 	stack/is-allocator ?{ POP2 stack/<push> ;&nil !stack/<push> }
@@ -392,7 +424,7 @@
 @expr/walk-label ( str* -- str* )
 	/walk-label-core
 	( | Post label )
-	!/<pop-postfix>
+	!/<reduce>
 
 @expr/walk-label-core ( str* -- str* )
 	str/walk-ws LDAk ?{ JMP2r }
@@ -409,7 +441,8 @@
 	LDAk LIT "@ NEQ ?{ INC2 !prefab-refabs/<emit> }
 	( | function )
 	OVR2 LDA LIT "( NEQ ?{ dict/alloc stack/<push>
-		;&nil !stack/<push> }
+		;&nil stack/<push>
+		INC2 JMP2r }
 	prefab-refrel/<emit>
 	stack/is-allocator ?{ ;dict/lda2 !str/<print-ws> }
 	JMP2r
@@ -428,7 +461,7 @@
 	chr/<ws>
 	prefab-string/emit LIT2 "} 18 DEO
 	chr/<ws>
-	INC2 ;dict/sth2r str/<print-ws> !/<pop-postfix>
+	INC2 ;dict/sth2r str/<print-ws> !/<reduce>
 
 @expr/walk-operator ( str* -- str* )
 	str/walk-ws LDAk ?{ JMP2r }
@@ -440,6 +473,7 @@
 
 @expr/<parse-value-hex> ( str* -- )
 	INC2 INC2 str/hex !prefab-lithex/<emit>
+
 
 @expr/<pop-postfix> ( -- )
 	stack/pop LDAk ?{ POP2 JMP2r }
@@ -534,6 +568,7 @@
 	DUP LIT "t NEQ ?{ #09 u8/<print-ws> }
 	DUP LIT "s NEQ ?{ #20 u8/<print-ws> }
 	DUP LIT "" NEQ ?{ LIT "" u8/<print-ws> }
+	DUP LIT "\ NEQ ?{ LIT "\ u8/<print-ws> }
 	POP !/resume
 
 @prefab-refrel/<emit> ( str* -- )
@@ -611,6 +646,10 @@
 	DUP2 ;&buf NEQ2 ?{ POP2 #ffff JMP2r }
 	#0002 SUB2 DUP2 ,&ptr STR2
 	LDA2 JMP2r
+
+@stack/top ( -- addr* )
+	,&ptr LDR2 DUP2 ;&buf NEQ2 ?{ POP2 ;expr/nil JMP2r }
+	#0002 SUB2 LDA2 JMP2r
 
 @stack/is-allocator ( -- t )
 	,&ptr LDR2 #0002 SUB2 LDA2 LDA2 LIT2 "-> EQU2 JMP2r
@@ -864,6 +903,8 @@
 	&jsr2 "JSR2 00 ]
 
 @if/buf $100
+
+@if/saved $200
 
 @stack/buf $400
 

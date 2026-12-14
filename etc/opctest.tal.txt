@@ -64,7 +64,10 @@
 	POP #12 #34 ADD #46 EQU STH
 	POP #1234 ADD #46 EQU STH
 	POP2 #1111 #2222 ADD2 #3333 EQU2 STHr AND STHr AND ;dict/stack-wrap tests/<print>
-	( restore stack ) #0000 #0000
+	( return stack ) #0000 #0000
+	POPr LITr 12 LITr 34 ADDr STHr #46 EQU
+	POPr LIT2r 1111 LIT2r 2222 ADD2r STH2r #3333 EQU2 AND
+	( restore ) LITr 00 ;dict/rst-wrap tests/<print>
 	( | PART 10:
 	| Testing RAM wrapping
 	| Storing 12 in 0xffff, and 34 in 0x0000 )
@@ -149,6 +152,7 @@
 	&fail "fail 0a 00
 	&pass "pass 0a 00
 	&stack-wrap "Stk-wrap: 20 $1
+	&rst-wrap "Rst-wrap: 20 $1
 	&ram-wrap "Ram-wrap: 20 $1
 	&pc-wrap "Pc1-wrap: 20 $1
 	&pc2-wrap "Pc2-wrap: 20 $1
@@ -603,10 +607,14 @@
 	( - ) LITr f8 LITr f8 NEQr STHr #00 EQU JMP2r
 
 @op-gthr ( -- pass )
-	( - ) LITr f8 LITr f8 GTHr STHr #00 EQU JMP2r
+	( - ) LITr f8 LITr f8 GTHr STHr #00 EQU
+	( - ) LITr f8 LITr 01 GTHr STHr #01 EQU AND
+	( - ) LITr 01 LITr f8 GTHr STHr #00 EQU AND JMP2r
 
 @op-lthr ( -- pass )
-	( - ) LITr f8 LITr f8 LTHr STHr #00 EQU JMP2r
+	( - ) LITr f8 LITr f8 LTHr STHr #00 EQU
+	( - ) LITr 01 LITr f8 LTHr STHr #01 EQU AND
+	( - ) LITr f8 LITr 01 LTHr STHr #00 EQU AND JMP2r
 
 @op-jmpr ( -- pass )
 	( - ) LITr _&t [ JMPr ] #01 EQU JMP2r
@@ -662,10 +670,12 @@
 	( - ) LITr ff LITr 00 ADDr STHr #ff EQU JMP2r
 
 @op-subr ( -- pass )
-	( - ) LITr ff LITr 00 SUBr STHr #ff EQU JMP2r
+	( - ) LITr ff LITr 00 SUBr STHr #ff EQU
+	( - ) LITr 01 LITr ff SUBr STHr [ #02 ] EQU AND JMP2r
 
 @op-mulr ( -- pass )
-	( - ) LITr 00 LITr 01 MULr STHr #00 EQU JMP2r
+	( - ) LITr 00 LITr 01 MULr STHr #00 EQU
+	( - ) LITr 3f LITr e7 MULr STHr [ #d9 ] EQU AND JMP2r
 
 @op-divr ( -- pass )
 	( - ) LITr 10 LITr 06 DIVr STHr [ #02 ] EQU JMP2r
@@ -674,13 +684,16 @@
 	( - ) LITr fc LITr 3f ANDr STHr [ #3c ] EQU JMP2r
 
 @op-orar ( -- pass )
-	( - ) LITr 0f LITr f0 ORAr STHr #ff EQU JMP2r
+	( - ) LITr 0f LITr f0 ORAr STHr #ff EQU
+	( - ) LITr ab LITr cd ORAr STHr [ #ef ] EQU AND JMP2r
 
 @op-eorr ( -- pass )
-	( - ) LITr 00 LITr 00 EORr STHr #00 EQU JMP2r
+	( - ) LITr 00 LITr 00 EORr STHr #00 EQU
+	( - ) LITr ff LITr ff EORr STHr #00 EQU AND JMP2r
 
 @op-sftr ( -- pass )
-	( - ) LITr ff LITr 08 SFTr STHr #00 EQU JMP2r
+	( - ) LITr ff LITr 08 SFTr STHr #00 EQU
+	( - ) LITr ff LITr 12 SFTr STHr [ #7e ] EQU AND JMP2r
 
 (
 @|m2r )
@@ -1205,8 +1218,8 @@
 	( - ) LITr 00 LDZkr STH2r #0012 EQU2 JMP2r
 
 @op-stzkr ( -- pass )
-	( - ) LITr 56 LITr 0a STZkr
-	POP2r LITr 0a LDZr LITr 56 EQUr
+	( - ) LITr 9a LITr 0c STZkr
+	POP2r LITr 0c LDZr LITr 9a EQUr
 	( - ) LITr ab LITr 0b STZkr
 	LIT2r ab0b EQU2r ANDr STHr JMP2r
 
