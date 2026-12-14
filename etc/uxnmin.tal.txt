@@ -6,8 +6,9 @@
 |000
 
 	@src/buf $40
-	@uxn/src $2 &dst $2 &m2 $1
-	@pc/addr $2
+	@pc $2
+	@mode/short $1 &keep $1
+	@stack/this $2 &that $2 &cursor $1
 
 |100
 
@@ -23,8 +24,8 @@
 	[ LIT2 03 -Console/type ] DEI GTH ?{
 		#0000 .Console/vector DEO2
 		;&buf .File/name DEO2
-		#0000 ;rom/reset SUB2 .File/length DEO2
-		;rom/reset .File/read DEO2
+		#0000 ;mem/reset SUB2 .File/length DEO2
+		;mem/reset .File/read DEO2
 		vm/<run>
 		BRK }
 	.Console/read DEI [ LIT &ptr -&buf ] INCk ,&ptr STR
@@ -35,7 +36,7 @@
 @|emu )
 
 @vm/<run> ( -- )
-	#0100 pc/<set-abs>
+	#0100 pc/<set>
 	( >> )
 
 @vm/<eval> ( -- )
@@ -46,7 +47,7 @@
 @vm/on-console ( -> )
 	.Console/read DEI ;dev/read STA
 	.Console/type DEI ;dev/type STA
-	[ LIT2 &console-vector $2 ] pc/<set-abs>
+	[ LIT2 &console-vector $2 ] pc/<set>
 	/<eval>
 	BRK
 
@@ -82,170 +83,192 @@
 @dict/usage "usage: 20 "uxnmin.rom 20 "game.rom 0a 00
 
 (
-@|Core )
+@|Memory )
 
-@vm/step ( -- ok )
-	( ptr+1 ) .pc/addr LDZ2 INC2k .pc/addr STZ2
-	( opcode ) ;rom/mem ADD2 LDA
-	( mode 2 ) DUP #05 SFT #01 AND .uxn/m2 STZ
-	( mode k ) DUP #07 SFT ;pop/keep STA
-	( mode r ) DUP #40 AND STH
-	;rst/buf ;wst/buf STHr ?{ SWP2 }
-	.uxn/dst STZ2
-	DUP2 .uxn/src STZ2
-	( copy pop pointer ) #0100 ADD2 LDAk DUP SWP2 STA2
-	( apply ) #00 OVR #1f AND DUP2 ADD2 ;lib/lut ADD2 LDA2 JMP2
+@mem/peek ( a* -- b )
+	;mem ADD2 LDA JMP2r
 
-(
-@|PC )
-
-@pc/rel ( a -- rel* )
-	DUP #7f GTH #ff MUL SWP .&addr LDZ2 ADD2 JMP2r
-
-@pc/<set> ( a* -- )
-	.uxn/m2 LDZ ?/<set-abs>
-	&<set-rel> ( a* -- )
-	NIP /rel
-	( >> )
-	&<set-abs> ( a* -- )
-	.&addr STZ2
+@mem/poke ( b a* -- )
+	;mem ADD2 STA
 	JMP2r
+
+@mem/load ( a* mask* -- v* )
+	.mode/short LDZ ?/load2
+	POP2 /peek #00 SWP JMP2r
+
+	&load2 ( a* mask* -- v* )
+	STH2 INC2k STH2r AND2 /peek STH
+	/peek STHr JMP2r
+
+@mem/store ( v* a* mask* -- )
+	.mode/short LDZ ?/store2
+	POP2 STH2 NIP STH2r !/poke
+
+	&store2 ( v* a* mask* -- )
+	STH2 INC2k STH2r AND2 STH2
+	STH2 SWP STH2r /poke
+	STH2r !/poke
+
+@dev/load ( p -- v* )
+	.mode/short LDZ ?/load2
+	vm/dei #00 SWP JMP2r
+
+	&load2 ( p -- v* )
+	DUP vm/dei SWP INC !vm/dei
+
+@dev/store ( v* p -- )
+	.mode/short LDZ ?/store2
+	STH NIP STHr !vm/deo
+
+	&store2 ( v* p -- )
+	INCk STH ROT SWP vm/deo
+	STHr !vm/deo
 
 (
 @|Stacks )
 
 @push ( v* -- )
-	.uxn/m2 LDZ ?/16
+	.mode/short LDZ ?/short
 	NIP
 	( >> )
+
 	&byte ( b -- )
-	.uxn/src LDZ2 DUP2 #0100 ADD2 STH2
-	( incr ) #00 LDAkr STHr INCk STH2r STA
-	( save ) ADD2 STA
+	( S[T]:a ) .stack/this LDZ2 STH2k #0100 ADD2 LDA #00 SWP STH2kr ADD2 STA
+	( T:T+1 ) STH2r #0100 ADD2 STH2k LDA INC STH2r STA
 	JMP2r
 
-	&16 ( v* -- )
+	&short ( v* -- )
 	SWP /byte !/byte
 
 @pop ( -- v* )
-	.uxn/m2 LDZ ?/16
-	&8 ( -- v* )
-	#00
+	.mode/short LDZ ?/short
 	( >> )
-	&byte ( -- b )
-	.uxn/src LDZ2 DUP2 #0100 ADD2 [ LIT2 00 &keep $1 ] ADD2 STH2
-	( decr ) LDAkr STHr #01 SUB STH2kr STA
-	( load ) #00 LDAr STHr ADD2 LDA JMP2r
 
-	&16 ( -- v* )
-	/byte /byte SWP JMP2r
-
-@poke ( hb lb a* mask* -- )
-	.uxn/m2 LDZ ?/16
-	POP2 ;rom/mem ADD2 STA
-	POP JMP2r
-
-	&16 ( hb lb a* mask* -- )
-	STH2
-	STH2
-	SWP
-	( lb ) STH2kr ;rom/mem ADD2 STA
-	( hb ) INC2r AND2r STH2r ;rom/mem ADD2 STA
+	&byte ( -- v* )
+	( T:T-1 ) .stack/cursor LDZ #01 SUB DUP .stack/cursor STZ
+	( S[T] ) #00 SWP .stack/this LDZ2 ADD2 LDA #00 SWP
+	( unless keep ) .mode/keep LDZ ?{
+		.stack/cursor LDZ .stack/this LDZ2 #0100 ADD2 STA }
 	JMP2r
 
-@peek ( a* mask* -- v* )
-	.uxn/m2 LDZ ?/16
-	POP2 ;rom/mem ADD2 LDA #00 SWP JMP2r
+	&short ( -- v* )
+	/byte NIP /byte NIP SWP JMP2r
 
-	&16 ( a* mask* -- v* )
-	STH2
-	( lb ) STH2k ;rom/mem ADD2 LDA
-	( hb ) INC2r AND2r STH2r ;rom/mem ADD2 LDA JMP2r
+@stack/<select> ( op -- op )
+	;wst .&this STZ2
+	;rst .&that STZ2
+	DUP #40 AND ?{ !/<cursor> }
+	( except JMI and JSI ) DUP #9f AND ?{ !/<cursor> }
+	/<swap>
+	( >> )
 
-@dev/w ( hb lb p* -- )
-	.uxn/m2 LDZ ?/w16
-	NIP ROT POP !vm/deo
+	&<cursor> ( -- )
+	.&this LDZ2 #0100 ADD2 LDA .&cursor STZ
+	JMP2r
 
-	&w16 ( hb lb p* -- )
-	STH2
-	SWP STH2kr ;&buf ADD2 STA
-	STHr POPr INC !vm/deo
-
-@dev/r ( p* -- )
-	.uxn/m2 LDZ ?/r16
-	NIP vm/dei !push/byte
-
-	&r16 ( p* -- )
-	( hb ) DUP vm/dei push/byte
-	( lb ) INC2 #00ff AND2 ;&buf ADD2 LDA !push/byte
+@stack/<swap> ( -- )
+	.&this LDZ2 .&that LDZ2 .&this STZ2 .&that STZ2
+	JMP2r
 
 (
-@|Library )
+@|PC )
 
-@lib/imm ( opc -- opc )
-	DUP ?{ JMP2r }
-	DUP #20 EQU ?/op-jci
-	DUP #40 EQU ?/op-jmi
-	DUP #60 EQU ?/op-jsi
-	( | LITs )
-	.pc/addr LDZ2 #ffff peek push [ LIT2 00 -uxn/m2 ] LDZ INC !pc/<set-rel>
-
-	&op-jci ( -- )
-	pop/8 NIP ?/op-jmi
-	.pc/addr LDZ2k INC2 INC2 ROT STZ2
+@pc/<set> ( a* -- )
+	.pc STZ2
 	JMP2r
 
-	&op-jsi ( -- )
-	.pc/addr LDZ2 INC2 INC2 push/16
+@pc/<skip> ( n -- )
+	#00 SWP .pc LDZ2 ADD2 .pc STZ2
+	JMP2r
+
+@pc/rel ( a -- a* )
+	DUP #7f GTH #ff MUL SWP .pc LDZ2 ADD2 JMP2r
+
+@pc/<jump> ( a* -- )
+	.mode/short LDZ ?/<set>
+	NIP /rel !/<set>
+
+@vm/step ( -- op )
+	( OP:M[PC] PC+:1 ) .pc LDZ2 INC2k .pc STZ2 mem/peek
+	( 20 ) DUP #05 SFT #01 AND .mode/short STZ
+	( 80 ) DUP #07 SFT .mode/keep STZ
+	( 40 ) stack/<select>
+	( OP ) #00 OVR #1f AND DUP2 ADD2 ;op/lut ADD2 LDA2 JMP2
+
+(
+@|Immediates )
+
+@op/imm ( op -- op )
+	DUP #80 AND ?/lit
+	DUP #20 EQU ?/jci
+	DUP #40 EQU ?/jmi
+	DUP #60 EQU ?/jsi
+	JMP2r
+
+	&lit ( 80  M[PC]  PC+:1 )
+	.pc LDZ2 #ffff mem/load push [ LIT2 01 -mode/short ] LDZ ADD !pc/<skip>
+
+	&jci ( a' 20  [ a'? PC+:M[PC]" ] PC+:2 )
+	pop/byte NIP ?/jmi #02 !pc/<skip>
+
+	&jsi ( 60  .[PC+2]"  PC+:M[PC]" PC+:2 )
+	stack/<swap> .pc LDZ2 INC2 INC2 push/short stack/<swap>
 	( >> )
-	&op-jmi ( -- )
-	.pc/addr LDZ2 DUP2 #ffff peek/16 INC2 INC2 ADD2 !pc/<set-abs>
 
-@lib/inc pop INC2 !push
-	&pop pop POP2 JMP2r
-	&nip pop /pop !push
-	&swp pop pop SWP2 !/p2
-	&rot pop pop pop ROT2 ROT2 !/p3
-	&dup pop DUP2 !/p2
-	&ovr pop pop SWP2 OVR2
-	( >> ) &p3 push
-	( >> ) &p2 push !push
-	&cmp /host !push/byte
-	&alu /host !push
+	&jmi ( 40  PC+:M[PC]" PC+:2 )
+	.pc LDZ2 DUP2 #ffff mem/load2 INC2 INC2 ADD2 !pc/<set>
 
-	&host ( opc -- opc v* )
-	DUP #1f AND #20 ORA ,&opc STR
-	pop pop SWP2 [ &opc ADD2 ] JMP2r
-	&jmp pop !pc/<set>
-	&jcn pop pop/8 NIP [ ?pc/<set> POP2 ] JMP2r
-	&jsr pop .pc/addr LDZ2 .uxn/dst LDZ2 [ .uxn/src STZ2 push/16 ] !pc/<set>
-	&sth pop .uxn/dst LDZ2 .uxn/src STZ2 !push
-	&ldz pop/8 #00ff peek !push
-	&stz pop/8 pop SWP2 #00ff !poke
-	&ldr pop/8 NIP pc/rel #ffff peek !push
-	&str pop/8 pop SWP2 NIP pc/rel #ffff !poke
-	&lda pop/16 #ffff peek !push
-	&sta pop/16 pop SWP2 #ffff !poke
-	&dei pop/8 !dev/r
-	&deo pop/8 pop SWP2 !dev/w
-	&sft pop/8 pop SWP2 NIP SFT2 !push
+(
+@|Opcodes )
 
-@lib/lut [8
+@op
+	&inc (     a  01  a+1         ) pop INC2 !push
+	&pop (     a  02              ) pop POP2 JMP2r
+	&nip (   a b  03  b           ) pop pop POP2 !push
+	&swp (   a b  04  b a         ) pop pop SWP2 push !push
+	&rot ( a b c  05  b c a       ) pop pop pop SWP2 push SWP2 push !push
+	&dup (     a  06  a a         ) pop DUP2 push !push
+	&ovr (   a b  07  a b a       ) pop pop SWP2 OVR2 push push !push
+	&equ (   a b  08  a=b'        ) pop pop EQU2 !push/byte
+	&neq (   a b  09  a!b'        ) pop pop NEQ2 !push/byte
+	&gth (   a b  0a  a>b'        ) pop pop LTH2 !push/byte
+	&lth (   a b  0b  a<b'        ) pop pop GTH2 !push/byte
+	&jmp (     a  0c       PC+=:a ) pop !pc/<jump>
+	&jcn (  a' b  0d    a'?PC+=:b ) pop pop/byte NIP ?pc/<jump> POP2 JMP2r
+	&jsr (     a  0e  .PC" PC+=:a ) pop stack/<swap> .pc LDZ2 push/short stack/<swap> !pc/<jump>
+	&sth (     a  0f  .a          ) pop stack/<swap> push !stack/<swap>
+	&ldz (    a'  10  M[a']       ) pop/byte #00ff mem/load !push
+	&stz (  a b'  11  M[b']:a     ) pop/byte pop SWP2 #00ff !mem/store
+	&ldr (    a'  12  M[PC+=a']   ) pop/byte NIP pc/rel #ffff mem/load !push
+	&str (  a b'  13  M[PC+=b']:a ) pop/byte pop SWP2 NIP pc/rel #ffff !mem/store
+	&lda (    a"  14  M[a"]       ) pop/short #ffff mem/load !push
+	&sta (  a b"  15  M[b"]:a     ) pop/short pop SWP2 #ffff !mem/store
+	&dei (    a'  16  D[a']       ) pop/byte NIP dev/load !push
+	&deo (  a b'  17  D[b']:a     ) pop/byte NIP pop ROT !dev/store
+	&add (   a b  18  a+b         ) pop pop ADD2 !push
+	&sub (   a b  19  a-b         ) pop pop SWP2 SUB2 !push
+	&mul (   a b  1a  a×b         ) pop pop MUL2 !push
+	&div (   a b  1b  a÷b|0       ) pop pop SWP2 ORAk ?{ NIP2 !push } DIV2 !push
+	&and (   a b  1c  a&b         ) pop pop AND2 !push
+	&ora (   a b  1d  a|b         ) pop pop ORA2 !push
+	&eor (   a b  1e  a^b         ) pop pop EOR2 !push
+	&sft ( a hl'  1f  a>>l<<h     ) pop/byte NIP pop ROT STHk #0f AND SFT2 STHr #f0 AND SFT2 !push
+
+@op/lut [8
 	=&imm =&inc =&pop =&nip =&swp =&rot =&dup =&ovr
-	=&cmp =&cmp =&cmp =&cmp =&jmp =&jcn =&jsr =&sth
+	=&equ =&neq =&gth =&lth =&jmp =&jcn =&jsr =&sth
 	=&ldz =&stz =&ldr =&str =&lda =&sta =&dei =&deo
-	=&alu =&alu =&alu =&alu =&alu =&alu =&alu =&sft ]
+	=&add =&sub =&mul =&div =&and =&ora =&eor =&sft ]
 
 (
 @|Assets )
 
-@wst/buf ( data[0x100], ptr, kptr )
-	$102
+@wst ( data[0x100], ptr )
+	$101
 
-@rst/buf ( data[0x100], ptr, kptr )
-	$102
+@rst ( data[0x100], ptr )
+	$101
 
 @dev/buf $10 &console $2 &read $5 &type $e9
 
-@rom/mem $100 &reset
-
+@mem $100 &reset
