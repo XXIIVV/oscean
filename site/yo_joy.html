@@ -16,25 +16,25 @@
 <body>
 <header><a href="home.html"><img alt="XXIIVV" src="../media/icon/xxiivv_cursive.png" width="200"></a></header>
 <nav><ul><li><a href="assembly.html">assembly</a></li><li><a href="imperative.html">imperative</a></li><li><a href="concatenative.html" class="parent">concatenative</a></li><li><a href="rewriting.html">rewriting</a></li><li><a href="functional.html">functional</a></li><li><a href="neural_nets.html">neural nets</a></li><li><a href="graphical.html">graphical</a></li></ul><ul><li><a href="uxn.html">uxn</a></li><li><a href="rejoice.html">rejoice</a></li><li><a href="yo_joy.html" class="self">yo joy</a></li><li><a href="forth.html">forth</a></li><li><a href="postscript.html">postscript</a></li></ul><ul></ul></nav>
-<main><figure><img alt="The cloth is the record of the weaving" src="../media/diary/953.jpg"><figcaption>The cloth is the record of the weaving<span class="right">20Y07</span></figcaption></figure><h2>Yo-Joy is thermodynamically honest.</h2>
+<main><figure><img alt="Penelope" src="../media/diary/953.jpg"><figcaption>Penelope<span class="right">20Y07</span></figcaption></figure><h2>Yo-Joy is thermodynamically honest.</h2>
 
 <p>Yo-Joy is a <a href='reversible_computing.html'>reversible</a>, homoiconic <a href='concatenative.html'>concatenative</a> language. Every instruction has an inverse, a program can be run backward to undo
 its effects. Most reversible languages rely on machinery to recover past states that the program cannot observe. In Yo-Joy, the entire program and its state are accessible to the program itself, there is no garbage collection and the program keeps no history.</p>
 
-<iframe src="../etc/yojoyrepl/index.html" height='405'></iframe>
+<iframe src="../etc/yojoyrepl/index.html" height='425'></iframe>
 
-<p>The REPL prints a cell as <code>[a . b]</code> and a list as <code>[a b c]</code>. Each line of a program prints the stack it leaves behind, so splitting a program over several lines shows its steps. A program is a list of instructions ending in <code>0</code>, instructions are encoded as numbers. Yo-joy has 12 operations:</p>
+<p>The REPL prints a cell as <code>[a . b]</code> and a list as <code>[a b c]</code>. Each line of a program prints the stack it leaves behind, so splitting a program over several lines shows its steps. A program is a list of instructions ending in <code>0</code>, instructions are encoded as numbers. Yo-joy has the following primitives:</p>
 
 <pre>
-v         [0 . v]
 roll       1  ( .. n -- .. n )
 pair       2  ( a b -- [a . b] )
 add        3  ( a b -- a+b b )
 xor        4  ( x y &lt;&gt; x x^y )
-
 run        5  ( .. [P] -- P(..) [P] )
 try        6  ( .. [P] -- P(..) [P] 0 )
 body       7  ( w -- w [P] )
+
+<i>reserved   8 </i>
 
 if        [9 test result then else]
 loop      [10 from do loop until]
@@ -50,6 +50,14 @@ word      [12 . w]
 </pre>
 
 <h3>Primitives</h3>
+
+<p><b>roll(1)</b> moves a value through the stack by a signed index. A positive index brings the value at that depth to the top, a negative index sends the top value down. The index stays on the stack, so <code>~roll</code> reverses the roll. An index past the bottom of the stack wraps around.</p>
+
+<pre>
+a b c 2 roll     ->  b c a 2
+a b c -2 roll    ->  c a b -2
+b c a 2 ~roll    ->  a b c 2
+</pre>
 
 <p><b>pair(2)</b> joins two values into a cell, and <code>~pair</code> splits a cell and frees it.</p>
 
@@ -74,21 +82,6 @@ word      [12 . w]
 1 2 pair 1 2 pair xor     ->  [1 . 2] 0
 </pre>
 
-<p><b>roll(1)</b> moves a value through the stack by a signed index. A positive index brings the value at that depth to the top, a negative index sends the top value down. The index stays on the stack, so <code>~roll</code> reverses the roll. An index past the bottom of the stack wraps around.</p>
-
-<pre>
-a b c 2 roll     ->  b c a 2
-a b c -2 roll    ->  c a b -2
-b c a 2 ~roll    ->  a b c 2
-</pre>
-
-<p><b>dig[11]</b> is a roll whose index is written in the program, <code>k dig</code> becomes the cell <code>[11 . k]</code>, the index never touches the stack.</p>
-
-<pre>
-a b c 2 dig     ->  b c a
-a b c -2 dig    ->  c a b
-</pre>
-
 <p><b>run(5)</b> pops a quotation, executes it against the stack beneath, and pushes it back. While it runs the quotation cannot see itself. <code>~run</code> executes it backward.</p>
 
 <pre>
@@ -105,6 +98,20 @@ a b c -2 dig    ->  c a b
 5 [~6] 1 ~try         ->  5 [~6]
 </pre>
 
+<p><b>body(7)</b> takes a word and pushes a fresh copy of the quotation that defines it. The copy is an ordinary value and can be taken apart like any other, the definition itself is never shared. <code>~body</code> checks that the quotation on top is the body of the word under it, and frees it.</p>
+
+<pre>
+[inc] ~pair ~0 body       ->  [12 . k] [1 add ~1]
+[inc] ~pair ~0 [9] ~body  ->  stuck: bad literal
+</pre>
+
+<q>The hell happened here?<br>
+It hasn't happened yet.</q>
+
+<center>
+	<img src='../media/refs/loom.png'/>
+</center>
+
 <p><b>if[9]</b> takes four quotations, <i>test</i>, <i>result</i>, <i>then</i> and <i>else</i>. When ran forwards, the test picks the arm. After the arm has ran, the result must hold if <i>then</i> ran and fail if <i>else</i> ran. When ran backwards, the opposite happens: the result picks the arm, and the test checks it. If the two disagree, the if cannot be reversed and the program <a href='#stuck'>gets stuck</a> with <i>bad flow</i>. Unfortunately, the halting problem prevents this from being checked statically in all cases.</p>
 
 <pre>
@@ -119,16 +126,14 @@ a b c -2 dig    ->  c a b
 3 [~0] [] [1 add ~1] [~3] ~loop  ->  0
 </pre>
 
-<q>The hell happened here?<br>
-It hasn't happened yet.</q>
+<p><b>dig[11]</b> is a roll whose index is written in the program, <code>k dig</code> becomes the cell <code>[11 . k]</code>, the index never touches the stack.</p>
 
-<center>
-	<img src='../media/refs/loom.png'/>
-</center>
+<pre>
+a b c 2 dig     ->  b c a
+a b c -2 dig    ->  c a b
+</pre>
 
-<h3>Words</h3>
-
-<p>A word is a named quotation, <code>@name [..]</code> reads it once and each use of its name is the cell <code>[12 . name]</code>. Prefixed with <code>~</code>, a word runs backward like any instruction. A word can be used before its definition, so words can call each other. A new definition replaces the old one.</p>
+<p>A <b>word[12]</b> is a named quotation, <code>@name [..]</code> reads it once and each use of its name is the cell <code>[12 . name]</code>. Prefixed with <code>~</code>, a word runs backward like any instruction. A word can be used before its definition, so words can call each other. A new definition replaces the old one.</p>
 
 <pre>
 <b>@swap</b> <i>( a b -- b a )</i> [1 dig]
@@ -140,22 +145,17 @@ It hasn't happened yet.</q>
 40 down           ->  40
 </pre>
 
-<p><b>body(7)</b> takes a word and pushes a fresh copy of the quotation that defines it. The copy is an ordinary value and can be taken apart like any other, the definition itself is never shared. <code>~body</code> checks that the quotation on top is the body of the word under it, and frees it.</p>
-
-<pre>
-[inc] ~pair ~0 body       ->  [12 . k] [1 add ~1]
-[inc] ~pair ~0 [9] ~body  ->  stuck: bad literal
-</pre>
-
 <h3>Idioms</h3>
 
 <p>There is no <i>dup</i> and no <i>pop</i>, the familiar words like <i>swap</i> are built from the primitives.</p>
 
 <pre>
-7 0 xor                ->  7 7      <i>( copy )</i>
-3 4 1 dig              ->  4 3      <i>( swap )</i>
-5 1 add ~1             ->  6        <i>( increment )</i>
-5 0 1 dig ~add         ->  -5 5     <i>( negate )</i>
+12 34 ~34          ->  12    <i>( pop )</i>
+7 0 xor            ->  7 7   <i>( copy )</i>
+3 4 1 dig          ->  4 3   <i>( swap )</i>
+5 1 add ~1         ->  6     <i>( increment )</i>
+5 0 1 dig ~add     ->  -5 5  <i>( negate )</i>
+13 4 ~add          ->  9 4   <i>( subtract )</i>
 </pre>
 
 <p>To keep a result and give the inputs back, compute it, copy it into a zero, and run the computation backward.</p>
@@ -186,20 +186,7 @@ It hasn't happened yet.</q>
 
 <h3>Examples</h3>
 
-<p><b>Subtract?</b> <code>~add</code> takes the top value out of the one under it.</p>
-
-<pre>
-13 4 ~add      ->  9 4
-</pre>
-
-<p><b>Pop?</b> A known value is removed by its literal ran backward, an unknown one by merging it with a copy.</p>
-
-<pre>
-12 34 ~34     ->  12
-56 56 xor ~0  ->  56
-</pre>
-
-<p><b>Product?</b> Add <code>x</code> into a total <code>n</code> times. Ran backward, the same word takes the product away.</p>
+<p>To get the <b>product,</b> add <code>x</code> into a total <code>n</code> times. Ran backward, the same word takes the product away.</p>
 
 <pre>
 <b>@mul</b> <i>( x n -- x n x*n )</i> 
@@ -211,7 +198,7 @@ It hasn't happened yet.</q>
 6 7 42 ~mul    ->  6 7
 </pre>
 
-<p><b>Greater?</b> Count up from zero, the number met first is the smaller one. <code>gt?</code> is a pattern, it holds when <code>a</code> is greater than <code>b</code>, it works on positive numbers.</p>
+<p>To check if a value is <b>greater</b>, count up from zero, the number met first is the smaller one. <code>gt?</code> is a pattern, it holds when <code>a</code> is greater than <code>b</code>, it works on positive numbers.</p>
 
 <pre>
 <b>@gt?</b> <i>( a b -- a b )</i> 
@@ -222,7 +209,7 @@ It hasn't happened yet.</q>
 3 7 [gt?] [~1] [1] [0] if   ->  3 7 0
 </pre>
 
-<p><b>Max?</b> Copy the larger one, the inputs stay so the choice can be checked backward.</p>
+<p>To get the highest value of two, or <b>max</b>, copy the larger one, the inputs stay so the choice can be checked backward.</p>
 
 <pre>
 <b>@max</b> <i>( a b -- a b m )</i>
@@ -231,19 +218,7 @@ It hasn't happened yet.</q>
 3 7 max     ->  3 7 7
 </pre>
 
-<p><b>Odd/Even?</b> Two patterns calling each other, each takes one away and gives it back.</p>
-
-<pre>
-<b>@even?</b> <i>( n -- n )</i>
-	[[~0] [~0] [] [-1 add ~-1 odd? 1 add ~1] if]
-<b>@odd?</b> <i>( n -- n )</i>
-	[[~0] [~0] [0 ~1] [-1 add ~-1 even? 1 add ~1] if]
-
-4 [even?] [~1] [1] [0] if   ->  4 1
-7 [even?] [~1] [1] [0] if   ->  7 0
-</pre>
-
-<p><b>Length?</b> To get the length of a list count the rest of the list, add one, and put the cell back, an empty list has length 0.</p>
+<p>To get the <b>length</b> of a list count the rest of the list, add one, and put the cell back, an empty list has length 0.</p>
 
 <pre>
 <b>@length</b> <i>( L -- L n )</i> 
@@ -252,7 +227,7 @@ It hasn't happened yet.</q>
 [5 6 7] length   ->  [[0 . 5] [0 . 6] [0 . 7]] 3
 </pre>
 
-<p><b>Reverse?</b> Move each cell from one list onto another, every <code>~pair</code> frees the cell the next <code>pair</code> takes.</p>
+<p>To <b>reverse</b> a list, move each cell from one list onto another, every <code>~pair</code> frees the cell the next <code>pair</code> takes.</p>
 
 <pre>
 <b>@reverse</b> <i>( L -- L' )</i> 
