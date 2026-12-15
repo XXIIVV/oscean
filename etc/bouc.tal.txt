@@ -25,7 +25,7 @@
 |000
 
 	@path/buf $1 &buf+1 $7f &cap
-	@txt-token/buf $60 &cap
+	@txt-token/buf $5f &end $1
 	@directory/sel $1
 	@txt/file $2
 	@bookmark/page $2
@@ -52,7 +52,7 @@
 	( ) "XTE 20 "INK4 0a
 	( ) "A 20 "Firmware 0a
 	( ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( ) "30 20 "Oct 20 "2026 00
+	( ) "15 20 "Dec 20 "2026 00
 	( . ) 01
 	( - ) 56 =Varvara/version
 
@@ -288,7 +288,7 @@
 	( not folder ) DUP LIT "- NEQ
 	( not missing ) SWP LIT "! NEQ AND JMP2r
 
-@file/<draw> ( name* id* -- )
+@file/<draw> ( name* -- )
 	#05 !uf5/<draw-trim-color>
 
 (
@@ -354,7 +354,7 @@
 @|Txt )
 
 %pen/<pen-glyph> ( c -- ) {
-	#20 SUB #00 SWP ;uf5/widths ADD2 LDA #00 SWP .pen/x LDZ2 ADD2 .pen/x STZ2 }
+	uf5/glyph-width #00 SWP .pen/x LDZ2 ADD2 .pen/x STZ2 }
 
 @txt/<bind> ( path* -- )
 	;&on-button .Controller/vector DEO2
@@ -379,27 +379,26 @@
 	DUP #08 NEQ ?{ directory/<sleep> }
 	POP BRK
 
-@txt/<init> ( -- )
+@txt/<seek> ( page* -- )
+	DUP2 bookmark/<set>
+	txt-token/<reset>
 	.&file LDZ2 decstr/make-path .File/name DEO2
 	#0001 .File/length DEO2
-	JMP2r
-
-@txt/<prev-page> ( -- )
-	bookmark/get ORA ?{ JMP2r }
-	txt-token/<reset>
-	bookmark/<dec>
-	/<init>
-	bookmark/get /goto-page !/<draw-page>
-
-@txt/<prev-page-10> ( -- )
-	.bookmark/page LDZ2 #000a GTH2k ?{ POP2 POP2 !/<first-page> }
-	SUB2 DUP2 bookmark/<set>
-	/<init>
 	/goto-page !/<draw-page>
 
+@txt/<prev-page> ( -- )
+	bookmark/get ORAk ?{ POP2 JMP2r }
+	#0001 SUB2 !/<seek>
+
+@txt/<prev-page-10> ( -- )
+	bookmark/get #000a GTH2k ?{ POP2 POP2 #0000 !/<seek> }
+	SUB2 !/<seek>
+
 @txt/<next-page-10> ( -- )
-	.bookmark/page LDZ2 #000a ADD2 bookmark/<set>
-	#000a /goto-page !/<draw-page>
+	.File/success-lb DEI ?{ JMP2r }
+	bookmark/get #000a ADD2 bookmark/<set>
+	bookmark/<save>
+	#0009 /goto-page !/<draw-page>
 
 @txt/goto-page ( id* -- )
 	#0000 EQU2k ?{
@@ -413,7 +412,7 @@
 	#0018 .pen/x STZ2
 	[ LIT2 -&lines 00 ] txt-token/<pen>
 	&>s2
-		txt-token/read ?{ !/end }
+		txt-token/read ?{ POP2 JMP2r }
 		( | wrap )
 		txt-token/get-width .pen/x LDZ2 ADD2 ;window/right LTH2 ?{ /<pen-lb> }
 		NEQk ?{ POP2 JMP2r }
@@ -422,13 +421,8 @@
 		( | linebreak )
 		!/>s2
 
-@txt/<first-page> ( -- )
-	txt-token/<reset>
-	#0000 bookmark/<set>
-	/<init> !/<draw-page>
-
 @txt/<next-page> ( -- )
-	( | Clear )
+	.File/success-lb DEI ?{ JMP2r }
 	bookmark/<inc>
 	bookmark/<save>
 	( >> )
@@ -478,6 +472,7 @@
 		DUP [ LIT2 00 &ptr -&buf ] INCk ,&ptr STR
 		STZ2
 		DUP #20 GTH ?{ JMP2r }
+		,&ptr LDR .&end LTH ?{ JMP2r }
 		POP !/>s
 
 @txt-token/utf8-walk ( ztr -- ztr )
@@ -508,10 +503,10 @@
 	.&buf LIT2r 0000
 	&>wgw
 		LDZk DUP ?{ POP2 STH2r JMP2r }
-		#20 SUB #00 SWP ;uf5/widths ADD2 LDA LITr 00 STH
+		uf5/glyph-width LITr 00 STH
 		ADD2r /utf8-walk !/>wgw
 
-@header/<draw> ( bookmark left* right* -- )
+@header/<draw> ( bookmark right* left* -- )
 	( | Left )
 	#0018 DUP2 Screen/<set-pos>
 	uf2/<draw-trim>
@@ -542,10 +537,8 @@
 	.&page STZ2
 	JMP2r
 
-@bookmark/<dec> ( -- )
-	.&page LDZ2 #0001 SUB2 !/<set>
-
 @bookmark/<load> ( -- )
+	#0000 .&page STZ2
 	;&buf file/exists ?{ JMP2r }
 	;&buf .File2/name DEO2
 	#0002 .File2/length DEO2
@@ -630,14 +623,10 @@
 		INC2 !/>w
 
 @decstr/<push-num> ( short* -- )
-	[ LIT2r ff00 ]
-	&>read
-		#000a DIV2k STH2k MUL2 SUB2 STH2r INCr ORAk ?/>read
-	POP2
-	&>write
-		NIP #30 ADD /<push>
-		OVRr ADDr STHkr ?/>write
-	POP2r JMP2r
+	#000a DIV2k ORAk ?{
+		POP2 POP2 NIP LIT "0 ADD !/<push> }
+	DUP2 /<push-num>
+	MUL2 SUB2 NIP LIT "0 ADD !/<push>
 
 @decstr/<push> ( c -- )
 	#00 [ LIT2 &ptr =&buf ]
@@ -754,10 +743,14 @@
 	.Screen/x DEO2
 	JMP2r
 
+@uf5/glyph-width ( c -- w )
+	#20 SUB DUP #60 LTH ?{ POP #1f }
+	#00 SWP ;&widths ADD2 LDA JMP2r
+
 (
 @|Stdlib )
 
-@<draw-times> ( -cols auto addr* action* -- )
+@<draw-times> ( cols auto addr* action* -- )
 	STH2
 	.Screen/addr DEO2
 	.Screen/auto DEO
