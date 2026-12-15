@@ -4,30 +4,15 @@
 |b0 @File2/vector $2 &success $2 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
 |c0 @DateTime/year $2 &month $1 &day $1 &hour $1 &minute $1 &second $1 &dotw $1 &doty $2 &isdst $1
 |000f @logs/from
-|0015 @logs/to
 |8000 @workarea/len
-
-|000
-
-	@now $2
 
 |100
 
 @on-reset ( -> )
-	arvelie/get-now .now STZ2
+	#0001 .File2/length DEO2
 	now/<generate>
 	rss/<generate>
 	BRK
-
-%u8/mod ( a b -- res ) {
-	DIVk MUL SUB }
-
-%u8/dec ( v -- chr ) {
-	#0a u8/mod LIT "0 ADD }
-
-%u8/dec2 ( v -- xd dx ) {
-	( xy ) DUP #0a DIV u8/dec
-	( yx ) SWP u8/dec }
 
 %u16/mod ( a* b* -- a%b* ) {
 	DIV2k MUL2 SUB2 }
@@ -35,55 +20,54 @@
 (
 @|Html )
 
-%html/<lb> { ;ascii/line .File2/write DEO2 }
+@html/<lb> ( -- )
+	;ascii/line .File2/write DEO2
+	JMP2r
 
-%html/<ws> { ;ascii/space .File2/write DEO2 }
+@html/<ws> ( -- )
+	;ascii/space .File2/write DEO2
+	JMP2r
 
-%html/<comma> { ;ascii/comma .File2/write DEO2 }
+@html/<str> ( str* -- )
+	DUP2 str/tail OVR2 SUB2
+	( >> )
 
-%html/<str> ( addr* -- ) {
-	DUP2 str/tail OVR2 SUB2 html/<length> }
-
-%html/<length> ( src* length* -- ) {
+@html/<length> ( src* length* -- )
 	.File2/length DEO2
 	.File2/write DEO2
-	#0001 .File2/length DEO2 }
+	#0001 .File2/length DEO2
+	JMP2r
 
-%html/<attribute> ( body* attr* -- ) {
-	;ascii/space .File2/write DEO2
-	html/<str>
-	;ascii/equal .File2/write DEO2
-	[ LIT2r =ascii/quote LITr -File2/write ] DEO2kr
-	#0003 html/<length>
-	DEO2r }
-
-%html/<open> ( tag* -- ) {
+@html/<open> ( tag* -- )
 	;ascii/lt .File2/write DEO2
-	html/<str>
-	;ascii/gt .File2/write DEO2 }
+	( >> )
 
-%html/<open-id> ( class* tag* -- ) {
+	&<tag> ( tag* -- )
+	/<str>
+	;ascii/gt .File2/write DEO2
+	JMP2r
+
+@html/<close> ( tag* -- )
+	;ascii/lt #0002 /<length>
+	!/<tag>
+
+@html/<open-id> ( id* tag* -- )
 	;ascii/lt .File2/write DEO2
-	html/<str>
-	;dict/id html/<attribute>
-	;ascii/gt .File2/write DEO2 }
+	/<str>
+	;dict/id /<str>
+	#0003 /<length>
+	;dict/id-end !/<str>
 
-%html/<close> ( tag* -- ) {
-	;ascii/lt .File2/write DEO2
-	;ascii/slash .File2/write DEO2
-	html/<str>
-	;ascii/gt .File2/write DEO2 }
-
-%html/<auto> ( str* tag* -- ) {
-	DUP2 html/<open>
-	SWP2 html/<str>
-	html/<close> }
+@html/<auto> ( str* tag* -- )
+	DUP2 /<open>
+	SWP2 /<str>
+	!/<close>
 
 (
 @|Now )
 
 @now/<generate> ( -- )
-	[ LIT2 -logs/to -logs/from ]
+	arvelie/get-now POP INC LIT -logs/from
 	&>l
 		DUP /<parse-year>
 		INC GTHk ?/>l
@@ -91,31 +75,27 @@
 
 @now/<parse-year> ( arv-year -- )
 	DUP src-htm-path/make .File2/name DEO2
-	#0001 .File2/length DEO2
 	STHk src-log-path/<set-year>
 	( | parse head )
 	#fe src-log-path/<set-month>
-	;src-log-path/buf /<parse-head>
+	/<parse-head>
 	( | search for logs )
 	#1a
 	&>lp
 		#01 SUB DUP src-log-path/<set-month>
-		STHkr OVR ;src-log-path/buf /<parse-month>
+		STHkr OVR /<parse-month>
 		DUP ?/>lp
 	POP POPr JMP2r
 
-@now/<parse-head> ( year path* -- )
-	workarea/<load>
-	ORA ?{ JMP2r }
-	;workarea/buf html/<str>
-	JMP2r
+@now/<parse-head> ( -- )
+	workarea/load ?{ JMP2r }
+	;workarea/buf !html/<str>
 
-@now/<parse-month> ( year month path* -- )
-	workarea/<load>
-	ORA ?{ POP2 JMP2r }
+@now/<parse-month> ( year month -- )
+	workarea/load ?{ POP2 JMP2r }
 	( | h3 )
-	arvelie/make DUP2 ;tag/h3 html/<open-id>
-	DUP2 #0003 html/<length>
+	DUP2 arvelie/make DUP2 ;tag/h3 html/<open-id>
+	#0003 html/<length>
 	;tag/h3 html/<close>
 	html/<lb>
 	( | article )
@@ -123,23 +103,21 @@
 	html/<lb>
 	( | YYYY-MM-DD Title )
 	;tag/h2 html/<open>
-	( use arvelie/make ) arvelie/year-month-day year-month-day/make html/<str>
+	arvelie/year-month-day year-month-day/make html/<str>
 	html/<ws>
-	( title ) ;workarea/buf DUP2k str/next STH2k SWP2 INC2 SUB2 html/<length>
+	workarea/write-title
 	;tag/h2 html/<close>
 	( | body )
-	STH2r html/<str>
+	html/<str>
 	;tag/article html/<close>
 	html/<lb>
-	html/<lb>
-	JMP2r
+	!html/<lb>
 
 (
 @|RSS )
 
 @rss/<generate> ( -- )
 	;dict/rss-path .File2/name DEO2
-	#0001 .File2/length DEO2
 	;dict/xml-head html/<str>
 	html/<lb>
 	;dict/rss-version html/<str>
@@ -151,14 +129,13 @@
 	;dict/desc ;tag/description html/<auto>
 	html/<lb>
 	( | body )
-	[ LIT2 -logs/from -logs/to ]
+	LIT -logs/from #01 SUB arvelie/get-now POP
 	&>l
 		DUP /<parse-year>
 		#01 SUB NEQk ?/>l
-	POP /<parse-year>
+	POP2
 	;tag/channel html/<close>
-	;tag/rss html/<close>
-	JMP2r
+	;tag/rss !html/<close>
 
 @rss/<parse-year> ( arv-year -- )
 	STHk src-log-path/<set-year>
@@ -166,15 +143,14 @@
 	&>lp
 		#01 SUB
 		( | only past logs )
-		STHkr OVR arvelie/is-future ?{
+		STHkr OVR arvelie/get-now GTH2 ?{
 			DUP src-log-path/<set-month>
-			STHkr OVR ;src-log-path/buf /<parse-month> }
+			STHkr OVR /<parse-month> }
 		DUP ?/>lp
 	POP POPr JMP2r
 
-@rss/<parse-month> ( year month path* -- )
-	workarea/<load>
-	ORA ?{ POP2 JMP2r }
+@rss/<parse-month> ( year month -- )
+	workarea/load ?{ POP2 JMP2r }
 	;tag/item html/<open>
 	html/<lb>
 	( | link )
@@ -182,26 +158,27 @@
 	html/<lb>
 	( | date )
 	;tag/pubdate html/<open>
-	arvelie/make arvelie/year-month-day year-month-day/<emit>
-	html/<ws>
+	arvelie/year-month-day year-month-day/<emit>
 	;dict/midnight html/<str>
 	;tag/pubdate html/<close>
 	html/<lb>
 	( | title )
 	;tag/title html/<open>
-	;workarea/buf DUP2k str/next STH2k SWP2 INC2 SUB2 html/<length>
+	;tag/cdata-a html/<str>
+	workarea/write-title
+	;tag/cdata-b html/<str>
 	;tag/title html/<close>
 	html/<lb>
+	( | description )
 	;tag/description html/<open>
 	;tag/cdata-a html/<str>
-	STH2r html/<str>
+	html/<str>
 	;tag/cdata-b html/<str>
 	;tag/description html/<close>
 	html/<lb>
 	;tag/item html/<close>
 	html/<lb>
-	html/<lb>
-	JMP2r
+	!html/<lb>
 
 (
 @|Buffers )
@@ -216,30 +193,30 @@
 
 	&buf "src/logs/ &y $2 &m $1 ".htm 00
 
-@src-htm-path/make ( arv-year -- )
-	#00 SWP #07d6 ADD2 u16/chr4 ,&ab STR2
-	,&cd STR2
+@src-htm-path/make ( arv-year -- path* )
+	#06 ADD u8/dec2 ,&y STR2
 	;&buf JMP2r
 
-	&buf "src/htm/ &ab $2 &cd $2 ".htm 00
+	&buf "src/htm/20 &y $2 ".htm 00
 
-@site-htm-path/make ( arv-year month -- )
+@site-htm-path/make ( arv-year month -- url* )
 	LIT "A ADD ,&m STR
 	DUP u8/dec2 ,&y STR2
-	#00 SWP #07d6 ADD2 u16/chr4 ,&ab STR2
-	,&cd STR2
+	#06 ADD u8/dec2 ,&yy STR2
 	;&buf JMP2r
 
-	&buf "https://wiki.xxiivv.com/site/ &ab $2 &cd $2 ".html#
-	&y "33
-	&m "J 00
+	&buf "https://wiki.xxiivv.com/site/20 &yy $2 ".html# &y $2 &m $1 00
 
-@workarea/<load> ( path* -- succ* )
-	.File1/name DEO2
+@workarea/load ( -- t )
+	;src-log-path/buf .File1/name DEO2
 	;&len .File1/length DEO2
 	;&buf .File1/read DEO2
 	.File1/success DEI2 DUP2 ;&buf ADD2 #0000 SWP2 STA2
-	JMP2r
+	ORA JMP2r
+
+@workarea/write-title ( -- body* )
+	;&buf DUP2k str/next STH2k SWP2 INC2 SUB2 html/<length>
+	STH2r JMP2r
 
 (
 @|Date )
@@ -248,36 +225,23 @@
 	( y ) .DateTime/year DEI2 #07d6 SUB2 NIP
 	( m ) .DateTime/doty DEI2 #000e DIV2 NIP JMP2r
 
-@arvelie/is-future ( ayear amonth -- t )
-	.now LDZ2 GTH2 JMP2r
-
 @arvelie/make ( ayear amonth -- str* )
 	LIT "A ADD ,&m STR
 	u8/dec2 ,&y STR2
 	;&buf JMP2r
-	&buf &y $2 &m $1 "00 00
 
-@arvelie/get-year ( date* -- year* )
-	dec/parse #07d6 ADD2 JMP2r
+	&buf &y $2 &m $1
 
-@arvelie/get-month ( char -- res )
-	DUP LIT "+ NEQ ?{ POP #1a JMP2r }
-	[ LIT "A ] SUB JMP2r
-
-@arvelie/get-doty ( date* -- doty* )
-	INC2 INC2 LDAk /get-month STH
-	INC2 dec/parse #00 STHr #000e MUL2 ADD2 JMP2r
-
-@arvelie/year-month-day ( date* -- year* month day )
-	DUP2 /get-doty SWP2 /get-year !doty-year/year-month-day
+@arvelie/year-month-day ( ayear amonth -- year* month day )
+	#00 SWP #000e MUL2 ROT #00 SWP #07d6 ADD2 !doty-year/year-month-day
 
 @year-month-day/make ( y* m d -- str* )
 	( xd ) u8/dec2 ,&d STR2
 	( xm ) INC u8/dec2 ,&m STR2
-	u16/chr4 ,&ab STR2
-	,&cd STR2
+	( xy ) #07d0 SUB2 NIP u8/dec2 ,&y STR2
 	;&buf JMP2r
-	&buf &ab $2 &cd $2 "- &m $2 "- &d $2 00
+
+	&buf "20 &y $2 "- &m $2 "- &d $2 00
 
 @year-month-day/dotw ( year* m d -- dotw )
 	OVR #01 GTH ?{
@@ -294,8 +258,7 @@
 
 @year-month-day/<emit> ( year* month day -- )
 	OVR2 OVR2 /dotw dotw/make html/<str>
-	html/<comma>
-	html/<ws>
+	;ascii/comma #0002 html/<length>
 	#00 SWP dec/<emit>
 	html/<ws>
 	month/make html/<str>
@@ -310,40 +273,29 @@
 	&lut [ 1f 1c 1f 1e 1f 1e 1f 1f 1e 1f 1e 1f ]
 
 @year/is-leap ( year* -- bool )
-	DUP2 #0190 u16/mod #0000 EQU2 ?{
-		DUP2 #0064 u16/mod #0000 EQU2 ?{
-			#0003 AND2 #0000 EQU2 JMP2r }
-		POP2 #00 JMP2r }
-	POP2 #01 JMP2r
+	DUP2 #0064 u16/mod ORA ?{ #0064 DIV2 }
+	NIP #03 AND #00 EQU JMP2r
 
 @doty-year/year-month-day ( doty* year* -- year* month day )
-	,&year STR2
-	STH2
-	#0c00
-	&>l2
-		DUP [ LIT2 &year $2 ] ROT year-month/days #00 SWP DUP2 STH2kr GTH2 ?/skip2
-		STH2k SUB2r !/continue2
-		&skip2 POP2 !{
-		&continue2 POP2 INC GTHk ?/>l2 }
-	NIP STHr POPr INC ,&year LDR2 SWP2 JMP2r
+	,&y STR2
+	#00
+	&>l
+		DUP [ LIT2 &y $2 ] ROT year-month/days #00 SWP ROT STH
+		LTH2k ?{ SUB2 STHr INC !/>l }
+	POP2 NIP INC STHr SWP ,&y LDR2 SWP2 JMP2r
 
-@dotw/make ( dotw -- )
+@dotw/make ( dotw -- str* )
 	#00 SWP #20 SFT2 ;&lut ADD2 JMP2r
 
 	&lut [
 	"Sun 00 "Mon 00 "Tue 00 "Wed 00 "Thu 00 "Fri 00 "Sat 00 ]
 
-@month/make ( month -- )
+@month/make ( month -- str* )
 	#00 SWP #20 SFT2 ;&lut ADD2 JMP2r
 
 	&lut [
 	"Jan 00 "Feb 00 "Mar 00 "Apr 00 "May 00 "Jun 00 "Jul 00 "Aug 00
 	"Sep 00 "Oct 00 "Nov 00 "Dec 00 ]
-
-@dec/parse ( str* -- dec* )
-	LDA2
-	( a ) [ LIT "0 ] SUB SWP
-	( b ) [ LIT "0 ] SUB #0a MUL ADD #00 SWP JMP2r
 
 @dec/<emit> ( short* -- )
 	[ LIT2r ff00 ]
@@ -360,31 +312,17 @@
 (
 @|Stdlib )
 
-@str/<print> ( str* -- )
-	LDAk DUP ?{ POP POP2 JMP2r }
-	#18 DEO
-	INC2 !/<print>
-
-@str/<print-line> ( str* -- )
-	LDAk DUP #1f GTH ?{ POP POP2 JMP2r }
-	#18 DEO
-	INC2 !/<print-line>
+@u8/dec2 ( v -- xd dx )
+	#0a DIVk STHk MUL SUB STHr SWP [ LIT2 "00 ] ADD2 JMP2r
 
 @str/next ( str* -- next* )
-	&>wn
-		LDAk #20 LTH ?{ INC2 !/>wn }
-	INC2 JMP2r
+	INC2k SWP2 LDA #1f GTH ?str/next
+	JMP2r
 
 @str/tail ( str* -- end* )
-	&>w2
+	&>wt
 		LDAk ?{ JMP2r }
-		INC2 !/>w2
-
-@u16/chr4 ( short* -- a b c d )
-	( a ) DUP2 #03e8 DIV2 u8/dec [ STH POP ]
-	( b ) DUP2 #0064 DIV2 u8/dec [ STH POP ]
-	( c ) DUP2 #000a DIV2 u8/dec [ STH POP ]
-	( d ) #000a /mod u8/dec [ STH POP ] STH2r STH2r JMP2r
+		INC2 !/>wt
 
 (
 @|Assets )
@@ -393,20 +331,19 @@
 	&rss-version "<rss 20 "version="2.0"> 00
 	&title "XXIIVV 00
 	&desc "Journal 20 "Logs 00
-	&midnight "12:00:00 20 "-0000 00
+	&midnight 20 "12:00:00 20 "-0000 00
 	&rss-path "links/log.xml 00
-	&id "id 00
+	&id 20 "id=" 00
+	&id-end ""> 00
 
 @path/url "https://wiki.xxiivv.com/ 00
 
-@ascii/space 20
+@ascii/comma ",
+	&space 20
 	&line 0a
 	&lt "<
-	&gt ">
-	&equal "=
-	&quote ""
 	&slash "/
-	&comma ",
+	&gt ">
 
 @tag/title "title 00
 	&h2 "h2 00
