@@ -1,8 +1,7 @@
 ( 54K . Subversive )
 
-|00 @System/vector $2 &expansion $2 &wst $1 &rst $1 &metadata $2 &r $2 &g $2 &b $2 &debug $1 &state $1
 |a0 @File/vector $2 &success $2 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
-|15 @YEAR
+|c0 @DateTime/year $2
 
 |100
 
@@ -10,51 +9,14 @@
 	diaries/<build>
 	BRK
 
-(
-@|Framework )
-
 %u16/mod ( a* b* -- a%b* ) {
 	DIV2k MUL2 SUB2 }
 
-%<lb> ( -- ) {
+%xml/<lb> ( -- ) {
 	#0a18 DEO }
 
-%<ws> ( -- ) {
+%xml/<ws> ( -- ) {
 	#2018 DEO }
-
-%<t> ( tag* -- ) {
-	LIT2 "< 18 DEO
-	str/<print>
-	LIT2 "> 18 DEO }
-
-%</t> ( tag* -- ) {
-	LIT2 "< 18 DEO
-	LIT2 "/ 18 DEO
-	str/<print>
-	LIT2 "> 18 DEO }
-
-%<img> ( jpg* -- ) {
-	LIT2 "< 18 DEO
-	;tag/img str/<print>
-	<ws>
-	;tag/src str/<print>
-	LIT2 "= 18 DEO
-	LIT2 "" 18 DEO
-	;path/url str/<print>
-	;path/diary str/<print>
-	str/<print>
-	;path/ext-jpg str/<print>
-	LIT2 "" 18 DEO
-	LIT2 "/ 18 DEO
-	LIT2 "> 18 DEO }
-
-%<wrap> ( tag* str* -- ) {
-	OVR2 <t>
-	str/<print>
-	</t> }
-
-(
-@|Diary )
 
 %log/has-no-picture ( log* -- log* t ) {
 	DUP2 #0006 ADD2 ;dict/no-picture str/cmp3 }
@@ -62,56 +24,89 @@
 %log/is-muted ( log* -- log* t ) {
 	DUP2 #0005 ADD2 LDA LIT ". EQU }
 
-@log/<emit> ( log* -- log* )
-	;tag/item <t>
+(
+@|Xml )
+
+@xml/<open> ( tag* -- )
+	LIT2 "< 18 DEO
+	( >> )
+
+	&<tag> ( tag* -- )
+	str/<print>
+	LIT2 "> 18 DEO
+	JMP2r
+
+@xml/<close> ( tag* -- )
+	LIT2 "< 18 DEO
+	LIT2 "/ 18 DEO
+	!/<tag>
+
+@xml/<wrap> ( tag* str* -- )
+	OVR2 /<open>
+	str/<print>
+	!/<close>
+
+@xml/<cdata> ( str* -- )
+	;tag/cdata-a str/<print>
+	str/<print>
+	;tag/cdata-b !str/<print>
+
+(
+@|Diary )
+
+@log/<emit> ( log* -- )
+	;tag/item xml/<open>
 	( | title )
-	;tag/title OVR2 #000a ADD2 str/next <wrap>
+	;tag/title xml/<open>
+	DUP2 #000a ADD2 str/next xml/<cdata>
+	;tag/title xml/<close>
 	( | link )
-	;tag/link <t>
+	;tag/link xml/<open>
 	;path/url str/<print>
 	;path/site str/<print>
 	DUP2 #000a ADD2 str/<print-url>
 	;path/ext-html str/<print>
-	;tag/link </t>
+	;tag/link xml/<close>
 	( | description )
-	;tag/description <t>
+	;tag/description xml/<open>
 	;tag/cdata-a str/<print>
-	DUP2 #0006 ADD2 <img>
+	;dict/img-src str/<print>
+	;path/url str/<print>
+	;path/diary str/<print>
+	DUP2 #0006 ADD2 str/<print>
+	;path/ext-jpg str/<print>
 	;tag/cdata-b str/<print>
-	;tag/description </t>
+	;tag/description xml/<close>
 	( | pubdate )
-	;tag/pubdate <t>
-	DUP2 arvelie/year-month-day year-month-day/<print>
-	<ws>
+	;tag/pubdate xml/<open>
+	arvelie/year-month-day year-month-day/<print>
 	;dict/midnight str/<print>
-	;tag/pubdate </t>
-	;tag/item </t>
-	<lb>
+	;tag/pubdate xml/<close>
+	;tag/item xml/<close>
+	xml/<lb>
 	JMP2r
 
 @diaries/<build> ( -- )
 	;dict/xml-head str/<print-ln>
 	;dict/rss-version str/<print-ln>
-	;tag/channel <t>
-	<lb>
-	;tag/title ;dict/title <wrap>
-	;tag/link ;path/url <wrap>
-	;tag/description ;dict/desc <wrap>
-	<lb>
+	;tag/channel xml/<open>
+	xml/<lb>
+	;tag/title ;dict/title xml/<wrap>
+	;tag/link ;path/url xml/<wrap>
+	;tag/description ;dict/desc xml/<wrap>
+	xml/<lb>
 	/<parse>
-	;tag/channel </t>
-	;tag/rss </t>
-	JMP2r
+	;tag/channel xml/<close>
+	;tag/rss !xml/<close>
 
 @diaries/<parse> ( -- )
-	.YEAR
-	&>l-pages
+	.DateTime/year DEI2 #07d5 SUB2 NIP
+	&>l
 		#01 SUB DUP path-table-diary/make workarea/make
-		( linecap ) ;workarea/buf #0a00 str/<swap-char>
-		&>l-logs
-			log/has-no-picture ?{ log/is-muted ?{ log/<emit> } }
-			str/cap GTH2k ?/>l-logs
-		POP2 POP2 DUP ?/>l-pages
+		&>w
+			log/is-muted ?{ log/has-no-picture ?{ DUP2 log/<emit> } }
+			str/next-line GTH2k ?/>w
+		POP2 POP2 DUP ?/>l
 	POP JMP2r
 
 (
@@ -134,11 +129,11 @@
 @year-month-day/<print> ( year* month day -- )
 	OVR2 OVR2 /dotw dotw/<print>
 	LIT2 ", 18 DEO
-	<ws>
+	xml/<ws>
 	#00 SWP dec/<print>
-	<ws>
+	xml/<ws>
 	month/<print>
-	<ws> !dec/<print>
+	xml/<ws> !dec/<print>
 
 @year-month-day/dotw ( year* m d -- dotw )
 	OVR #01 GTH ?{
@@ -162,22 +157,16 @@
 	&lut [ 1f 1c 1f 1e 1f 1e 1f 1f 1e 1f 1e 1f ]
 
 @year/is-leap ( year* -- bool )
-	DUP2 #0190 u16/mod #0000 EQU2 ?/leap
-	DUP2 #0064 u16/mod #0000 EQU2 ?/not-leap
-	#0003 AND2 #0000 EQU2 JMP2r
-	&not-leap POP2 #00 JMP2r
-	&leap POP2 #01 JMP2r
+	DUP2 #0064 u16/mod ORA ?{ #0064 DIV2 }
+	NIP #03 AND #00 EQU JMP2r
 
 @doty-year/year-month-day ( doty* year* -- year* month day )
-	,&year STR2
-	STH2
-	#0c00
-	&>l2
-		DUP [ LIT2 &year $2 ] ROT year-month/days #00 SWP DUP2 STH2kr GTH2 ?/skip2
-		STH2k SUB2r !/continue2
-		&skip2 POP2 !{
-		&continue2 POP2 INC GTHk ?/>l2 }
-	NIP STHr POPr INC ,&year LDR2 SWP2 JMP2r
+	,&y STR2
+	#00
+	&>l
+		DUP [ LIT2 &y $2 ] ROT year-month/days #00 SWP ROT STH
+		LTH2k ?{ SUB2 STHr INC !/>l }
+	POP2 NIP INC STHr SWP ,&y LDR2 SWP2 JMP2r
 
 @dotw/<print> ( dotw -- )
 	#00 SWP #20 SFT2 ;&lut ADD2 !str/<print>
@@ -196,8 +185,7 @@
 @|Utils )
 
 @path-table-diary/make ( id -- path* )
-	( x0 ) DUP #0a DIV LIT "0 ADD SWP
-	( 0x ) #0a DIVk MUL SUB LIT "0 ADD ,&id STR2
+	#0a DIVk STHk MUL SUB STHr SWP [ LIT2 "00 ] ADD2 ,&id STR2
 	;&res JMP2r
 
 	&res "src/logs/ &id $2 ".tsv 00
@@ -206,8 +194,8 @@
 	.File/name DEO2
 	#0000 ;&buf SUB2 .File/length DEO2
 	;&buf .File/read DEO2
-	( clip ) #0000 ;&buf .File/success DEI2 ADD2 STA2
-	( range ) ;&buf .File/success DEI2 ADD2 ;&buf JMP2r
+	;&buf .File/success DEI2 ADD2 #0000 OVR2 STA2
+	;&buf JMP2r
 
 (
 @|Stdlib )
@@ -229,7 +217,7 @@
 
 @str/<print-ln> ( str* -- )
 	/<print>
-	<lb>
+	xml/<lb>
 	JMP2r
 
 @str/<print> ( str* -- )
@@ -252,23 +240,13 @@
 	LDA2r LDA2 STH2r EQU2 JMP2r
 
 @str/next ( str* -- next* )
-	&>wn
-		LDAk #20 LTH ?{ INC2 !/>wn }
-	INC2 JMP2r
+	INC2k SWP2 LDA #1f GTH ?str/next
+	JMP2r
 
-@str/<swap-char> ( str* a b -- )
-	,&b STR
-	,&a STR
-	&>wsc
-		LDAk [ LIT &a $1 ] NEQ ?{
-			STH2k [ LIT &b $1 ] STH2r STA }
-		INC2 LDAk ?/>wsc
-	POP2 JMP2r
-
-@str/cap ( str* -- end* )
-	&>wc
-		LDAk ?{ INC2 JMP2r }
-		INC2 !/>wc
+@str/next-line ( str* -- next* )
+	INC2k SWP2 LDA #0a NEQk ?{ POP2 JMP2r }
+	POP ?str/next-line
+	JMP2r
 
 (
 @|Assets )
@@ -278,12 +256,13 @@
 	&title "XXIIVV 00
 	&desc "Journal 20 "Images 00
 	&no-picture "000 00
-	&midnight "12:00:00 20 "-0000 00
+	&midnight 20 "12:00:00 20 "-0000 00
+	&img-src "<img 20 "src=" 00
 
 @path/url "https://wiki.xxiivv.com/ 00
 	&diary "media/diary/ 00
 	&site "site/ 00
-	&ext-jpg ".jpg 00
+	&ext-jpg ".jpg"/> 00
 	&ext-html ".html 00
 
 @tag/channel "channel 00
@@ -291,8 +270,6 @@
 	&link "link 00
 	&description "description 00
 	&item "item 00
-	&img "img 00
-	&src "src 00
 	&rss "rss 00
 	&pubdate "pubDate 00
 	&cdata-a "<![CDATA[ 00
