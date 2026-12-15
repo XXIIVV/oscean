@@ -136,6 +136,7 @@ function Repl(rom, keyword)
 				e.preventDefault()
 				this.editor_el.value = value.slice(0, selectionStart) + "\t" + value.slice(selectionEnd)
 				this.editor_el.setSelectionRange(selectionStart+1, selectionStart+1)
+				this.schedule()
 			}
 			else if (e.ctrlKey && e.key === 'Enter'){
 				e.preventDefault()
@@ -145,11 +146,10 @@ function Repl(rom, keyword)
 				e.preventDefault()
 				this.live = !this.live
 				console.log(this.live == 0 ? "Idle" : "Live")
+				this.schedule()
 			}
 		})
-		this.editor_el.addEventListener("keyup", (e) => {
-			if (this.live) this.run()
-		})
+		this.editor_el.addEventListener("input", this.schedule)
 		this.run_el.addEventListener("click", this.run)
 		this.run_el.value = keyword
 		document.body.className = "active"
@@ -193,6 +193,26 @@ function Repl(rom, keyword)
 		console.log(str)
 	}
 
+	this.schedule = () => {
+		if(!this.live) return
+		clearTimeout(this.timer)
+		this.timer = setTimeout(() => {
+			if(balanced(this.editor_el.value)) this.run()
+		}, 150)
+	}
+
+	function balanced(s) {
+		let depth = 0, comment = 0
+		for(const c of s) {
+			if(c == '(') comment++
+			else if(c == ')') { if(!comment--) return false }
+			else if(comment) continue
+			else if(c == '[') depth++
+			else if(c == ']' && !depth--) return false
+		}
+		return !depth && !comment
+	}
+
 	this.popup = (text) => {
 		const popup = window.open('', 'Popup', 'width=400,height=300')
 		popup.document.body.innerHTML = `<pre>${text}</pre>`
@@ -208,13 +228,20 @@ function Repl(rom, keyword)
 		const encoder = new TextEncoder();
 		const queryBytes = encoder.encode(query);
 		const emu = new Emu();
+		if(this.live) emu.uxn.limit = 0x400000;
 		emu.uxn.dev[0x17] = 1;
 		emu.uxn.load(rom).eval(0x0100);
 		for (let i = 0; i < queryBytes.length; i++) 
 			emu.console.input(queryBytes[i], 1);
 		emu.console.input(0x00, 4);
-		if(this.live && emu.uxn.dev[0x0f] != 0x80)
-			return
+		if(this.live) {
+			if(emu.uxn.exhausted) {
+				this.result_el.textContent = `Too long, press ${keyword}.`
+				return
+			}
+			if(emu.console.stderr_body.includes("parse error"))
+				return
+		}
 		const segments = mojibake(emu.console.stderr_body.trim()).split('\n');
 		if(segments.length > 50)
 			this.logs_el.textContent = "..\n" + segments.slice(-50).join('\n');
@@ -238,7 +265,7 @@ function Repl(rom, keyword)
 	}
 	
 	this.emit = (res) => {
-		if(res.includes('\n')) {
+		if(res.includes('\n') && !this.live) {
 			this.popup(res)
 			this.result_el.textContent = "Result in new window"
 		} else

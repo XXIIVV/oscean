@@ -85,12 +85,16 @@ function Uxn(emu) {
 
 	this.init = () => { pc[0] = 0x100; return this }
 
+	this.limit = 0x10000000
+	this.exhausted = 0
+
 	this.eval = (at) => {
-		let steps = 0x10000000
+		let steps = this.limit
 		pc[0] = at
 		while(this.step())
 			if(--steps == 0) {
 				emu.console.error_string("\nUxn is exhausted.")
+				this.exhausted = 1
 				break
 			}
 	}
