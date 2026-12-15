@@ -157,14 +157,14 @@ examples.church=`( Numbers are quotations that runs a program n times )
 	0 [1 add ~1] 2 dig run swap ~[1 add ~1] swap]
 
 @plus ( M N -- M M+N ) [
-	[1 dig ~0] [] []
+	[1 dig ~0] [1 dig ~0] []
 	[swap ~pair -2 dig copy -3 dig swap pair plus -2 dig pair swap] if]
 
 @times ( M N -- M N M*N )
 	[0 times']
 
 @times' ( M N P -- M N P' ) [
-	[2 dig ~0] [] []
+	[2 dig ~0] [2 dig ~0] []
 	[2 dig ~pair -3 dig -3 dig plus times' 3 dig 3 dig pair -2 dig] if]
 
 @copy [0 xor]
@@ -184,11 +184,11 @@ examples.sierpinski=`( Sierpinski's Triangle
 @step ( L -- L' ) [
 	0 swap row swap ~0]
 @row ( p L -- p L' ) [
-	[~0] [] [] [~pair row -2 dig xor 2 dig pair] if]
+	[~0] [~0] [] [~pair row -2 dig xor 2 dig pair] if]
 @start ( -- L ) [
 	[1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] atoms]
 @atoms ( L -- L' ) [
-	[~0] [] [] [~pair atoms swap ~pair swap ~0 swap pair] if]
+	[~0] [~0] [] [~pair atoms swap ~pair swap ~0 swap pair] if]
 @swap ( a b -- b a ) [1 dig]
 
 start 
@@ -200,8 +200,8 @@ examples.metacircular=`( eval is defined by using three main functions called ev
   has a result column needed by the evaluator to run backward. )
 
 @eval ( S P -- S' P ) [
-  [~0]     []      []
-  [[atom?] []      [run]
+  [~0]     [~0]    []
+  [[atom?] [atom?] [run]
                    [evpair run ~evpair] if] if]
 
 @evpair ( [x . r] -- [X . [r eval ~r]] ) [
@@ -220,10 +220,10 @@ examples.metacircular=`( eval is defined by using three main functions called ev
 @evcell ( x -- X ) [
   [CALL head?]    [IF block?]    [evword IF block]
   [[UNCALL head?] [UNIF block?]  [evword UNIF block]
-  [[IF head?]     []             [evcon]
-  [[UNIF head?]   []             [evcon]
-  [[LOOP head?]   []             [evcon]
-  [[UNLOOP head?] []             [evcon]
+  [[IF head?]     [IF head?]     [evcon]
+  [[UNIF head?]   [UNIF head?]   [evcon]
+  [[LOOP head?]   [LOOP head?]   [evcon]
+  [[UNLOOP head?] [UNLOOP head?] [evcon]
                                  [] if] if] if] if] if] if]
 
 ( head? and block? are defined below. )
@@ -232,10 +232,7 @@ examples.metacircular=`( eval is defined by using three main functions called ev
   ~pair evlis pair]
 
 @evlis ( L -- L' ) [
-  [~0] [] [] [~pair evlis swap evfield cons] if]
-
-@evfield ( q -- Q ) [
-  [~0] [] [] [evquo] if]
+  [~0] [~0] [] [~pair evlis swap evquo cons] if]
 
 @evquo ( q -- [q eval ~q] ) [
   copy unlit 0 pair EVAL cons swap lit cons]
@@ -266,10 +263,10 @@ examples.metacircular=`( eval is defined by using three main functions called ev
 @|Utils )
 
 @atom? ( x -- x ) [
-  [~pair pair] [] [0 ~1] [] if]
+  [~pair pair] [~pair pair] [0 ~1] [] if]
 @atomic? ( X -- X ) [
-  [~pair pair] [] [[CALL head?] [] [] [UNCALL head?] if]
-                  [] if]
+  [~pair pair] [~pair pair] [[CALL head?] [CALL head?] [] [UNCALL head?] if]
+                            [] if]
 @head? ( [h . t] h -- [h . t] ) [
   swap ~pair swap 2 dig xor ~0 swap pair]
 @block? ( X h -- X ) [
