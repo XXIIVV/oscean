@@ -616,8 +616,25 @@ stack pointer byte value.</p>
 	#abcd DUP2 
 	.System/wst DEI #05 EQU ?{
 		#01 .System/debug DEO }
+	POP2 POP2
 	BRK
-</pre><h2>Uxnlin is an optimizer for Uxntal.</h2>
+</pre>
+
+<p>Calling a <b>function pointer</b> with <kbd>JSR2</kbd> or <kbd>JMP2</kbd> hides the stack effect. To resolve these, Uxnbal supports an inline call effect placed right before the call:</p>
+
+<pre>
+<b>@fold</b> <i>( a b fn* -- c )</i>
+	JSR2 JMP2r
+</pre>
+<pre style='margin-top:-29px'>Working-stack imbalance of 1</pre>
+
+<p>The pointer is not part of the effect, since the call consumes it. Return-stack items follow a <kbd>.</kbd> and a trailing <kbd>*</kbd> marks a short, as in any stack effect. The effect applies to the very next token, which has to be a call, and can precede a <kbd>JMP2</kbd> tail call as well. Without it, the callee's effect is lost:</p>
+
+<pre>
+<b>@fold</b> <i>( a b fn* -- c )</i>
+	<i>( a b &lt;&gt; c )</i> JSR2 JMP2r
+</pre>
+<h2>Uxnlin is an optimizer for Uxntal.</h2>
 
 <p>It finds known patterns in <a href='uxntal.html'>Uxntal(54K)</a> programs that can be optimized, or that are unsafe.</p>
 
