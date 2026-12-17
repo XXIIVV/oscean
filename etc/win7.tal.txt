@@ -189,7 +189,7 @@
 	( | is active )
 	INC DUP ?{
 		( | is complete )
-		/<reload>
+		directory/<deselect>
 		window/<reqdraw-all> }
 	,&timer STR !window/<bind-screen>
 
@@ -653,6 +653,15 @@
 			LDA2k /<push> }
 		INC2 INC2 !/>lpa
 
+@sel/<pick-prefix> ( prefix* -- )
+	LDAk ?{ POP2 !/<reset> }
+	,&p STR2
+	directory/get-bounds
+	&>lpp
+		GTH2k ?{ POP2 POP2 JMP2r }
+		LDA2k [ LIT2 &p $2 ] str/is-prefix ?{ INC2 INC2 !/>lpp }
+	NIP2 ;directory/buf SUB2 #01 SFT2 !directory/<set>
+
 @sel/get-path ( -- path* )
 	decstr/<reset>
 	;path/buf decstr/<push-str>
@@ -697,7 +706,8 @@
 	( >> )
 
 @search/<update> ( -- )
-	;&buf sel/<pick-all> !window/<reqdraw-body>
+	;&buf DUP2 str/is-wild ?{ sel/<pick-prefix> !window/<reqdraw-body> }
+	sel/<pick-all> !window/<reqdraw-body>
 
 @search/<pop> ( c -- )
 	POP #0000 ,&ptr LDR2
@@ -1234,6 +1244,19 @@
 
 @str/cmp-tail ( a* b* -- t )
 	INC2 STH2k /len SWP2 /cap SWP2 SUB2 STH2r !/cmp
+
+@str/is-prefix ( str* prefix* -- t )
+	STH2
+	&>wip
+		LDAkr STHr ?{ POP2 POP2r #01 JMP2r }
+		LDAk LDAkr STHr NEQ ?{ INC2 INC2r !/>wip }
+	POP2 POP2r #00 JMP2r
+
+@str/is-wild ( str* -- t )
+	&>wiw
+		LDAk ?{ POP2 #00 JMP2r }
+		LDAk LIT "* NEQ ?{ POP2 #01 JMP2r }
+		INC2 !/>wiw
 
 @str/len ( str* -- len* )
 	STH2k /cap STH2r SUB2 JMP2r

@@ -73,6 +73,7 @@
 	.File/name DEO2
 	#0012 .File/length DEO2
 	;&head .File/read DEO2
+	.File/success-lb DEI ?{ ;dict/no-file !str/<print> }
 	( | flip endianness )
 	;&w LDA2k SWP SWP2 STA2
 	;&h LDA2k SWP SWP2 STA2
@@ -81,7 +82,8 @@
 	;dst/buf .File2/name DEO2
 	;&w LDA2 #43 SFT2 .File2/length DEO2
 	( | get parser )
-	;&image-type LDA
+	;&image-type LDA DUP #08 AND ;&rle STA
+	#f7 AND
 	( | handlers )
 	DUP #02 NEQ ?{ POP ;filter/raw-true /get-length !/<apply> }
 	DUP #03 NEQ ?{ POP ;filter/raw-bw /get-length !/<apply> }
@@ -92,23 +94,41 @@
 @tga/<apply> ( filter* length* -- )
 	.File/length DEO2
 	,&filter STR2
-	#0000 ,&x STR2
-	#0000 ,&y STR2
+	/get-size ,&bands STR
+	POP
+	( ) #0000 ,&x STR2
+	[ LIT2 00 _&y ] STR
 	&>stream
-		;&pixel STH2k .File/read DEO2
-		[ LIT2 &x $2 ] [ LIT2 &y $1 &y-lb $1 ] STH2r [ LIT2 &filter $2 ] JSR2
+		;&pixel STH2k /<read>
+		[ LIT2 &x $2 ] [ LIT2 00 &y $1 ] STH2r [ LIT2 &filter $2 ] JSR2
 		( chr ) pixel/<set>
-		( | on linebreak )
 		,&x LDR2 INC2 DUP2 ,&x STR2
 		;&w LDA2 NEQ2 ?{
 			#0000 ,&x STR2
-			[ LIT2 07 _&y-lb ] LDR INC AND DUP ,&y-lb STR
+			[ LIT2 07 _&y ] LDR INC AND DUP ,&y STR
 			?{
 				;&buffer .File2/write DEO2
-				.size LDZ2k .File2/length DEI2 ADD2 ROT STZ2 } }
+				.size LDZ2k .File2/length DEI2 ADD2 ROT STZ2
+				[ LIT &bands $1 ] #01 SUB DUP ,&bands STR
+				?{ JMP2r } } }
 		.File/success DEI2 ORA ?/>stream
 	JMP2r
 	&pixel $4
+
+@tga/<read> ( pixel* -- )
+	[ LIT &rle $1 ] ?{ .File/read DEO2
+		JMP2r }
+	[ LIT &count $1 ] DUP ?{
+		POP #0001 .File/length DEO2
+		;&packet .File/read DEO2
+		/get-length .File/length DEO2
+		[ LIT &packet $1 ] #7f AND ,&count STR
+		.File/read DEO2
+		JMP2r }
+	#01 SUB ,&count STR
+	[ LIT2 80 _&packet ] LDR AND ?{ .File/read DEO2
+		JMP2r }
+	POP2 JMP2r
 
 @pixel/assoc-color ( gray -- color )
 	DUP #ef GTH ?{
@@ -157,6 +177,7 @@
 	INC2 !/<print>
 
 @dict/usage "usage: 20 "tgachr.rom 20 "input.tga 0a00
+	&no-file "No 20 "file 0a 00
 	&chr-ext ".chr 00
 
 (
