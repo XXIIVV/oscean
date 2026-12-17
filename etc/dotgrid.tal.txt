@@ -1,0 +1,976 @@
+( 54K . Dotgrid )
+
+|00 @System/vector $2 &expansion $2 &wst $1 &rst $1 &metadata $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|10 @Console/vector $2 &read $5 &type $1 &write $1 &error $3 &addr $2 &mode $1 &exec $1
+|20 @Screen/vector $2 &width $2 &height $2 &auto $1 &pad $1 &x $2 &y $2 &addr $2 &pixel $1 &sprite $1
+|80 @Controller/vector $2 &button $1 &key $1
+|90 @Mouse/vector $2 &x $2 &y $2 &state $1
+|a0 @File/vector $2 &success $1 &success-lb $1 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
+|004f @Varvara/version
+|0010 @view/mx
+|0022 @view/my
+|4000 @graph/verts
+|5000 @graph/edges
+|6000 @graph/used
+|7000 @hershey/line $2 &line+2
+|8000 @hershey/out
+
+|000
+
+	@graph/vn $1 &sel $1 &en $2 &drag $1
+	@view/zoom $1
+	@hershey/n $2 &o $2 &pts $2 &bl $2
+
+|100
+
+@on-reset ( -> )
+	;meta #06 DEO2
+	theme/<load>
+	[ LIT2 01 -view/zoom ] STZ
+	window/get-width DUP2 .Screen/width DEO2
+	header/<set-width>
+	window/get-height .Screen/height DEO2
+	;mouse/on-mouse .Mouse/vector DEO2
+	;on-control .Controller/vector DEO2
+	;console/on-read .Console/vector DEO2
+	[ LIT2 ff -graph/sel ] STZ
+	[ LIT2 ff -graph/drag ] STZ
+	view/<draw>
+	BRK
+
+@meta 00
+	( ) "Dotgrid 0a "A 20 "vector 20 "editor 0a
+	( ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
+	( ) "16 20 "Dec 20 "2026 00
+	( > ) 03
+	( - ) 56 =Varvara/version
+	( - ) a0 =manifest/dat
+	( - ) 83 =appicon-chr
+
+@manifest/dat _{ =dict/dotgrid
+	( - ) 00 "s =hershey/<save> =dict/save
+	( - ) 00 "z =edit/<undo> =dict/undo
+	( - ) 00 7f =edit/<clear> =dict/clear
+	( - ) 00 08 =edit/<delete> =dict/delete
+	( - ) 00 1b =edit/<tidy> =dict/tidy
+	( - ) 00 "h =view/<toggle-markers> =dict/markers }
+	00
+
+%s16/lth ( a* b* -- f ) {
+	SUB2 POP #07 SFT }
+
+%s16/gth ( a* b* -- f ) {
+	SWP2 s16/lth }
+
+%s16/lthk ( a* b* -- a* b* f ) {
+	SUB2k POP #07 SFT }
+
+@mouse/on-mouse ( -> )
+	cursor/<update>
+	.Mouse/state DEI DUP #06 AND ?{
+		[ LIT2 ff -graph/drag ] STZ }
+	#0012 .Mouse/y DEI2 LTH2 ?{ POP !header/on-mouse }
+	DUP [ LIT &last $1 ] #ff EOR AND SWP ,&last STR
+	DUP #06 AND ?{
+		#01 AND ?{
+			.graph/drag LDZ INC ?{ BRK }
+			.Mouse/x DEI2 .Mouse/y DEI2 graph/<move>
+			view/<draw>
+			BRK }
+		.Mouse/x DEI2 .Mouse/y DEI2 graph/<click>
+		view/<draw>
+		BRK }
+	POP .Mouse/x DEI2 .Mouse/y DEI2 graph/<grab>
+	view/<draw>
+	BRK
+
+@on-control ( -> )
+	.Controller/button DEI2 DUP2 manifest/scan INC2k ORA ?{ POP2 POP2 BRK }
+	( * ) JSR2 POP2 BRK
+
+@console/on-read ( -> )
+	.Console/type DEI #03 LTH ?{ hershey/<parse>
+		BRK }
+	.Console/read DEI DUP #0a NEQ ?{ POP hershey/<parse>
+		BRK }
+	hershey/<push>
+	BRK
+
+(
+@|Edit )
+
+@edit/<undo> ( -- )
+	graph/<undo> !view/<draw>
+
+@edit/<clear> ( -- )
+	graph/<clear>
+	#0000 .hershey/bl STZ2 !view/<draw>
+
+@edit/<delete> ( -- )
+	graph/<delete> !view/<draw>
+
+@edit/<tidy> ( -- )
+	graph/<tidy> !view/<draw>
+
+@manifest/scan ( but key -- fn* )
+	ORAk ?{ POP2 #ffff JMP2r }
+	,&bk STR2
+	;&dat
+	&>cat
+		DUP2 LDAk #00 SWP INC ADD2 SWP2 #0003 ADD2
+		&>opt
+			LDA2k [ LIT2 &bk $2 ] NEQ2 ?{
+				NIP2 INC2 INC2 LDA2 JMP2r }
+			#0006 ADD2 GTH2k ?/>opt
+		POP2 INC2 LDAk ?/>cat
+	POP2 #ffff JMP2r
+
+(
+@|Graph )
+
+@graph/<click> ( mx* my* -- )
+	/to-grid ?{ POP2 JMP2r }
+	#05 /intern !/<select>
+
+@graph/<grab> ( mx* my* -- )
+	/to-grid ?{
+		POP2 [ LIT2 ff -&sel ] STZ
+		JMP2r }
+	#05 /find INCk ?{
+		POP [ LIT2 ff -&sel ] STZ
+		JMP2r }
+	DUP .&drag STZ
+	.&sel STZ
+	JMP2r
+
+@graph/<move> ( mx* my* -- )
+	/to-grid ?{ POP2 JMP2r }
+	.&drag LDZ /vertex STA2
+	JMP2r
+
+@graph/to-grid ( mx* my* -- x y f )
+	;view/my SUB2 /round STH2
+	;view/mx SUB2 /round DUP2 #0058 GTH2 ?{
+		STH2kr #0058 GTH2 ?{
+			NIP #10 SFT #28 ADD STHr POPr #10 SFT #28 ADD #01 JMP2r } }
+	POP2 POP2r #0000 #00 JMP2r
+
+@graph/round ( offset* -- unit* )
+	#0001 .view/zoom LDZ STHk #40 SFT SFT2 ADD2 INCr STHr SFT2 JMP2r
+
+@graph/intern ( x y tol -- i )
+	STH
+	DUP2 STHr /find DUP #ff EQU ?{ NIP NIP JMP2r }
+	POP !/add-vertex
+
+@graph/<select> ( i -- )
+	.&sel LDZ OVR NEQ ?{
+		POP [ LIT2 ff -&sel ] STZ
+		JMP2r }
+	( >> )
+
+@graph/<link> ( i -- )
+	.&sel LDZ INCk ?{ POP .&sel STZ
+		JMP2r }
+	EQUk ?{ OVR /<add-edge>
+		DUP }
+	POP .&sel STZ
+	JMP2r
+
+@graph/find ( x y tol -- i )
+	DUP ,&tol STR
+	DUP MUL #01 SUB ,&bs STR
+	,&py STR
+	,&px STR
+	.&vn LDZ DUP ?{ POP #ff JMP2r }
+	[ LIT2 ff _&bi ] STR
+	#00
+	&>l
+		DUP /vertex LDA2
+		( ) [ LIT &py $1 ] /gap DUP MUL SWP
+		( ) [ LIT &px $1 ] /gap DUP MUL ADD DUP [ LIT &bs $1 ] GTH ?{
+			DUP ,&bs STR
+			OVR ,&bi STR }
+		POP INC NEQk ?/>l
+	POP2 [ LIT &bi $1 ] JMP2r
+
+@graph/gap ( a b -- d )
+	GTHk ?{ SWP }
+	SUB [ LIT &tol $1 ] LTHk ?{ NIP JMP2r }
+	POP JMP2r
+
+@graph/vertex ( i -- addr* )
+	#00 SWP DUP2 ADD2 ;&verts ADD2 JMP2r
+
+@graph/add-vertex ( x y -- i )
+	.&vn LDZ INCk .&vn STZ
+	STHk /vertex STA2
+	STHr JMP2r
+
+@graph/<add-edge> ( a b -- )
+	.&en LDZ2 INC2k .&en STZ2
+	DUP2 ADD2 ;&edges ADD2 STA2
+	JMP2r
+
+@graph/<undo> ( -- )
+	.&vn LDZ #01 SUB INCk ?{ POP JMP2r }
+	STH
+	.&en LDZ2 ORAk ?{ POP2 STHr !/<remove> }
+	#0001 SUB2 DUP2k ADD2 ;&edges ADD2 LDA2 STHkr EQU SWP STHkr EQU ORA ?{ POP2 STHr !/<remove> }
+	POPr .&en STZ2
+	JMP2r
+
+@graph/<remove> ( i -- )
+	STH
+	[ LIT2 ff -&sel ] STZ
+	[ LIT2 ff -&drag ] STZ
+	.&en LDZ2 DUP2 ADD2 ;&edges ADD2 ,&e STR2
+	;&edges DUP2
+	&>le
+		DUP2 [ LIT2 &e $2 ] EQU2 ?/done
+		LDA2k STHkr EQU SWP STHkr EQU ORA ?{
+			LDA2k DUP STHkr GTH SUB SWP DUP STHkr GTH SUB SWP
+			( ) ROT2 STA2k NIP2 INC2 INC2 SWP2 }
+		INC2 INC2 !/>le
+
+	&done ( w* r* . i -- )
+	POP2 ;&edges SUB2 #01 SFT2 .&en STZ2
+	.&vn LDZ #01 SUB DUP .&vn STZ
+	/vertex STHr /vertex
+	&>lv
+		NEQ2k ?{ POP2 POP2 JMP2r }
+		INC2k INC2 LDA2 OVR2 STA2
+		INC2 INC2 !/>lv
+
+@graph/<delete> ( -- )
+	.&sel LDZ INCk ?/<remove>
+	POP JMP2r
+
+@graph/<tidy> ( -- )
+	.&vn LDZ
+	&>lt
+		DUP ?{ POP JMP2r }
+		#01 SUB DUP /is-stray ?{ !/>lt }
+	DUP /<remove> !/>lt
+
+@graph/is-linked ( i -- f )
+	STH
+	.&en LDZ2 ORAk ?{ POP2 POPr #00 JMP2r }
+	DUP2 ADD2 ;&edges ADD2 ;&edges
+	&>ll
+		LDA2k STHkr EQU SWP STHkr EQU ORA ?{
+			INC2 INC2 NEQ2k ?/>ll
+		POP2 POP2 POPr #00 JMP2r }
+	POP2 POP2 POPr #01 JMP2r
+
+@graph/is-under ( -- f )
+	.&en LDZ2 ORAk ?{ POP2 #00 JMP2r }
+	DUP2 ADD2 ;&edges ADD2 ;&edges
+	&>lu
+		LDA2k /covers ?{
+			INC2 INC2 NEQ2k ?/>lu
+		POP2 POP2 #00 JMP2r }
+	POP2 POP2 #01 JMP2r
+
+@graph/is-stray ( i -- f )
+	DUP /is-linked ?{
+		/vertex LDA2 ,&qy STR
+		,&qx STR !/is-under }
+	POP #00 JMP2r
+
+@graph/covers ( a b -- f )
+	/vertex LDA2 ,&by STR
+	,&bx STR
+	/vertex LDA2 ,&ay STR
+	,&ax STR
+	[ LIT2 &x &ax $1 &bx $1 ] LIT &qx $1 /outside ?{
+		[ LIT2 &y &ay $1 &by $1 ] LIT &qy $1 /outside ?{
+			( ) ,&x LDR2 /delta
+			( ) ,&qy LDR ,&ay LDR /delta MUL2
+			( ) ,&y LDR2 /delta
+			( ) ,&qx LDR ,&ax LDR /delta MUL2 SUB2 ORA #00 EQU JMP2r } }
+	#00 JMP2r
+
+@graph/outside ( a b p -- f )
+	STH
+	LTHk ?{ SWP }
+	STHkr LTH ?{ STHr GTH JMP2r }
+	POP POPr #01 JMP2r
+
+@graph/delta ( a b -- s* )
+	STH
+	#00 SWP #00 STHr SUB2 JMP2r
+
+@graph/<clear> ( -- )
+	[ LIT2 00 -&vn ] STZ
+	#0000 .&en STZ2
+	[ LIT2 ff -&sel ] STZ
+	JMP2r
+
+(
+@|Hershey )
+
+@hershey/<push> ( c -- )
+	[ LIT2 00 -&n ] LDZ2 DUP2 #0fff LTH2 ?{ POP2 POP2 JMP2r }
+	INC2k .&n STZ2
+	;&line ADD2 STA2
+	JMP2r
+
+@hershey/<parse> ( -- )
+	.&n LDZ2 ORAk ?{ POP2 JMP2r }
+	#0002 LTH2 ?/<done>
+	graph/<clear>
+	;&line LDA2 .&bl STZ2
+	;&line+2
+	&>lp
+		LDAk ?{ POP2 !/<done> }
+		LDA2k #2052 EQU2 ?{
+			LDA2k #12 SUB #10 SFT SWP #12 SUB #10 SFT SWP #01 graph/intern graph/<link>
+			INC2 INC2 !/>lp }
+	[ LIT2 ff -graph/sel ] STZ
+	INC2 INC2 !/>lp
+
+@hershey/<done> ( -- )
+	#0000 .&n STZ2
+	graph/<tidy>
+	[ LIT2 ff -graph/sel ] STZ !view/<draw>
+
+@hershey/<save> ( -- )
+	.graph/en LDZ2 ORAk ?{ POP2 JMP2r }
+	;graph/used ADD2 [ LIT2r =graph/used ]
+	&>lc
+		#00 STH2kr STA
+		INC2r DUP2 STH2kr NEQ2 ?/>lc
+	POP2 POP2r ;&out .&o STZ2
+	#0000 .&pts STZ2
+	/<strokes>
+	/bounds /<print-bounds>
+	.&o LDZ2 ;&out
+	&>lo
+		LDAk #18 DEO
+		INC2 NEQ2k ?/>lo
+	POP2 POP2 #0a18 DEO
+	JMP2r
+
+@hershey/<strokes> ( -- )
+	.graph/en LDZ2 #0000
+	&>ls
+		DUP2 ;graph/used ADD2 LDA ?{
+			DUP2 /<mark>
+			/<lift>
+			DUP2k ADD2 ;graph/edges ADD2 LDA2 SWP /<put-vertex>
+			DUP /<put-vertex>
+			/<chain> }
+		INC2 NEQ2k ?/>ls
+	POP2 POP2 JMP2r
+
+@hershey/<chain> ( v -- )
+	&>lh
+		/follow ?{ POP JMP2r }
+		DUP /<put-vertex> !/>lh
+
+@hershey/follow ( v -- w t )
+	STH
+	.graph/en LDZ2 #0000
+	&>lf
+		DUP2 ;graph/used ADD2 LDA ?{
+			DUP2k ADD2 ;graph/edges ADD2 LDA2 OVR STHkr NEQ ?{ NIP !/take }
+			DUP STHkr NEQ ?{ POP !/take }
+			POP2 }
+		INC2 NEQ2k ?/>lf
+	POP2 POP2 POPr #0000 JMP2r
+
+@hershey/take ( en* e* other . v -- other t )
+	STH
+	/<mark>
+	POP2 STHr POPr #01 JMP2r
+
+@hershey/<mark> ( e* -- )
+	;graph/used ADD2 #01 ROT ROT STA
+	JMP2r
+
+@hershey/<lift> ( -- )
+	.&pts LDZ2 ORA ?{ JMP2r }
+	#20 /<put>
+	#52 /<put> !/<count>
+
+@hershey/<put-vertex> ( i -- )
+	graph/vertex LDA2 #01 SFT #12 ADD STH
+	#01 SFT #12 ADD /<put>
+	STHr /<put>
+	( >> )
+
+@hershey/<count> ( -- )
+	.&pts LDZ2 INC2 .&pts STZ2
+	JMP2r
+
+@hershey/<put> ( c -- )
+	.&o LDZ2 INC2k .&o STZ2
+	STA
+	JMP2r
+
+@hershey/bounds ( -- lo hi )
+	LITr -graph/vn LDZr LITr 00 [ LIT2 00ff ]
+	&>lb
+		STHkr graph/vertex LDA
+		( ) DUP ROT LTHk [ JMP SWP ] POP
+		( ) ROT ROT GTHk [ JMP SWP ] POP SWP INCr NEQkr STHr ?/>lb
+	POP2r SWP JMP2r
+
+@hershey/<print-bounds> ( lo hi -- )
+	.&bl LDZ2 OVR ?{ POP2 SWP /<print-coord> !/<print-coord> }
+	NIP2 SWP #18 DEO
+	#18 DEO
+	JMP2r
+
+@hershey/<print-coord> ( b -- )
+	#01 SFT #12 ADD #18 DEO
+	JMP2r
+
+(
+@|View )
+
+@view/<draw> ( -- )
+	#0000 DUP2 .Screen/x DEO2
+	.Screen/y DEO2
+	[ LIT2 80 -Screen/pixel ] DEO
+	header/<redraw>
+	/<grid>
+	/<edges> !/<verts>
+
+@view/<grid> ( -- )
+	[ LIT2 00 -Screen/auto ] DEO
+	.&zoom LDZ #01 SUB #16 MUL #17 ADD DUP ,&n STR
+	#00
+	&>gy
+		DUP /cell ;&my ADD2 .Screen/y DEO2
+		#00
+		&>gx
+			DUP /cell ;&mx ADD2 .Screen/x DEO2
+			[ LIT2 01 -Screen/pixel ] DEO
+			INC DUP [ LIT &n $1 ] NEQ ?/>gx
+		POP INC NEQk ?/>gy
+	POP2 JMP2r
+
+@view/cell ( i -- v* )
+	#00 SWP #40 SFT2 JMP2r
+
+@view/<edges> ( -- )
+	.graph/en LDZ2 ORAk ?{ POP2 JMP2r }
+	DUP2 ADD2 ;graph/edges ADD2 ;graph/edges
+	&>le
+		LDA2k /<segment>
+		INC2 INC2 NEQ2k ?/>le
+	POP2 POP2 JMP2r
+
+@view/<segment> ( a b -- )
+	graph/vertex LDA2 STH2
+	graph/vertex LDA2 /cy STH2
+	/cx STH2r STH2r /cy STH2
+	/cx STH2r DUP2 ,&y1 STR2
+	ROT2 STH2
+	ROT2 STH2k ROT2 DUP2 ,&x1 STR2
+	SWP2
+	( | x )
+	GTH2k STHk ?{ SWP2 }
+	SUB2 DUP2 ,&dx STR2
+	#00 STHr DUP2 ADD2 #0001 SUB2 ,&sx STR2
+	SWP2 SWP2r
+	( | y )
+	STH2kr LTH2k STHk ?{ SWP2 }
+	SUB2 DUP2 ,&dy STR2
+	#0001 #00 STHr DUP2 ADD2 SUB2 ,&sy STR2
+	ADD2
+	&>w
+		&>ww
+			DUP2r [ LITr -Screen/y ] DEO2r
+			OVR2r [ LITr -Screen/x ] DEO2r
+			[ LIT2 01 -Screen/pixel ] DEO
+			STH2kr [ LIT2 &y1 $2 ] NEQ2 ?{
+				OVR2r STH2r [ LIT2 &x1 $2 ] NEQ2 ?{ POP2 POP2r POP2r JMP2r } }
+			DUP2k ADD2 [ LIT2 &dy $2 ] s16/lthk ?{
+				ROT2 ADD2 SWP2 SWP2r [ LIT2r &sx $2 ] ADD2r SWP2r DUP2 }
+			POP2 [ LIT2 &dx $2 ] s16/gth ?/>ww
+		,&dx LDR2 ADD2 [ LIT2r &sy $2 ] ADD2r !/>w
+
+@view/<toggle-markers> ( -- )
+	,&visible LDR #01 EOR ,&visible STR !/<draw>
+
+@view/<verts> ( -- )
+	[ LIT &visible 01 ] ?{ JMP2r }
+	.graph/vn LDZ DUP ?{ POP JMP2r }
+	[ LITr -graph/sel ] LDZr LITr 00
+	&>lv
+		STHkr graph/vertex LDA2 EQUkr STHr /<marker>
+		INCr DUP STHkr NEQ ?/>lv
+	POP POP2r JMP2r
+
+@view/<marker> ( x y f -- )
+	#30 SFT #00 SWP ;&marker-icn ADD2 .Screen/addr DEO2
+	/cy #0004 SUB2 .Screen/y DEO2
+	/cx #0004 SUB2 .Screen/x DEO2
+	[ LIT2 05 -Screen/sprite ] DEO
+	JMP2r
+
+@view/cx ( b -- v* )
+	#28 SUB #00 SWP .&zoom LDZ #40 SFT SFT2 ;&mx ADD2 JMP2r
+
+@view/cy ( b -- v* )
+	#28 SUB #00 SWP .&zoom LDZ #40 SFT SFT2 ;&my ADD2 JMP2r
+
+(
+@|Dict )
+
+@dict/dotgrid "Dotgrid 00
+	&undo "Undo 00
+	&clear "Clear 00
+	&delete "Delete 20 "Point 00
+	&tidy "Tidy 00
+	&save "Save 00
+	&markers "Toggle 20 "Markers 00
+
+
+
+( @|Header )
+
+@header/on-mouse ( -> )
+	[ LIT2 &last $1 -Mouse/state ] DEI
+	( | handlers )
+	DUP2 #0002 NEQ2 ?{ window/<toggle-shade> }
+	DUP2 #0001 NEQ2 ?{
+		( | buttons )
+		/outside-quit ?{ /<press-quit> }
+		/outside-expand ?{ window/<toggle-zoom> } }
+	DUP2 #0100 NEQ2 ?{ /<release-quit> }
+	,&last STR
+	POP BRK
+
+@header/outside-quit ( -- f )
+	.Mouse/y DEI2 #0002 SUB2 #000c GTH2 ?{
+		.Mouse/x DEI2 #0008 SUB2 #000c GTH2 ?{ #00 JMP2r } }
+	#01 JMP2r
+
+@header/outside-expand ( -- f )
+	.Mouse/y DEI2 #0002 SUB2 #000c GTH2 ?{
+		.Mouse/x DEI2 window/get-width #0016 SUB2 SUB2 #000c GTH2 ?{ #00 JMP2r } }
+	#01 JMP2r
+
+@header/<press-quit> ( -- )
+	#0008 .Screen/x DEO2
+	#0000 .Screen/y DEO2
+	;&button-down-icn !/<draw-button>
+
+@header/<set-width> ( width* -- )
+	#03 SFT2 SUB ,&cols STR
+	JMP2r
+
+@header/<release-quit> ( -- )
+	/outside-quit ?{ #800f DEO }
+	( >> )
+
+@header/<redraw> ( -- )
+	#0000 .Screen/x DEO2
+	#0000 .Screen/y DEO2
+	[ LIT2 85 &cols $1 ] ;&bg-chr #25 <draw-times-addr>
+	( | 1px right )
+	.Screen/x DEI2k #0001 SUB2 ROT DEO2
+	#000e .Screen/y DEO2
+	[ LIT2 a2 -Screen/pixel ] DEO
+	( | 1px left )
+	#0001 .Screen/x DEO2
+	#000e .Screen/y DEO2
+	[ LIT2 b2 -Screen/pixel ] DEO
+	( | title )
+	;dict/dotgrid /<draw-title>
+	( | button right )
+	window/get-width #001a SUB2 .Screen/x DEO2
+	#0000 .Screen/y DEO2
+	;&collapse-icn /<draw-button>
+	( | button left )
+	#0008 .Screen/x DEO2
+	#0000 .Screen/y DEO2
+	;&button-icn
+	( >> )
+
+@header/<draw-button> ( button* -- )
+	.Screen/addr DEO2
+	[ LIT2 15 -Screen/auto ] DEO
+	[ LIT2 09 -Screen/sprite ] DEOk DEO
+	JMP2r
+
+@header/<draw-title> ( str* -- )
+	window/get-center OVR2 chicago/get-str-width #01 SFT2 SUB2 .Screen/x DEO2
+	#0001 .Screen/y DEO2
+	[ LIT2 15 -Screen/auto ] DEO
+	#09 ;chicago/color STA
+	#20 chicago/<draw-char>
+	#09 chicago/<draw-left-color>
+	#20 chicago/<draw-char>
+	( | clip )
+	.Screen/y DEI2k #0001 SUB2 ROT DEO2
+	#81fe ;&bg-chr #15 !<draw-times-addr>
+
+@utf8/next ( addr* -- addr* )
+	&>w
+		INC2 LDAk #06 SFT #02 EQU ?/>w
+	JMP2r
+
+(
+@|Window )
+
+@window/get-width ( -- width* )
+	#00b0 .view/zoom LDZ #40 SFT SFT2 #0020 ADD2 JMP2r
+
+@window/get-height ( -- height* )
+	#00b0 .view/zoom LDZ #40 SFT SFT2 #0032 ADD2 JMP2r
+
+@window/get-center ( -- center* )
+	/get-width #01 SFT2 JMP2r
+
+@window/<toggle-shade> ( -- )
+	#0011 .Screen/height DEI2 EQU2 ?{ #0011 .Screen/height DEO2 !view/<draw> }
+	/get-height .Screen/height DEO2 !view/<draw>
+
+@window/<toggle-zoom> ( -- )
+	[ LIT2 03 -view/zoom ] LDZ EOR .view/zoom STZ
+	/get-width DUP2 .Screen/width DEO2
+	header/<set-width>
+	#0011 .Screen/height DEI2 EQU2 ?{ /get-height .Screen/height DEO2 }
+	!view/<draw>
+
+(
+@|Cursor )
+
+@cursor/<clear> ( -- )
+	[ LIT2 12 -Screen/auto ] DEO
+	#40 ;fill-icn !/<draw>
+
+@cursor/<update> ( -- )
+	/<clear>
+	[ LIT2 16 -Screen/auto ] DEO
+	#c1 ;&down-chr .Mouse/state DEI ?{ POP2 ;&up-chr }
+	.Mouse/x DEI2 ,&x STR2
+	.Mouse/y DEI2 ,&y STR2
+	( >> )
+
+@cursor/<draw> ( color addr* -- )
+	.Screen/addr DEO2
+	[ LIT2 &x $2 ] #0004 SUB2 .Screen/x DEO2
+	[ LIT2 &y $2 ] #0004 SUB2 .Screen/y DEO2
+	.Screen/sprite DEOk DEO
+	JMP2r
+
+(
+@|Theme )
+
+@theme/<reset> ( -- )
+	#f0ad #f0ef #f0be
+	( >> )
+
+@theme/<set> ( r* g* b* -- )
+	.System/b DEO2
+	.System/g DEO2
+	.System/r DEO2
+	JMP2r
+
+@theme/<load> ( -- )
+	;&path .File/name DEO2
+	#0002 .File/length DEO2
+	;&r .File/read DEO2
+	;&g .File/read DEO2
+	;&b .File/read DEO2
+	.File/success-lb DEI ?{ !/<reset> }
+	[ LIT2 &r $2 ] [ LIT2 &g $2 ] [ LIT2 &b $2 ] !/<set>
+
+	&path ".theme $1
+
+(
+@|Chicago )
+
+@chicago/get-utf8-addr ( addr* -- addr* glyph* )
+	LDAk #20 LTH ?{
+		LDAk #7f GTH ?{
+			LDAk #20 SUB #00 SWP #50 SFT2 ;&glyphs ADD2 JMP2r } }
+	;check-icn JMP2r
+
+@chicago/get-utf8-width ( addr* -- addr* width* )
+	LDAk #7f GTH ?{
+		LDAk #20 SUB #0000 ROT ;&widths ADD2 LDA JMP2r }
+	#0008 JMP2r
+
+@chicago/get-str-width ( text* -- width* )
+	[ LIT2r 0000 ]
+	&>ww
+		/get-utf8-width STH2
+		( > ) ADD2r utf8/next LDAk ?/>ww
+	POP2 STH2r JMP2r
+
+@chicago/<draw-center-color> ( text* color -- )
+	STH
+	.Screen/x DEI2 OVR2 /get-str-width #01 SFT2 SUB2 .Screen/x DEO2
+	STHr !/<draw-left-color>
+
+@chicago/<draw-left-color> ( text* color -- )
+	,&color STR
+	[ LIT2 15 -Screen/auto ] DEO
+	&>wsc
+		/draw-utf8 utf8/next LDAk ?/>wsc
+	POP2 JMP2r
+
+@chicago/draw-utf8 ( addr* -- addr* )
+	[ LITr -Screen/x ] DEI2r
+	( glyph* ) /get-utf8-addr .Screen/addr DEO2
+	( width* ) /get-utf8-width STH2
+	( draw2 ) [ LIT2 &color 01 -Screen/sprite ]
+	( draw1 ) DUPr [ LITr 08 LTHr JMPr DEOk ] DEO
+	ADD2r [ LITr -Screen/x ] DEO2r
+	JMP2r
+
+@chicago/<draw-char> ( char -- )
+	#20 SUB #00 SWP
+	( ) DUP2 #50 SFT2 ;&glyphs ADD2 .Screen/addr DEO2
+	( ) ;&widths ADD2 LDA #00 SWP .Screen/x DEI2 ADD2
+	( ) ,&color LDR .Screen/sprite DEOk DEO
+	.Screen/x DEO2
+	JMP2r
+
+(
+@|Stdlib )
+
+@<draw-times-addr> ( color times addr* auto -- )
+	.Screen/auto DEO
+	,&addr STR2
+	SWP STH
+	[ LITr -Screen/sprite ]
+	&>l
+		[ LIT2 &addr $2 ] .Screen/addr DEO2
+		DEOkr
+		INC DUP ?/>l
+	POP POP2r JMP2r
+
+
+
+( @|Assets )
+
+@check-icn [8
+	aa55 aa55 aa55 aa55 aa55 aa55 aa55 aa55 ] $10
+
+@view/marker-icn [8
+	0000 1c3e 3e3e 1c00 0000 1c22 2a22 1c00 ]
+
+@fill-icn [8
+	ffff ffff ffff ffff ffff ffff ffff ffff
+	ffff ffff ffff ffff ffff ffff ffff ffff ]
+
+@header/bg-chr [8
+	0000 00ff 00ff 00ff ffff ff00 ff00 ff00
+	00ff 00ff 00ff 0000 ff00 ff00 ff00 ffff
+	00ff 0000 0000 0000 ff00 0000 0000 0000 ]
+	&button-icn [8
+	0000 007f 4040 4040 4040 4040 407f 0000
+	0000 00f7 1017 1017 1017 1017 10f7 0000 ]
+	&button-down-icn [8
+	0000 007f 4252 4a40 7840 4a52 427f 0000
+	0000 00f7 1057 9017 f017 9057 10f7 0000 ]
+	&collapse-icn [8
+	0000 00ef 08e8 08e8 08ef 08e8 08ef 0000
+	0000 00fe 2222 2222 22e2 0202 02fe 0000 ]
+
+@cursor/up-chr [8
+	0000 0000 0814 1417 0000 0000 0008 0808
+	0000 0000 0000 00c0 0000 0000 0000 0000
+	1010 2010 1008 0700 0f0f 1f0f 0f07 0000
+	2010 1010 2020 c000 c0e0 e0e0 c0c0 0000 ]
+	&down-chr [8
+	0000 0000 0000 0817 0000 0000 0000 0008
+	0000 0000 0000 00c0 0000 0000 0000 0000
+	1010 2010 1008 0700 0f0f 1f0f 0f07 0000
+	2010 1010 2020 c000 c0e0 e0e0 c0c0 0000 ]
+
+@appicon-chr [8
+	0000 70f8 f8f8 7000 0000 0000 0000 0000
+	0000 70f8 f8f8 7000 0000 0000 0000 0000
+	0000 70f8 f8f8 7000 0000 0000 0000 0000
+	0000 70f8 f8f8 7000 0000 0000 0000 0000
+	0000 70f8 f8f8 7000 0000 0000 0000 0000
+	0000 70f8 f8f8 7000 0000 0000 0000 0000
+	0000 70f8 f8f8 7000 0000 0000 0000 0000
+	0000 70f8 f8f8 7000 0000 0000 0000 0000
+	0000 70f8 f8f8 7000 0000 0000 0000 0000 ]
+
+@chicago/widths [
+	0406 070a 070b 0a03 0505 0707 0407 0407 0808 0808 0808 0808 0808 0404 0608 0608
+	0b08 0808 0807 0708 0806 0709 070c 0908 0808 0807 0608 080c 0808 0805 0705 0808
+	0608 0807 0808 0608 0804 0608 040c 0808 0808 0607 0608 080c 0808 0805 0505 0808 ]
+	&glyphs [
+	0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0030 3030 3030 3000 3030 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0028 2828 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0909 3f12 127f 2424 0000 0000 0000 0000 0000 8000 0000 0000 0000 0000 0000
+	0000 1038 5470 7038 1c1c 5438 1000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 3749 4a32 0404 090a 1211 0000 0000 0000 0000 0000 0000 8040 4080 0000 0000
+	0000 003c 6666 3067 6666 663c 0000 0000 0000 0000 0080 8000 0000 0000 0000 0000
+	0000 0040 4040 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1020 6060 6060 6060 6020 1000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 4020 3030 3030 3030 3020 4000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0010 5438 5410 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0010 107c 1010 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 6060 2040 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 007c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 6060 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0404 0808 1010 2020 4040 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 003c 6666 6666 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0018 3818 1818 1818 1818 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 003c 4606 060c 1830 607e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 007e 0c18 3c06 0606 463c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0006 0e16 2646 7f06 0606 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 007e 6060 7c06 0606 463c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 001c 3060 7c66 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 007e 0606 060c 1818 1818 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 003c 6666 663c 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 003c 6666 6666 3e06 0c38 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0060 6000 0000 6060 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0060 6000 0000 6060 2040 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 1830 60c0 6030 1800 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 7e00 7e00 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 c060 3018 3060 c000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 003c 4606 0c18 1800 1818 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 1f20 4e52 524d 201f 0000 0000 0000 0000 0080 4040 4080 0000 0000 0000
+	0000 003c 6666 667e 6666 6666 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 007c 6666 667c 6666 667c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 003c 6260 6060 6060 623c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 007c 6666 6666 6666 667c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 007c 6060 6078 6060 607c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 007c 6060 6078 6060 6060 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 003c 6260 606e 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0066 6666 667e 6666 6666 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0030 3030 3030 3030 3030 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 000c 0c0c 0c0c cccc cc78 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0063 666c 7870 786c 6663 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0060 6060 6060 6060 607c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0040 6070 795f 4e44 4040 0000 0000 0000 0020 60e0 e060 6060 6060 0000 0000
+	0000 0041 6171 795d 4f47 4341 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 003c 6666 6666 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 007c 6666 667c 6060 6060 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 003c 6666 6666 6666 663c 0600 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 007c 6666 667c 6666 6666 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0038 6460 7038 1c0c 4c38 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 00fc 3030 3030 3030 3030 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0066 6666 6666 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0066 6666 6666 6666 6478 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0066 6666 6666 6666 667f 0000 0000 0000 0060 6060 6060 6060 4080 0000 0000
+	0000 0066 6666 663c 6666 6666 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0066 6666 663c 1818 1818 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 007e 0606 0c18 3060 607e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 7060 6060 6060 6060 6060 7000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 4040 2020 1010 0808 0404 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 7030 3030 3030 3030 3030 7000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0008 1422 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 00ff 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 4020 1000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 003c 463e 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0060 607c 6666 6666 667c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0038 6460 6060 6438 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0006 063e 6666 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 003c 6666 7e60 623c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 001c 3078 3030 3030 3030 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 003e 6666 6666 663e 0646 3c00 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0060 607c 6666 6666 6666 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0060 0060 6060 6060 6060 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0018 0018 1818 1818 1818 1898 7000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0060 6066 6c78 7078 6c66 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0060 6060 6060 6060 6060 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 007f 6666 6666 6666 0000 0000 0000 0000 00c0 6060 6060 6060 0000 0000
+	0000 0000 007c 6666 6666 6666 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 003c 6666 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 007c 6666 6666 667c 6060 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 003e 6666 6666 663e 0606 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 006c 7060 6060 6060 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0038 6470 381c 4c38 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0030 3078 3030 3030 3018 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0066 6666 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0066 6666 6666 6478 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0066 6666 6666 667f 0000 0000 0000 0000 0060 6060 6060 4080 0000 0000
+	0000 0000 0066 6666 3c66 6666 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0066 6666 6666 663e 0646 3c00 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 007e 060c 1830 607e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1020 2020 2040 2020 2020 1000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 2020 2020 2020 2020 2020 2000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 4020 2020 2010 2020 2020 4000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0032 4c00 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0024 003c 6666 667e 6666 6666 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	1824 243c 6666 667e 6666 6666 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 003c 6260 6060 6060 623c 1808 1000 0000 0000 0000 0000 0000 0000 0000 0000
+	0810 007c 6060 6078 6060 607c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	324c 0041 6171 795d 4f47 4341 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0024 003c 6666 6666 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0024 0066 6666 6666 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0810 003c 463e 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1008 003c 463e 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1824 003c 463e 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0024 003c 463e 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 324c 003c 463e 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	1824 2418 003c 463e 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 003c 6260 6060 623c 1808 1000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0810 003c 6666 7e60 623c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1008 003c 6666 7e60 623c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1824 003c 6666 7e60 623c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0024 003c 6666 7e60 623c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1020 0030 3030 3030 3030 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 2010 0030 3030 3030 3030 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 3048 0030 3030 3030 3030 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0048 0030 3030 3030 3030 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 324c 007c 6666 6666 6666 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0810 003c 6666 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1008 003c 6666 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1824 003c 6666 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0024 003c 6666 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 324c 003c 6666 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0810 0066 6666 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1008 0066 6666 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1824 0066 6666 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0024 0066 6666 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0020 7020 2020 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0030 4848 3000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1038 5450 5054 3810 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 001c 3230 3078 3030 317e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 3844 6030 584c 6434 180c 4438 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0038 7c7c 7c38 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 003f 6565 653d 0505 0505 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 001e 3333 3633 3333 3376 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 001e 215c 525c 5252 211e 0000 0000 0000 0000 0080 8080 8080 0000 0000 0000
+	0000 001e 214c 5250 524c 211e 0000 0000 0000 0000 0080 8080 8080 0000 0000 0000
+	0000 0074 2625 2400 0000 0000 0000 0000 0000 0040 c040 4000 0000 0000 0000 0000
+	0000 0010 2040 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0048 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0004 7f08 7f10 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 003f 6666 667f 6666 6667 0000 0000 0000 00c0 0000 0080 0000 00c0 0000 0000
+	0000 001e 3333 373b 3333 739e 0000 0000 0000 0080 0000 0000 0000 0000 0000 0000
+	0000 0000 0038 4543 463c 0000 0000 0000 0000 0000 00f0 8808 8870 0000 0000 0000
+	0000 0000 0010 107c 1010 007c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0010 2040 2010 0078 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0020 1008 1020 0078 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0061 337f 0c7f 0c0c 0c0c 0000 0000 0000 0080 0080 0080 0000 0000 0000 0000
+	0000 0000 0033 3333 3333 333e 2040 0000 0000 0000 0000 0000 0000 0080 0000 0000
+	0000 0000 380c 1e36 6666 6438 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 007f 3118 0c06 0c18 317f 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 007f 3333 3333 3333 3333 0000 0000 0000 0080 0000 0000 0000 0000 0000 0000
+	0000 0000 003f 5919 1919 1911 0000 0000 0000 0000 4080 8080 8080 8000 0000 0000
+	0000 0018 3030 3030 3030 3030 3060 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0038 4c3c 6c6c 3c00 7c00 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0038 6c6c 6c6c 3800 7c00 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 001e 3361 6161 2112 1233 0000 0000 0000 0000 0080 8080 0000 0000 0000 0000
+	0000 0000 003f 463e 6766 663f 0000 0000 0000 0000 00c0 6060 e000 20c0 0000 0000
+	0000 0000 003d 6666 6e76 66bc 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0018 1800 1818 3060 623c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0030 3000 3030 3030 3030 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 007c 0404 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0101 2262 1414 0808 0000 0000 0000 e080 0000 0000 0000 0000 0000 0000
+	0000 0018 3030 7830 3030 3030 3060 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0001 1e21 1e20 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0808 1414 2222 417f 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0009 1224 4824 1209 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0048 2412 0912 2448 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 3333 0000 0000 0000 0000 0000 0000 0000 3030 0000 0000 ]
+
