@@ -27,7 +27,7 @@
 	( name ) "Uxnfor 0a
 	( desc ) "Uxntal 20 "Formatter 0a
 	( auth ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( date ) "14 20 "Nov 20 "2026 00 00
+	( date ) "17 20 "Dec 20 "2026 00 00
 
 %u8/mod ( a b -- a%b ) {
 	DIVk MUL SUB }
@@ -142,17 +142,20 @@
 	JMP2r
 
 @walk-char ( c -- )
-	( norm ws ) #20 GTHk [ JMP SWP POP ]
-	( join ws ) [ LIT &last 20 ] OVR ,&last STR
-	( no repeat ) DUP2 #2020 NEQ2 ?{ POP2 JMP2r }
-	#20 NEQ ?scope/<put>
-	DUP #28 NEQ ?{
-		[ LIT2 01 _&mute ] STR }
-	DUP #29 NEQ ?{
-		[ LIT2 00 _&mute ] STR }
-	[ LIT &mute $1 ] ?scope/<put>
-	DUP [ LIT "@ ] NEQ OVR [ LIT "% ] NEQ AND ?scope/<put>
-	eval-scope !scope/<put>
+	[ LIT &mute $1 ] ?{
+		( norm ws ) #20 GTHk [ JMP SWP POP ]
+		( join ws ) [ LIT &last 20 ] OVR ,&last STR
+		( no repeat ) DUP2 #2020 NEQ2 ?{ POP2 JMP2r }
+		#20 NEQ ?scope/<put>
+		DUP [ LIT "( ] NEQ ?{
+			[ LIT2 01 _&mute ] STR !scope/<put> }
+		DUP [ LIT "@ ] NEQ OVR [ LIT "% ] NEQ AND ?scope/<put>
+		eval-scope !scope/<put> }
+	( | keep whitespace )
+	,&last LDR #20 NEQ ?{
+		DUP [ LIT ") ] NEQ ?{
+			[ LIT2 00 _&mute ] STR } }
+	DUP #20 GTHk [ JMP SWP POP ] ,&last STR !scope/<put>
 
 @eval-scope ( -- )
 	<reset-depth>
@@ -165,8 +168,8 @@
 	<emit-word>/
 	#20 <emit>
 	( | definition )
-	INC2k LDA #28 NEQ ?{
-		<emit-comment>
+	INC2k LDA [ LIT "( ] NEQ ?{
+		INC2 <emit-comment>
 		( | definition for macro joins brackets )
 		INC2k LDA [ LIT "{ ] NEQ ?{
 			#20 <emit>
@@ -384,10 +387,8 @@
 		INC2 INC2 }
 	&>w
 		LDAk #00 EQU ?/end
-		LDA2k [ LIT2 "| 20 ] NEQ2 ?{
-			DUP2 #0002 SUB2 LDA2 [ LIT2 "( 20 ] EQU2 ?{ <emit-break-tab> } }
-		LDAk <emit>
-		INC2 LDAk #29 NEQ ?/>w
+		LDAk result/<push>
+		INC2 LDAk [ LIT ") ] NEQ ?/>w
 	LDAk <emit>
 	&end ( str* -- str* )
 	[ LIT &break-after $1 ] ?{ <emit-break-tab> }
