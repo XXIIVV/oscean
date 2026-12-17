@@ -38,12 +38,15 @@
 	( name ) "Yo-Joy 0a
 	( desc ) "Reversible 20 "Playground 0a
 	( auth ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( date ) "15 20 "Dec 20 "2026 00
+	( date ) "16 20 "Dec 20 "2026 00
 	( . ) 01
 	( - ) 56 =Varvara/version
 
 (
 @|macros )
+
+%u16/mod ( a* b* -- res* ) {
+	DIV2k MUL2 SUB2 }
 
 %head ( c* -- h* ) {
 	LDA2 }
@@ -375,7 +378,7 @@
 	DUP2 #4000 LTH2 STHk ?{ #8000 SWP2 SUB2 }
 	OVR2 ;mem/stack SUB2 #01 SFT2 ORAk ?{
 		POP2 POP2 POP2 POPr JMP2r }
-	DIV2k MUL2 SUB2 ORAk ?{ POP2 POP2 POPr JMP2r }
+	u16/mod ORAk ?{ POP2 POP2 POPr JMP2r }
 	INC2 DUP2 ADD2 OVR2 SWP2 SUB2 STHr ?/up
 	SWP2 #0002 SUB2 LDA2k STH2
 	&>down
@@ -522,13 +525,20 @@
 		num/orient .&sp LDZ2 SWP2 !stack/<roll> }
 	POP2 ;dict/code !stuck
 
-@op/call ( k* -- )
-	def/lookup .item/d LDZ #20 SFT #00 SWP !frame/<start>
-
 @op/body ( -- )
 	.item/d LDZ ?{ stack/top def/of !item/<run-push> }
 	#02 stack/<assert-depth>
 	stack/top2 POP2 def/of !item/<run-push>
+
+@op/rot ( -- )
+	stack/top2 DUP2 #4000 LTH2 ?{ #0007 ADD2 }
+	#000f u16/mod NIP .item/d LDZ ?{ #0f SWP SUB }
+	STH
+	DUP2 STHkr SFT2 SWP2 #0f STHr SUB #40 SFT SFT2 ORA2 ;atom/mask AND2 .&sp LDZ2 #0004 SUB2 STA2
+	JMP2r
+
+@op/run ( -- )
+	.item/d LDZ #20 SFT #00 SWP #0100 ORA2 !frame/<start-top>
 
 @op/try ( -- )
 	.item/d LDZ ?{ #0000 !/enter }
@@ -542,10 +552,6 @@
 	&enter ( e* -- )
 	.items/sp LDZ2 SWP2 #0f00 ORA2 #0003 frame/<push>
 	#0100 !frame/<start-top>
-
-@op/run ( -- )
-	.item/d LDZ #20 SFT #00 SWP #0100 ORA2
-	( >> )
 
 @frame/<start-top> ( s* -- )
 	stack/top SWP2 /<start>
@@ -718,15 +724,15 @@
 
 @item/<run-op> ( op* -- )
 	DUP2 ;tag/show NEQ2 ?{ POP2 !op/show }
-	#0001 SUB2 DUP2 #0007 LTH2 ?{ POP2 ;dict/code !stuck }
+	#0001 SUB2 DUP2 #0008 LTH2 ?{ POP2 ;dict/code !stuck }
 	DUP2 ;&spec ADD2 LDA stack/<assert>
 	DUP2 ADD2 ;&ops ADD2 LDA2 JMP2
 
 @item/ops [4
 	=op/roll =op/pair =op/add =op/xor
-	=op/run =op/try =op/body ]
+	=op/run =op/try =op/body =op/rot ]
 
-@item/spec [ 11 00 22 20 10 10 10 ]
+@item/spec [ 11 00 22 20 10 10 10 22 ]
 
 @item/<run-push> ( x* -- )
 	.&d LDZ ?{ tree/copy !stack/<push> }
@@ -739,7 +745,8 @@
 	cell? ?{ /flip !/<run-op> }
 	DUP2 head /flip ORAk ?{ POP2 tail !/<run-push> }
 	DUP2 ;tag/dig NEQ2 ?{ POP2 tail !op/dig }
-	DUP2 ;tag/call NEQ2 ?{ POP2 tail !op/call }
+	DUP2 ;tag/call NEQ2 ?{
+		POP2 tail def/lookup .item/d LDZ #20 SFT #00 SWP !frame/<start> }
 	DUP2 ;tag/if EQU2 ?{
 		;tag/loop NEQ2 ?{
 			DUP2 quad/<check>
@@ -972,7 +979,7 @@
 
 @num/<print-unsigned> ( n* -- )
 	#000a LTH2k ?{ DIV2k /<print-unsigned> }
-	DIV2k MUL2 SUB2 NIP LIT "0 ADD .Console/error DEO
+	u16/mod NIP LIT "0 ADD .Console/error DEO
 	JMP2r
 
 @list/reverse ( h* -- p* )
@@ -1013,7 +1020,8 @@
 	"xor 00 02 04 00
 	"run 00 02 05 00
 	"try 00 02 06 00
-	"body 00 02 07 00 ] &free $0c00 &end $1
+	"body 00 02 07 00
+	"rot 00 02 08 00 ] &free $0c00 &end $1
 
 (
 @|memory )
