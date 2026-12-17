@@ -3,7 +3,7 @@
 |00 @System/vector $2 &expansion $2 &wst $1 &rst $1 &metadata $2 &r $2 &g $2 &b $2 &debug $1 &state $1
 |10 @Console/vector $2 &read $1 &pad $4 &type $1 &write $1 &error $1
 |0050 @Varvara/version
-|0000 @frame/item $2 &pc $1 &expect $1 &state $1 &state+1 $1 &size
+|0005 @frame/state+1 $1 &size
 |0009 @tag/if
 |000a @tag/loop
 |000b @tag/dig
@@ -12,7 +12,6 @@
 |0010 @tag/back
 |0600 @pc/loop
 |0601 @pc/enter
-|0d00 @pc/peek
 |7fff @atom/mask
 
 |000
@@ -60,6 +59,19 @@
 %rotl ( x* -- x* ) {
 	DUP2 #10 SFT2 SWP2 #0f SFT2 ORA2 }
 
+%chr/is-space ( c -- f ) {
+	#21 LTH }
+
+%items/pop ( -- p* ) {
+	.items/sp LDZ2 #0002 SUB2 DUP2 .items/sp STZ2 LDA2 }
+
+@stuck-parse ( -- )
+	;dict/parse !stuck
+
+@stuck-code ( -- )
+	;err/code
+	( >> )
+
 @stuck ( msg* -- )
 	try/<catch>
 	[ LIT2 02 _&mode ] LDR NEQ ?{ POP2 !/halt }
@@ -89,8 +101,8 @@
 	&on-console ( -- c* )
 	.Console/type DEI DUP #01 NEQ ?{
 		POP [ LIT2 00 -Console/read ] DEI DUP ?{
-			POP2 ;dict/parse
-			( <> x* ) !stuck }
+			POP2
+			( <> x* ) !stuck-parse }
 		JMP2r }
 	#04 NEQ ?/getc
 	#ffff JMP2r
@@ -100,7 +112,7 @@
 	( >> )
 	&dispatch ( c* -- )
 	INC2k ORA ?{
-		POP2 [ LIT2 &n $2 ] ORA ?/bad
+		POP2 [ LIT2 &n $2 ] ORA ?stuck-parse
 		JMP2r }
 	NIP DUP chr/is-space ?{
 		DUP LIT "( EQU ,&n LDR2 ORA #00 EQU AND ?{
@@ -109,11 +121,11 @@
 					DUP LIT "] EQU ?{ /word !/dispatch }
 					POP /<close> !/<read> }
 				POP /<open> !/<read> }
-			POP ,&n LDR2 DUP2 #7fff LTH2 #00 SWP ADD2 ,&n STR2 !/<read> }
+			POP ,&n LDR2 INC2 ,&n STR2 !/<read> }
 		POP /<comment> !/<read> }
 	#0a NEQ .&depth LDZ2 ORA ORA ?{
 		;&nl LDA DUP #01 EQU ADD ;&nl STA }
-	,&n LDR2 ORA ?/bad
+	,&n LDR2 ORA ?stuck-parse
 	!/<read>
 
 @src/word ( c -- c* )
@@ -125,8 +137,8 @@
 		DUP LIT "[ EQU ?/end
 		DUP LIT "] EQU ?/end
 		NIP OVR #3f LTH ?{
-			POP2 ;dict/parse
-			( <> x* ) !stuck }
+			POP2
+			( <> x* ) !stuck-parse }
 		OVR #00 SWP ;mem/word ADD2 STA
 		INC !/>ww
 
@@ -140,20 +152,20 @@
 @src/<comment> ( -- )
 	#0001
 	&>wc
-		/getc INC2k ORA ?{ POP2 POP2 !/bad }
+		/getc INC2k ORA ?{ POP2 POP2 !stuck-parse }
 		NIP DUP LIT "( NEQ ?{ POP INC2 !/>wc }
 	LIT ") EQU ?{ !/>wc }
 	#0001 SUB2 ORAk ?/>wc
 	POP2 JMP2r
 
 @src/<eof> ( -- )
-	.&depth LDZ2 ORA ?/bad
-	;&def LDA ?/bad
+	.&depth LDZ2 ORA ?stuck-parse
+	;&def LDA ?stuck-parse
 	def/<check>
 	;mem/lists LDA2 list/reverse ;main/prog STA2 !main/<run>
 
 @src/<open> ( -- )
-	.&depth LDZ ?/bad
+	.&depth LDZ ?stuck-parse
 	.&depth LDZ2 INC2 DUP2 .&depth STZ2
 	DUP2 ADD2 DUP2 ;mem/lists ADD2 #0000 SWP2 STA2
 	;mem/inverts ADD2 ;&n LDA2 SWP2 STA2
@@ -161,8 +173,8 @@
 	JMP2r
 
 @src/<close> ( -- )
-	;&n LDA2 ORA ?/bad
-	.&depth LDZ2 ORA ?{ &bad ;dict/parse !stuck }
+	;&n LDA2 ORA ?stuck-parse
+	.&depth LDZ2 ORA ?{ !stuck-parse }
 	/list LDA2 list/reverse
 	( ) .&depth LDZ2 DUP2 #0001 SUB2 .&depth STZ2
 	DUP2 ADD2 ;mem/inverts ADD2 LDA2 STH2
@@ -204,20 +216,19 @@
 			LDA ?/>sw
 		( | not if/loop/dig )
 		LITr _&d LDR2r LDAkr STHr LIT "@ NEQ ?{
-			,&g LDR2 .src/depth LDZ2 ORA2 ORA ?{ INC2r STH2r !def/<name> }
-			;dict/parse
-			( . x* <> ) !stuck }
+			,&g LDR2 .src/depth LDZ2 ORA2 ORA
+			( . x* <> ) ?stuck-parse
+			INC2r STH2r !def/<name> }
 		LDAkr STHr LIT "' NEQ ?{
-			INC2r STH2r /to-num ?{ POP2 ;dict/parse !stuck }
+			INC2r STH2r /to-num ?{ POP2 !stuck-parse }
 			,&g LDR2 !src/<wrap> }
 		STH2kr def/find ORAk ?{
 			POP2 STH2kr /to-num ?{ POP2 STH2r def/<write> !/call }
-			POP2r ,&g LDR2 !item/<emit-literal> }
+			POP2r #0000 SWP2 pool/alloc ,&g LDR2 !src/<wrap> }
 		POP2r LDAk #01 EQU ?/call
 		INC2 LDA #00 SWP ,&g LDR2 !src/<wrap> }
-	,&f LDR2 #000b NEQ2k ?{
-		POP2 POP2 ,&g LDR2 !item/<emit-dig> }
-	POP2 [ LIT2 &g $2 ] !item/<emit-control>
+	,&f LDR2 DUP2 ;tag/dig NEQ2 ?{ POP2 ,&g LDR2 !item/<emit-dig> }
+	[ LIT2 &g $2 ] !item/<emit-control>
 
 	&call ( body* -- )
 	INC2 LDA #00 SWP ;tag/call SWP2 pool/alloc ,&g LDR2 !src/<wrap>
@@ -266,8 +277,8 @@
 
 @def/<write> ( name* -- body* )
 	LDAk ?{
-		POP2 ;dict/parse
-		( <> x* ) !stuck }
+		POP2
+		( <> x* ) !stuck-parse }
 	&>sd
 		LDAk DUP /<put>
 		?{ POP2 !/<slot> }
@@ -286,32 +297,31 @@
 	,&count LDR
 	&>lc
 		DUP ?{ POP JMP2r }
-		#00 OVR /lookup ORA ?{ POP !src/bad }
+		#00 OVR /lookup ORA ?{ POP !stuck-parse }
 		#01 SUB !/>lc
 
 @def/<bind> ( item* -- )
 	#00 ;src/def STA
 	DUP2 head ORA ?{
 		DUP2 tail SWP2 pool/<free>
-		cell? ?{ POP2 !src/bad }
+		cell? ?{ POP2 !stuck-parse }
 		[ LIT2 00 &k $1 ] DUP2 ADD2 ;mem/defs ADD2 STA2
 		JMP2r }
-	POP2 !src/bad
+	POP2 !stuck-parse
 
 @def/of ( w* -- q* )
-	cell? ?{ ;dict/pair !stuck }
-	DUP2 head #ffef AND2 ;tag/call EQU2 ?{ ;dict/code !stuck }
+	cell? ?{ ;err/pair !stuck }
+	DUP2 head #ffef AND2 ;tag/call NEQ2 ?stuck-code
 	tail
 	( >> )
 
 @def/lookup ( k* -- q* )
-	DUP2 #0001 SUB2 #00 ;&count LDA LTH2 ?{ ;dict/code !stuck }
+	DUP2 #0001 SUB2 #00 ;&count LDA LTH2 ?{ !stuck-code }
 	DUP2 ADD2 ;mem/defs ADD2 LDA2 JMP2r
 
 @def/<put> ( c -- )
 	[ LIT2 &at =def/free ] STH2k ;&end LTH2 ?{
-		;dict/parse
-		( x . x* <> ) !stuck }
+		( x . x* <> ) !stuck-parse }
 	STH2kr STA
 	INC2r LITr _&at STR2r
 	JMP2r
@@ -352,26 +362,25 @@
 	.op/sp LDZ2 #0002 SUB2 STA2
 	JMP2r
 
+@stack/<poke-under> ( v* -- )
+	.op/sp LDZ2 #0004 SUB2 STA2
+	JMP2r
+
 @stack/pop ( -- v* )
 	.op/sp LDZ2 #0002 SUB2 DUP2 .op/sp STZ2
 	LDA2 JMP2r
 
 @stack/<assert-depth> ( n -- )
 	#00 SWP DUP2 ADD2 ;mem/stack ADD2 .op/sp LDZ2 GTH2 ?{ JMP2r }
-	;dict/under !stuck
+	;err/under !stuck
 
 @stack/<assert> ( spec -- )
 	DUP #04 SFT /<assert-depth>
-	#0f AND
-	( >> )
-
-@stack/<assert-atoms> ( n -- )
-	DUP /<assert-depth>
-	#00 SWP DUP2 ADD2 .op/sp LDZ2 SWP2 SUB2 .op/sp LDZ2
+	#0f AND #00 SWP DUP2 ADD2 .op/sp LDZ2 SWP2 SUB2 .op/sp LDZ2
 	&>la
 		NEQ2k ?{ POP2 POP2 JMP2r }
 		#0002 SUB2 LDAk #80 AND ?{ !/>la }
-	;dict/atom
+	;err/atom
 	( x** <> ) !stuck
 
 @stack/<roll> ( e* i* -- )
@@ -500,30 +509,29 @@
 		#02 stack/<assert-depth>
 		stack/top2 pool/alloc stack/pop POP2 !stack/<poke> }
 	#01 stack/<assert-depth>
-	stack/top cell? ?{ POP2 ;dict/pair !stuck }
+	stack/top cell? ?{ POP2 ;err/pair !stuck }
 	DUP2 tail stack/<push>
-	DUP2 head .&sp LDZ2 #0004 SUB2 STA2 !pool/<free>
+	DUP2 head stack/<poke-under> !pool/<free>
 
 @op/add ( -- )
-	stack/top2 num/orient ADD2 ;atom/mask AND2 .&sp LDZ2 #0004 SUB2 STA2
-	JMP2r
+	stack/top2 num/orient ADD2 ;atom/mask AND2 !stack/<poke-under>
 
 @op/xor ( -- )
 	stack/top2 ORAk ?{ POP2 tree/copy !stack/<poke> }
 	OVR2 OVR2 tree/is-same ?{
 		ORA2k #8000 AND2 ORA ?{ EOR2 !stack/<poke> }
-		;dict/xor
+		;err/xor
 		( x** <> ) !stuck }
 	NIP2 #0000 stack/<poke> !tree/<free>
 
 @op/show ( -- )
-	;stuck/mode LDA #01 NEQ ?{ !stack/<print> }
+	;stuck/mode LDA #01 EQU ?stack/<print>
 	JMP2r
 
 @op/dig ( k* -- )
 	cell? ?{
 		num/orient .&sp LDZ2 SWP2 !stack/<roll> }
-	POP2 ;dict/code !stuck
+	POP2 !stuck-code
 
 @op/body ( -- )
 	.item/d LDZ ?{ stack/top def/of !item/<run-push> }
@@ -534,11 +542,10 @@
 	stack/top2 DUP2 #4000 LTH2 ?{ #0007 ADD2 }
 	#000f u16/mod NIP .item/d LDZ ?{ #0f SWP SUB }
 	STH
-	DUP2 STHkr SFT2 SWP2 #0f STHr SUB #40 SFT SFT2 ORA2 ;atom/mask AND2 .&sp LDZ2 #0004 SUB2 STA2
-	JMP2r
+	DUP2 STHkr SFT2 SWP2 #0f STHr SUB #40 SFT SFT2 ORA2 ;atom/mask AND2 !stack/<poke-under>
 
 @op/run ( -- )
-	.item/d LDZ #20 SFT #00 SWP #0100 ORA2 !frame/<start-top>
+	[ LIT2 01 -item/d ] LDZ #20 SFT !frame/<start-top>
 
 @op/try ( -- )
 	.item/d LDZ ?{ #0000 !/enter }
@@ -546,7 +553,7 @@
 	stack/top ORAk ?{
 		stack/pop POP2 #1000 #0003 frame/<push>
 		#0104 !frame/<start-top> }
-	DUP2 #0008 LTH2 ?{ POP2 ;dict/lit !stuck }
+	DUP2 #0008 LTH2 ?{ POP2 ;err/lit !stuck }
 	stack/pop POP2
 	( >> )
 	&enter ( e* -- )
@@ -569,12 +576,11 @@
 @frame/<start> ( q* s* -- )
 	STH2
 	cell? ?/c
-	ORAk ?{ !/c }
-	;dict/code
-	( x* . x* <> ) !stuck
-
+	ORAk
+	( x* . x* <> ) ?stuck-code
+	( >> )
 	&c ( q* . s* -- )
-	STH2kr #0004 AND2 ORA ?{ DUP2 STH2r !/<push> }
+	STHkr #04 AND ?{ DUP2 STH2r !/<push> }
 	DUP2 items/count-push SWP2 STH2r !/<push>
 
 @frame/<pop> ( -- )
@@ -588,13 +594,12 @@
 @frame/<run> ( F* -- )
 	STH2k LDA2 ORAk ?{
 		POP2 /<pop>
-		STH2kr INC2 INC2 LDA2 STH2r #0004 ADD2 LDA2 #0100 AND2 ORA ?stack/<push>
+		STH2kr INC2 INC2 LDA2 STH2r #0004 ADD2 LDA #01 AND ?stack/<push>
 		POP2 JMP2r }
 	STH2kr ;&state+1 ADD2 LDA #04 AND ?{
 		DUP2 tail DUP2 STH2r STA2
-		DUP2 #0001 SUB2 #7ffe GTH2 ?{
-			;dict/code
-			( x* x* <> ) !stuck }
+		DUP2 #0001 SUB2 #7fff LTH2
+		( x* x* <> ) ?stuck-code
 		POP2 head #00 !item/<step> }
 	#0001 SUB2 STH2r STA2
 	items/pop #01 !item/<step>
@@ -604,20 +609,16 @@
 	INC2 INC2 STH2k LDA INCk STH2r STA
 	#00 SWP DUP2 ADD2 ;flow/if ADD2 LDA2 JMP2
 
-@frame/<expect> ( flag -- )
-	.&a LDZ2 INC2 INC2 INC2 LDA EQU ?{ ;dict/flow !stuck }
-	JMP2r
-
 @frame/<execute> ( q* d k* -- )
 	,&ret STR2
 	;mem/frames .&fp STZ2
 	#20 SFT #00 SWP /<start>
 	( >> )
 	&el ( -- )
-	.&fp LDZ2 ;mem/frames EQU2 ?{
-		.&fp LDZ2 ;&size SUB2 DUP2 ;&state+1 ADD2 LDA #03 AND ?{ /<run> !/el }
+	.&fp LDZ2 DUP2 ;mem/frames EQU2 ?{
+		;&size SUB2 DUP2 ;&state+1 ADD2 LDA #03 AND ?{ /<run> !/el }
 		/<control> !/el }
-	[ LIT2 &ret $2 ] JMP2
+	POP2 [ LIT2 &ret $2 ] JMP2
 
 @frame/<flip> ( F* -- )
 	DUP2 #0005 ADD2 STH2k LDA DUP #03 AND ?/control
@@ -657,42 +658,33 @@
 @items/count-push ( q* -- n* )
 	#0000 SWP2
 	&>wc
-		cell? ?{ ORA ?{ JMP2r }
-			;dict/code
-			( <> ) !stuck }
+		cell? ?{ ORA ?stuck-code
+			JMP2r }
 		DUP2 head /<push>
 		tail SWP2 INC2 SWP2 !/>wc
 
 @items/<push> ( p* -- )
-	.&sp LDZ2 DUP2 ;mem/items-end LTH2 ?{
-		POP2 POP2 ;dict/deep
-		( <> ) !stuck }
+	.&sp LDZ2 DUP2 ;mem/items-end LTH2 ?{ POP2 POP2 ;dict/deep !stuck }
 	STA2k NIP2 INC2 INC2 .&sp STZ2
 	JMP2r
-
-@items/pop ( -- p* )
-	.&sp LDZ2 #0002 SUB2 DUP2 .&sp STZ2
-	LDA2 JMP2r
 
 @item/is-quote ( item* -- f )
 	cell? ?{ POP2 #00 JMP2r }
 	DUP2 head ORA ?{
 		tail ORAk ?{ POP2 #01 JMP2r }
-		cell? ?{ POP2 #00 JMP2r }
-		POP2 #01 JMP2r }
+		cell? NIP NIP JMP2r }
 	POP2 #00 JMP2r
-
-@item/<emit-literal> ( v* n* -- )
-	STH2
-	#0000 SWP2 pool/alloc STH2r !src/<wrap>
 
 @item/<emit-dig> ( n* -- )
 	#0001 AND2 #40 SFT2 .tag/dig ORA STH2
-	src/list LDA2 cell? ?{ &index ;dict/parse
-		( x* . x* <> ) !stuck }
-	head cell? ?{ !/index }
-	DUP2 head ORA ?/index
-	INC2k INC2 LDA #80 AND ?/index
+	src/list LDA2 cell? ?{
+		( x* . x* <> ) !stuck-parse }
+	head cell? ?{
+		( x* . x* <> ) !stuck-parse }
+	DUP2 head ORA
+	( x* . x* <> ) ?stuck-parse
+	INC2k INC2 LDA #80 AND
+	( x* . x* <> ) ?stuck-parse
 	STH2r SWP2 STA2
 	JMP2r
 
@@ -703,14 +695,12 @@
 	&>l
 		STH
 		cell? ?{
-			;dict/parse
-			( x** . x** x* x <> ) !stuck }
+			( x** . x** x* x <> ) !stuck-parse }
 		DUP2 head ;tag/show NEQ2 ?{
 			DUP2 tail SWP2 pool/<free>
 			STHr !/>l }
 	DUP2 head DUP2 /is-quote ?{
-		;dict/parse
-		( x** x* . x** x* x <> ) !stuck }
+		( x** x* . x** x* x <> ) !stuck-parse }
 	DUP2 tail OVR2 STA2
 	ROT2 OVR2 INC2 INC2 STA2
 	SWP2 DUP2 tail SWP2 pool/<free>
@@ -724,7 +714,7 @@
 
 @item/<run-op> ( op* -- )
 	DUP2 ;tag/show NEQ2 ?{ POP2 !op/show }
-	#0001 SUB2 DUP2 #0008 LTH2 ?{ POP2 ;dict/code !stuck }
+	#0001 SUB2 DUP2 #0008 LTH2 ?{ POP2 !stuck-code }
 	DUP2 ;&spec ADD2 LDA stack/<assert>
 	DUP2 ADD2 ;&ops ADD2 LDA2 JMP2
 
@@ -737,7 +727,7 @@
 @item/<run-push> ( x* -- )
 	.&d LDZ ?{ tree/copy !stack/<push> }
 	#01 stack/<assert-depth>
-	stack/top SWP2 tree/is-same ?{ ;dict/lit !stuck }
+	stack/top SWP2 tree/is-same ?{ ;err/lit !stuck }
 	stack/pop !tree/<free>
 
 @item/<step> ( item* d -- )
@@ -746,37 +736,31 @@
 	DUP2 head /flip ORAk ?{ POP2 tail !/<run-push> }
 	DUP2 ;tag/dig NEQ2 ?{ POP2 tail !op/dig }
 	DUP2 ;tag/call NEQ2 ?{
-		POP2 tail def/lookup .item/d LDZ #20 SFT #00 SWP !frame/<start> }
+		POP2 tail def/lookup [ LIT2 00 -&d ] LDZ #20 SFT !frame/<start> }
 	DUP2 ;tag/if EQU2 ?{
 		;tag/loop NEQ2 ?{
 			DUP2 quad/<check>
 			;pc/enter #0002 !/mk }
-		POP2 ;dict/code !stuck }
-	POP2
-	( >> )
-	&if ( i* -- )
-	DUP2 quad/<check>
+		POP2 !stuck-code }
+	POP2 DUP2 quad/<check>
 	#0000 INC2k
 	( >> )
 	&mk ( i* b* s* -- )
-	.&d LDZ #20 SFT #00 SWP ORA2 !frame/<push>
+	[ LIT2 00 -&d ] LDZ #20 SFT ORA2 !frame/<push>
 
-@quad/at ( item* k -- p* )
+@quad/q ( item* k -- q* )
 	STH
 	tail
 	&>la
-		STHkr ?{ POPr JMP2r }
+		STHkr ?{ POPr head JMP2r }
 		STHr #01 SUB STH
 		tail !/>la
-
-@quad/q ( item* k -- q* )
-	/at head JMP2r
 
 @quad/<check> ( item* -- )
 	tail #04
 	&>lc
 		STH
-		cell? ?{ POPr POP2 ;dict/code !stuck }
+		cell? ?{ POPr POP2 !stuck-code }
 		tail STHr #01 SUB DUP ?/>lc
 	POP POP2 JMP2r
 
@@ -802,7 +786,8 @@
 	JMP2r
 
 @flow/check ( -- )
-	/flag !frame/<expect>
+	/flag .frame/a LDZ2 INC2 INC2 INC2 LDA EQU ?{ ;err/flow !stuck }
+	JMP2r
 
 @flow/arm ( -- )
 	/flag #01 EOR INC INC !/run
@@ -837,13 +822,10 @@
 @flow/flag ( -- f )
 	/s #06 SFT #01 AND JMP2r
 
-@flow/if [
-	=/first =/keep =/arm =/second =/check =frame/<pop> ]
-	&loop [
-	=/first =/check =/do =/second =/exit =/body =/again ]
-	&peek [ =/verdict =frame/<pop> ]
-	&guard [ =try/<step> ]
-	&untry [ =try/<unstep> ]
+@flow/if [8
+	=/first =/keep =/arm =/second =/check =frame/<pop> =/first =/check
+	=/do =/second =/exit =/body =/again =/verdict =frame/<pop> =try/<step>
+	=try/<unstep> ]
 
 (
 @|try )
@@ -870,7 +852,7 @@
 	#00 LDAkr STHr #00 INC2r LDAr STHr OVR2 ORA ?{ NIP2 !stack/<push> }
 	NEQ2k ?{ POP2 POP2 JMP2r }
 	POP2 stack/<push>
-	;dict/lit !stuck
+	;err/lit !stuck
 
 @try/<unstep> ( -- )
 	.frame/a LDZ2 #0005 ADD2 LDA #04 AND frame/<pop>
@@ -894,7 +876,7 @@
 	POP2r POP2 JMP2r
 
 @try/code ( msg* -- k )
-	LITr 01 ;dict/lit
+	LITr 01 ;err/lit
 	&>wc
 		EQU2k ?{ str/end INCr !/>wc }
 	POP2 POP2 STHr JMP2r
@@ -939,9 +921,6 @@
 			POP #20 SUB #06 LTHk ?{ POP2 #63 JMP2r } }
 		POP #0a ADD JMP2r }
 	POP JMP2r
-
-@chr/is-space ( c -- f )
-	#21 LTH JMP2r
 
 @str/eq ( a* b* -- f )
 	STH2
@@ -993,13 +972,15 @@
 (
 @|dictionary )
 
-@dict/lit "bad 20 "literal 00
+@err/lit "bad 20 "literal 00
 	&under "bad 20 "stack 00
-	&atom "not 20 "atom 00
-	&pair "not 20 "cell 00
+	&atom "bad 20 "atom 00
+	&pair "bad 20 "cell 00
 	&code "bad 20 "code 00
 	&xor "bad 20 "xor 00
 	&flow "bad 20 "flow 00
+
+@dict/ok "Ok. 0a 00
 	&over "overflow 00
 	&frames "frames 20 "full 00
 	&pool "no 20 "cells 00
@@ -1009,7 +990,6 @@
 	&dot 20 ". 20 00
 	&ovf "[..] 00
 	&state "state: 20 00
-	&ok "Ok. 0a 00
 	&names "if 00 "loop 00 "dig 00 00
 
 @def/lut ( prelude )
