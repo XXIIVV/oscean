@@ -18,7 +18,7 @@
 |002a @scrollbar/y1
 |003a @scrollbar/top
 |0040 @search/buflen
-|0040 @decstr/buflen
+|0080 @decstr/buflen
 |0012 @status/y1
 |2000 @path/memlen
 |0060 @file/width
@@ -33,7 +33,7 @@
 
 |000
 
-	@path/buf $80 &cap
+	@path/buf $7e &cap $2
 	@directory/sel $2 &dot $1
 	@scrollbar/y $2
 	@window/width $2 &height $2
@@ -54,7 +54,7 @@
 	( ) "Win7 0a
 	( ) "A 20 "windowing 20 "interface 0a
 	( ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( ) "16 20 "Nov 20 "2026 00
+	( ) "17 20 "Dec 20 "2026 00
 	( > ) 03
 	( - ) 83 =appicon
 	( - ) 56 =Varvara/version
@@ -182,8 +182,7 @@
 	;&buf !str/<print>
 
 @path/<reqload> ( -- )
-	[ LIT2 f0 _&timer ] STR
-	header/<reqdraw> !window/<bind-screen>
+	[ LIT2 f0 _&timer ] STR !header/<reqdraw>
 
 @path/<delay-load> ( -- )
 	[ LIT &timer 00 ] DUP ?{ POP JMP2r }
@@ -232,9 +231,7 @@
 	( | center )
 	/<draw-length>
 	( | right )
-	window/get-width #0009 SUB2 #0016 Screen/<set-pos>
-	search/is-active ?search/<draw>
-	!sel/<draw>
+	window/get-width #0009 SUB2 #0016 Screen/<set-pos> !sel/<draw>
 
 @status/<redraw-rename> ( -- )
 	;dict/rename !sans/<draw-center>
@@ -423,9 +420,27 @@
 
 @directory/<set> ( id* -- )
 	DUP2 /id-to-name sel/<pick>
-	.&sel STZ2 !window/<reqdraw-body>
+	DUP2 .&sel STZ2
+	/<follow> !window/<reqdraw-body>
 
-@directory/<soft-set> ( id* -- )
+@directory/<follow> ( id* -- )
+	INC2k ORA ?{ POP2 JMP2r }
+	/get-cols DIV2 ;file/height MUL2 DUP2 scrollbar/get-y LTH2 ?{
+		;file/height ADD2 window/get-height ;&y1pad SUB2 SUB2 OVR #80 LTH ?{ POP2 JMP2r }
+		DUP2 scrollbar/get-y GTH2 ?{ POP2 JMP2r }
+		#0007 ADD2 #03 SFT2 !scrollbar/<set> }
+	#03 SFT2 !scrollbar/<set>
+
+@directory/<soft-find> ( name* -- )
+	,&fn STR2
+	/get-bounds
+	&>lsf
+		GTH2k ?{ POP2 POP2 JMP2r }
+		LDA2k [ LIT2 &fn $2 ] EQU2 ?{ INC2 INC2 !/>lsf }
+	NIP2
+	( >> )
+
+@directory/<soft-set> ( addr* -- )
 	;&buf SUB2 #01 SFT2 .&sel STZ2
 	JMP2r
 
@@ -510,9 +525,6 @@
 @directory/get-id ( -- id* )
 	.&sel LDZ2 JMP2r
 
-@directory/get-name ( -- name* )
-	/get-id !/id-to-name
-
 @directory/<redraw> ( -- )
 	( | Clear )
 	#0000 ;&y1 Screen/<set-pos>
@@ -534,11 +546,8 @@
 	JMP2r
 
 @directory/<toggle-dot> ( -- )
-	.&dot LDZ ?{
-		LIT2 01 -&dot STZ
-		path/<reload> !/<reqdraw> }
-	LIT2 00 -&dot STZ
-	path/<reload> !/<reqdraw>
+	.&dot LDZk #01 EOR SWP STZ
+	path/<reload> !window/<reqdraw-body>
 
 (
 @|Selection )
@@ -554,7 +563,7 @@
 
 @sel/<push> ( filename* -- )
 	ORAk ?{ POP2 JMP2r }
-	DUP2 /find INC2k ORA ?/<unpush>
+	DUP2 /find INC2k ORA ?/<do-unpush>
 	POP2
 	( | Unique )
 	[ LIT2 &ptr =&buf ]
@@ -647,7 +656,7 @@
 @sel/get-path ( -- path* )
 	decstr/<reset>
 	;path/buf decstr/<push-str>
-	directory/get-name decstr/<push-str>
+	;&buf LDA2 decstr/<push-str>
 	;decstr/buf JMP2r
 
 (
@@ -720,7 +729,8 @@
 	cursor/<lock>
 	/<reset>
 	status/<reqdraw>
-	directory/get-name /<push-str> !/<reqdraw>
+	;sel/buf LDA2 DUP2 directory/<soft-find>
+	/<push-str> !/<reqdraw>
 
 @rename/is-active ( -- t )
 	;&on-button .Controller/vector DEI2 EQU2 JMP2r
@@ -761,10 +771,11 @@
 	decstr/<reset>
 	;dict/mv-command decstr/<push-str>
 	( | a )
-	;path/buf decstr/<push-str>
-	directory/get-name decstr/<push-str-ws>
+	;path/buf decstr/<push-esc>
+	;sel/buf LDA2 decstr/<push-esc>
+	#20 decstr/<push>
 	( | b )
-	;path/buf decstr/<push-str>
+	;path/buf decstr/<push-esc>
 	decstr/<push-esc>
 	( | send )
 	;decstr/buf command/<send>
@@ -847,7 +858,7 @@
 	decstr/<reset>
 	;dict/mkdir-command decstr/<push-str>
 	( | a )
-	;path/buf decstr/<push-str>
+	;path/buf decstr/<push-esc>
 	decstr/<push-esc>
 	( | send )
 	;decstr/buf command/<send>
@@ -882,18 +893,22 @@
 @duplicate/<apply> ( -- )
 	sel/get-length #0001 EQU2 ?{ JMP2r }
 	copy/<reset>
-	;path/buf copy/<push-str>
-	directory/get-name copy/<push-str>
-	#20 copy/<push>
-	;path/buf copy/<push-str>
-	directory/get-name copy/<push-str>
-	;dict/dup-suffix copy/<push-str>
+	( | a )
+	;sel/buf LDA2 STH2k copy/do-filepath
+	( | b )
+	decstr/<reset>
+	;path/buf decstr/<push-esc>
+	STH2r decstr/<push-esc>
+	;dict/dup-suffix decstr/<push-str>
+	;decstr/buf copy/<push-str>
 	window/<reqdraw-body>
 	;copy/buf command/<send> !copy/<reset>
 
 @paste/<apply> ( -- )
 	;copy/buf LDA ?{ JMP2r }
-	;path/buf copy/<push-str>
+	decstr/<reset>
+	;path/buf decstr/<push-esc>
+	;decstr/buf copy/<push-str>
 	window/<reqdraw-body>
 	;copy/buf command/<send> !copy/<reset>
 
@@ -1016,7 +1031,7 @@
 		;&b .File/read DEO2
 		INC2 GTH2k ?/>lf
 	POP2 POP2 JMP2r
-	[ LIT &b $1 ]
+	&b $1
 
 @file/get-size ( path* -- size* )
 	.File/name DEO2
@@ -1107,10 +1122,6 @@
 	;&buf ,&ptr STR2
 	#0000 ;&buf STA2
 	JMP2r
-
-@decstr/<push-str-ws> ( num* -- )
-	/<push-str>
-	#20 !/<push>
 
 @decstr/<push-str> ( num* -- )
 	&>w
@@ -1461,11 +1472,6 @@
 	;&on-frame .Screen/vector DEO2
 	JMP2r
 
-@window/<redraw-all> ( -- )
-	header/<redraw>
-	directory/<redraw>
-	status/<redraw> !scrollbar/<redraw>
-
 @window/<reqdraw-all> ( -- )
 	header/<reqdraw>
 	( >> )
@@ -1656,10 +1662,6 @@
 @sans/<draw-right> ( text* -- )
 	.Screen/x DEI2 OVR2 /get-str-width SUB2 .Screen/x DEO2 !/<draw-left>
 
-@sans/<draw-center-color> ( text* color -- )
-	,&color STR
-	( >> )
-
 @sans/<draw-center> ( text* -- )
 	.Screen/x DEI2 OVR2 /get-str-width #01 SFT2 SUB2
 	( | Clamp left )
@@ -1686,14 +1688,6 @@
 	ADD2r [ LITr -Screen/x ] DEO2r
 	JMP2r
 
-@sans/<draw-char> ( char -- )
-	#20 SUB #00 SWP
-	( ) DUP2 #50 SFT2 ;&glyphs ADD2 .Screen/addr DEO2
-	( ) ;&widths ADD2 LDA #00 SWP .Screen/x DEI2 ADD2
-	( ) ,&color LDR .Screen/sprite DEOk DEO
-	.Screen/x DEO2
-	JMP2r
-
 @sans/<set-color> ( color -- )
 	,&color STR
 	JMP2r
@@ -1718,11 +1712,6 @@
 		/get-utf8-width STH2
 		( > ) ADD2r utf8/next LDAk ?/>ww
 	POP2 STH2r JMP2r
-
-@chicago/<draw-center-color> ( text* color -- )
-	STH
-	.Screen/x DEI2 OVR2 /get-str-width #01 SFT2 SUB2 .Screen/x DEO2
-	STHr !/<draw-left-color>
 
 @chicago/<draw-left-color> ( text* color -- )
 	,&color STR
@@ -1757,8 +1746,7 @@
 	aa55 aa55 aa55 aa55 aa55 aa55 aa55 aa55 ] $10
 
 @fill-icn [8
-	ffff ffff ffff ffff ffff ffff ffff ffff
-	ffff ffff ffff ffff ffff ffff ffff ffff ]
+	ffff ffff ffff ffff ]
 
 @status/bar-icn [8
 	0000 0000 0000 0000 0000 0000 0000 0000
@@ -1863,16 +1851,6 @@
 	0000 0000 0000 0000 2020 2020 2020 2020
 	0000 0000 0000 0000 1806 0100 0000 0000
 	0000 8661 1806 0100 2020 20a0 2020 a060 ]
-
-@file/data [8
-	302c 2320 2020 2020 0000 00c0 300c 0300
-	0000 0000 0000 00c0 0000 0000 0000 0000
-	2020 2020 2020 2020 0000 0000 0000 0000
-	300c 0300 0000 0000 0000 00c0 2020 2020
-	2020 2020 1806 0100 0000 0000 0000 8060
-	0000 0000 0000 0000 2020 2020 2020 2020
-	0000 0000 0000 0000 1806 0100 0000 0000
-	0000 8060 1806 0100 2020 2020 2020 a060 ]
 
 @file/dot [8
 	1024 0120 0020 0020 0000 0040 1004 0100
@@ -1995,81 +1973,7 @@
 	0000 2020 2020 2020 2020 2020 2000 0000 0000 0000 0000 0000 0000 0000 0000 0000
 	0000 4020 2020 2010 2020 2020 4000 0000 0000 0000 0000 0000 0000 0000 0000 0000
 	0000 0000 0032 4c00 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0024 003c 6666 667e 6666 6666 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	1824 243c 6666 667e 6666 6666 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 003c 6260 6060 6060 623c 1808 1000 0000 0000 0000 0000 0000 0000 0000 0000
-	0810 007c 6060 6078 6060 607c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	324c 0041 6171 795d 4f47 4341 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0024 003c 6666 6666 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0024 0066 6666 6666 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0810 003c 463e 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 1008 003c 463e 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 1824 003c 463e 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0024 003c 463e 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 324c 003c 463e 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	1824 2418 003c 463e 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0000 003c 6260 6060 623c 1808 1000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0810 003c 6666 7e60 623c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 1008 003c 6666 7e60 623c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 1824 003c 6666 7e60 623c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0024 003c 6666 7e60 623c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 1020 0030 3030 3030 3030 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 2010 0030 3030 3030 3030 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 3048 0030 3030 3030 3030 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0048 0030 3030 3030 3030 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 324c 007c 6666 6666 6666 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0810 003c 6666 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 1008 003c 6666 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 1824 003c 6666 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0024 003c 6666 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 324c 003c 6666 6666 663c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0810 0066 6666 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 1008 0066 6666 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 1824 0066 6666 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0024 0066 6666 6666 663e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0020 7020 2020 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0030 4848 3000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 1038 5450 5054 3810 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 001c 3230 3078 3030 317e 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 3844 6030 584c 6434 180c 4438 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0000 0038 7c7c 7c38 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 003f 6565 653d 0505 0505 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 001e 3333 3633 3333 3376 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 001e 215c 525c 5252 211e 0000 0000 0000 0000 0080 8080 8080 0000 0000 0000
-	0000 001e 214c 5250 524c 211e 0000 0000 0000 0000 0080 8080 8080 0000 0000 0000
-	0000 0074 2625 2400 0000 0000 0000 0000 0000 0040 c040 4000 0000 0000 0000 0000
-	0000 0010 2040 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0048 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0000 0004 7f08 7f10 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 003f 6666 667f 6666 6667 0000 0000 0000 00c0 0000 0080 0000 00c0 0000 0000
-	0000 001e 3333 373b 3333 739e 0000 0000 0000 0080 0000 0000 0000 0000 0000 0000
-	0000 0000 0038 4543 463c 0000 0000 0000 0000 0000 00f0 8808 8870 0000 0000 0000
-	0000 0000 0010 107c 1010 007c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0000 0010 2040 2010 0078 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0000 0020 1008 1020 0078 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0061 337f 0c7f 0c0c 0c0c 0000 0000 0000 0080 0080 0080 0000 0000 0000 0000
-	0000 0000 0033 3333 3333 333e 2040 0000 0000 0000 0000 0000 0000 0080 0000 0000
-	0000 0000 380c 1e36 6666 6438 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 007f 3118 0c06 0c18 317f 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 007f 3333 3333 3333 3333 0000 0000 0000 0080 0000 0000 0000 0000 0000 0000
-	0000 0000 003f 5919 1919 1911 0000 0000 0000 0000 4080 8080 8080 8000 0000 0000
-	0000 0018 3030 3030 3030 3030 3060 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0038 4c3c 6c6c 3c00 7c00 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0038 6c6c 6c6c 3800 7c00 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 001e 3361 6161 2112 1233 0000 0000 0000 0000 0080 8080 0000 0000 0000 0000
-	0000 0000 003f 463e 6766 663f 0000 0000 0000 0000 00c0 6060 e000 20c0 0000 0000
-	0000 0000 003d 6666 6e76 66bc 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0018 1800 1818 3060 623c 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0030 3000 3030 3030 3030 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0000 0000 007c 0404 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0000 0101 2262 1414 0808 0000 0000 0000 e080 0000 0000 0000 0000 0000 0000
-	0000 0018 3030 7830 3030 3030 3060 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0000 0001 1e21 1e20 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0000 0808 1414 2222 417f 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0000 0009 1224 4824 1209 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0000 0048 2412 0912 2448 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0000 0000 0000 0000 3333 0000 0000 0000 0000 0000 0000 0000 3030 0000 0000 ]
+	0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 ]
 
 @sans/widths [
 	0404 050a 070a 0903 0505 0707 0405 0406 0808 0808 0808 0808 0808 0404 0708 0706
@@ -2176,21 +2080,21 @@
 (
 @|Buffers )
 
-@directory/buf $&buflen &bufend $1
+@directory/buf $&buflen &bufend $2
 
-@command/buf $&buflen &bufend $1
+@command/buf $&buflen &bufend $2
 
-@rename/buf $&buflen &bufend $1
+@rename/buf $&buflen &bufend $2
 
-@decstr/buf $&buflen &bufend $1
+@decstr/buf $&buflen &bufend $2
 
-@search/buf $&buflen &bufend $1
+@search/buf $&buflen &bufend $2
 
-@mkdir/buf $&buflen &bufend $1
+@mkdir/buf $&buflen &bufend $2
 
-@copy/buf $&buflen &bufend $1
+@copy/buf $&buflen &bufend $2
 
-@sel/buf $&buflen &bufend $1
+@sel/buf $&buflen &bufend $2
 
 @path/mem $&memlen
 
