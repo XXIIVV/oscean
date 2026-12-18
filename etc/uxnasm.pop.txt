@@ -1,0 +1,408 @@
+comment Uxntal assembler. 
+
+	Layout:
+	3000 lambdas
+	3400 lambda stack
+	3500 macros
+	37e0 macro stack
+	3700 token
+	3740 name
+	37c0 scope
+	3800 image
+	5800 symbols 
+	a000 source;
+
+function asm;
+	vars len head bound pass lam_n lam_sp sym_end mac_end ptr lim sp tok_start fwd ph;
+end
+
+comment
+@|Strings;
+
+function str.copy dst src;
+	loopif [src] then [src] -> [dst], dst + 1 -> dst, src + 1 -> src close
+	0 -> [dst];
+	dst;
+end
+
+function str.equal a b;
+	loopif [a] = [b] then
+		if [a] = 0 then 1 return close
+		a + 1 -> a, b + 1 -> b;
+	close
+	0;
+end
+
+function str.cmp3 x y;
+	([x] = [y]) & ([x + 1] = [y + 1]) & ([x + 2] = [y + 2]);
+end
+
+comment
+@|Numbers;
+
+function hex.isdigit c;
+	if (c > 0x2f) & (c < 0x3a) then c - 0x30 return close
+	if (c > 0x60) & (c < 0x67) then c - 0x57 return close
+	0xff;
+end
+
+function hex.isvalid s;
+	if [s] = 0 then 0 return close
+	loopif [s] then
+		if hex.isdigit([s]) = 0xff then 0 return close
+		s + 1 -> s;
+	close
+	1;
+end
+
+function hex.value v;
+	vars n;
+	0 -> n;
+	loopif [v] then n * 16 + hex.isdigit([v]) -> n, v + 1 -> v close
+	n;
+end
+
+comment
+@|Tokens;
+
+function asm.enter es ee;
+	ptr -> {sp * 4 + 0x37e0};
+	lim -> {sp * 4 + 0x37e2};
+	sp + 1 -> sp, es -> ptr, ee -> lim;
+end
+
+function asm.next;
+	vars nx_n;
+	loopif (ptr = lim) | ([ptr] < 0x21) then
+		if ptr = lim then
+			if sp = 0 then 0 return close
+			sp - 1 -> sp;
+			{sp * 4 + 0x37e0} -> ptr;
+			{sp * 4 + 0x37e2} -> lim;
+		else
+			ptr + 1 -> ptr;
+		close
+	close
+	ptr -> tok_start;
+	0x3700 -> nx_n;
+	loopif (ptr ! lim) & ([ptr] > 0x20) then
+		[ptr] -> [nx_n], nx_n + 1 -> nx_n, ptr + 1 -> ptr
+	close
+	0 -> [nx_n];
+	1;
+end
+
+comment
+@|Symbols;
+
+function asm.name ns;
+	vars nm_d;
+	0x3740 -> nm_d;
+	if ([ns] = 0x26) | ([ns] = 0x2f) then
+		str.copy(0x3740, 0x37c0) -> nm_d,
+		0x2f -> [nm_d],
+		nm_d + 1 -> nm_d, 
+		ns + 1 -> ns
+	close
+	str.copy(nm_d, ns) -> nm_d;
+	0x3740;
+end
+
+function asm.def dn;
+	vars df_e;
+	head -> {sym_end},
+	0 -> {sym_end + 4},
+	str.copy(sym_end + 6, dn) + 1 -> df_e,
+	df_e -> {sym_end + 2},
+	df_e -> sym_end;
+end
+
+function asm.find fs;
+	vars fd_e;
+	0x5800 -> fd_e;
+	loopif fd_e ! sym_end then
+		if str.equal(fd_e + 6, fs) then fd_e return close
+		{fd_e + 2} -> fd_e;
+	close
+	0;
+end
+
+function asm.seen sn;
+	vars sn_e;
+	asm.find(sn) -> sn_e;
+	if sn_e then 1 -> {sn_e + 4} close
+end
+
+function asm.ref rs;
+	vars rf_e;
+	if [rs] = 0x7b then
+		lam_n -> {lam_sp * 2 + 0x3400},
+		lam_sp + 1 -> lam_sp, 
+		1 -> fwd,
+		{lam_n * 2 + 0x3000},
+		lam_n + 1 -> lam_n return
+	close
+	asm.find(asm.name(rs)) -> rf_e;
+	if rf_e then {rf_e + 4} = 0 -> fwd, {rf_e} return close
+	1 -> fwd;
+	if pass = 2 then asm.missing() close
+	0;
+end
+
+function asm.missing;
+	vars ms_p;
+	0x3740 -> ms_p;
+	loopif [ms_p] then [ms_p] => stderr, ms_p + 1 -> ms_p close
+	0x0a => stderr;
+end
+
+function asm.value vs;
+	if hex.isvalid(vs) then hex.value(vs) return close
+	asm.ref(vs);
+end
+
+comment
+@|Output;
+
+function asm.byte bb;
+	bb & 0xff -> bb;
+	if pass = 2 then
+		if head < 0x2000 then bb -> [head + 0x3800] close
+		if bb | (ph & 0xff) then
+			if head > bound then head -> bound close
+		close
+	close
+	head + 1 -> head;
+end
+
+function asm.short sv;
+	vars sh_p;
+	ph -> sh_p;
+	sh_p >> 8 -> ph; asm.byte(sv >> 8);
+	sh_p -> ph;      asm.byte(sv);
+end
+
+comment
+@|References;
+
+function asm.rel rl;
+	asm.ref(rl) - head - 2;
+end
+
+function asm.zep zv;
+	if fwd then 0xff -> ph close
+	asm.byte(zv);
+	0 -> ph;
+end
+
+function asm.abs av;
+	if fwd
+		then 0xffff -> ph close
+	asm.short(av);
+	0 -> ph;
+end
+
+function asm.relshort rv;
+	vars rs_v;
+	asm.rel(rv) -> rs_v;
+	if fwd then 0xffff - head - 2 -> ph close
+	asm.short(rs_v);
+	0 -> ph;
+end
+
+function asm.string;
+	vars st_p;
+	0x3701 -> st_p;
+	loopif [st_p] then asm.byte([st_p]), st_p + 1 -> st_p close
+end
+
+comment
+@|Opcodes;
+
+function opc.find s;
+	vars i t m;
+	if str.equal(s, "BRK") then 0 return close
+	0 -> i;
+"LITINCPOPNIPSWPROTDUPOVREQUNEQGTHLTHJMPJCNJSRSTHLDZSTZLDRSTRLDASTADEIDEOADDSUBMULDIVANDORAEORSFT" -> t;
+	loopif str.cmp3(s, i * 3 + t) = 0 then
+		i + 1 -> i;
+		if i = 32 then 0xffff return close
+	close
+	i -> m;
+	if i = 0 then 0x80 -> m close
+	s + 3 -> s;
+	loopif [s] then
+		if [s] = 0x32 then m | 0x20 -> m;
+		elseif [s] = 0x72 then m | 0x40 -> m;
+		elseif [s] = 0x6b then m | 0x80 -> m;
+		else 0xffff return
+		close
+		s + 1 -> s;
+	close
+	m;
+end
+
+comment
+@|Macros;
+
+function asm.macro;
+	vars mc_e mc_s mc_d;
+	if pass = 1 then str.copy(mac_end + 6, 0x3701) + 1 -> mc_e close
+	0 -> mc_d;
+	loopif mc_d = 0 then
+		if asm.next() = 0 then return close
+		if ([0x3700] = 0x7b) & ([0x3701] = 0) then 1 -> mc_d close
+	close
+	ptr -> mc_s;
+	loopif mc_d then
+		if asm.next() = 0 then return close
+		if ([0x3700] = 0x7b) | ([0x3701] = 0x7b) then mc_d + 1 -> mc_d close
+		if ([0x3700] = 0x7d) & ([0x3701] = 0) then mc_d - 1 -> mc_d close
+	close
+	if pass = 2 then return close
+	mc_s -> {mac_end};
+	tok_start -> {mac_end + 2};
+	mc_e -> {mac_end + 4};
+	mc_e -> mac_end;
+end
+
+function asm.findmac fm;
+	vars fm_e;
+	0x3500 -> fm_e;
+	loopif fm_e ! mac_end then
+		if str.equal(fm_e + 6, fm) then fm_e return close
+		{fm_e + 4} -> fm_e;
+	close
+	0;
+end
+
+comment
+@|Runes;
+
+function asm.comment;
+	vars cm_d;
+	1 -> cm_d;
+	loopif cm_d then
+		if asm.next() = 0 then return close
+		if [0x3701] = 0 then
+			if [0x3700] = 0x28 then cm_d + 1 -> cm_d close
+			if [0x3700] = 0x29 then cm_d - 1 -> cm_d close
+		close
+	close
+end
+
+function asm.toplabel;
+	vars tp_s tp_d;
+	0x3701 -> tp_s;
+	0x37c0 -> tp_d;
+	loopif ([tp_s] ! 0) & ([tp_s] ! 0x2f) then
+		[tp_s] -> [tp_d], tp_s + 1 -> tp_s, tp_d + 1 -> tp_d
+	close
+	0 -> [tp_d];
+	if pass = 1
+		then asm.def(0x3701)
+	else
+		asm.seen(0x3701)
+	close
+end
+
+function asm.sublabel;
+	if pass = 1
+		then asm.def(asm.name(0x3700))
+	else
+		asm.seen(asm.name(0x3700))
+	close
+end
+
+function asm.lambda;
+	lam_sp - 1 -> lam_sp;
+	head -> {{lam_sp * 2 + 0x3400} * 2 + 0x3000};
+end
+
+function asm.lithex;
+	if [0x3703] = 0
+		then asm.byte(0x80), asm.byte(hex.value(0x3701)) return close
+	asm.byte(0xa0);
+	asm.short(hex.value(0x3701));
+end
+
+function asm.bare;
+	vars br_o br_m;
+	if hex.isvalid(0x3700) then
+		if [0x3702] then asm.short(hex.value(0x3700))
+		else
+			asm.byte(hex.value(0x3700))
+		close
+		return
+	close
+	opc.find(0x3700) -> br_o;
+	if br_o ! 0xffff 
+		then asm.byte(br_o) return close
+	asm.findmac(asm.name(0x3700)) -> br_m;
+	if br_m 
+		then asm.enter({br_m}, {br_m + 2}) return close
+	asm.byte(0x60);
+	asm.relshort(0x3700);
+end
+
+comment
+@|Passes;
+
+function asm.run;
+	vars ru_c;
+	0x0100 -> head;
+	0 -> lam_n, 0 -> lam_sp, 0 -> sp;
+	0xa000 -> ptr;
+	0xa000 + len -> lim;
+	str.copy(0x37c0, "Top") -> ru_c;
+	loopif asm.next() then
+		[0x3700] -> ru_c;
+		if ru_c = 0x28 then asm.comment();
+		elseif ru_c = 0x25 then asm.macro();
+		elseif ru_c = 0x7c then asm.value(0x3701) -> head;
+		elseif ru_c = 0x24 then asm.value(0x3701) + head -> head;
+		elseif ru_c = 0x40 then asm.toplabel();
+		elseif ru_c = 0x26 then asm.sublabel();
+		elseif ru_c = 0x2c then asm.byte(0x80), asm.byte(asm.rel(0x3701));
+		elseif ru_c = 0x5f then asm.byte(asm.rel(0x3701));
+		elseif ru_c = 0x2e then asm.byte(0x80), asm.zep(asm.ref(0x3701));
+		elseif ru_c = 0x2d then asm.zep(asm.ref(0x3701));
+		elseif ru_c = 0x3b then asm.byte(0xa0), asm.abs(asm.ref(0x3701));
+		elseif ru_c = 0x3d then asm.abs(asm.ref(0x3701));
+		elseif ru_c = 0x21 then asm.byte(0x40), asm.relshort(0x3701);
+		elseif ru_c = 0x3f then asm.byte(0x20), asm.relshort(0x3701);
+		elseif ru_c = 0x23 then asm.lithex();
+		elseif ru_c = 0x22 then asm.string();
+		elseif ru_c = 0x7d then asm.lambda();
+		elseif (ru_c = 0x7e) | (ru_c = 0x29) | (ru_c = 0x5b) | (ru_c = 0x5d) then 0 -> ru_c;
+		else asm.bare(); close
+	close
+end
+
+function asm.emit;
+	vars em_a;
+	0x0100 -> em_a;
+	loopif (em_a > bound) = 0 then [em_a + 0x3800] => stdout, em_a + 1 -> em_a close
+end
+
+function asm.main;
+	0x5800 -> sym_end; 0x3500 -> mac_end;
+	1 -> pass;
+	asm.run();
+	2 -> pass;
+	0x00ff -> bound;
+	asm.run();
+	asm.emit();
+end
+
+function asm.input;
+	vars in_c in_t;
+	<= 0x12 -> in_c; 
+	<= 0x17 -> in_t;
+	if in_t = 1 then in_c -> [len + 0xa000], len + 1 -> len close
+	if in_t = 4 then asm.main() close
+	brk
+end
+
+@asm.input => 0x10;
+

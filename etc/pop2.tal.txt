@@ -9,8 +9,9 @@
 @on-reset ( -> )
 	;meta #06 DEO2
 	( | Prefabs )
-	#0017 ;dict/stdout constants/<push-name>
-	#0018 ;dict/stderr constants/<push-name>
+	#0017 ;dict/stdout consts/<push-name>
+	#0018 ;dict/stderr consts/<push-name>
+	;dict/top str/<print-ws>
 	token/<bind>
 	BRK
 
@@ -18,7 +19,7 @@
 	( name ) "POP-2 0a
 	( desc ) "A 20 "POP-2 20 "Compiler 0a
 	( auth ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( date ) "14 20 "Dec 20 "2026 0000
+	( date ) "18 20 "Dec 20 "2026 0000
 
 @<bind> ( vector* -- )
 	.Console/vector DEO2
@@ -167,7 +168,8 @@
 	;token/buf
 	&>n
 		LDAk DUP LIT ": EQU SWP #00 EQU ORA ?{ INC2 !/>n }
-	LITr 00 STH2 STAr
+	LITr 00 STH2
+	STAr
 	;token/buf DUP2 dict/alloc stack/<push>
 	prefab-sublab/<emit>
 	prefab-string/emit !token/<reset>
@@ -209,6 +211,65 @@
 		stack/pop prefab-binding/<emit> !/>web
 
 (
+@|BlockConsts )
+
+@consts/<bind> ( -- )
+	;&on-console !<bind>
+
+@consts/on-console ( -> )
+	.Console/read DEI
+	( | handlers )
+	chr/not-sc ?{
+		POP ;expr/buf /<parse>
+		token/<bind>
+		BRK }
+	expr/<push>
+	BRK
+
+@consts/<parse> ( str* -- )
+	token/<reset>
+	&>w
+		LDAk DUP ?{ POP POP2 !/<parse-token> }
+		DUP #20 GTH ?{ POP /<parse-token> !/resume }
+		token/<push> &resume INC2 !/>w
+
+@consts/<parse-token> ( -- )
+	;token/buf
+	&>wp
+		LDAk DUP ?{ POP POP2 !token/<reset> }
+		DUP LIT ": NEQ ?{
+			( : ) POP
+			( 0 ) LITr 00 STH2k STAr
+			INC2 str/num ;token/buf /alloc /<push-name> !token/<reset> }
+		POP INC2 !/>wp
+
+@consts/find ( str* -- addr* )
+	,&t STR2
+	,&ptr LDR2 ;&buf
+	&>l
+		NEQ2k ?{
+			POP2 #ffff &end NIP2 JMP2r }
+		LDA2k [ LIT2 &t $2 ] str/cmp ?/end
+		#0004 ADD2 !/>l
+
+@consts/<push-name> ( value* name* -- )
+	/<push>
+	( >> )
+
+@consts/<push> ( short* -- )
+	[ LIT2 &ptr =&buf ] INC2k INC2 ,&ptr STR2
+	STA2
+	JMP2r
+
+@consts/alloc ( str* -- ptr* )
+	,&dictptr LDR2 SWP2
+	&>wa
+		LDAk DUP [ LIT2 &dictptr =&dict ] INC2k ,&dictptr STR2
+		STA
+		?{ POP2 JMP2r }
+		INC2 !/>wa
+
+(
 @|BlockEnd )
 
 @return/<bind> ( -- )
@@ -220,6 +281,11 @@
 @end/<bind> ( -- )
 	;dict/jmp2r str/<print-ws>
 	LIT2 "} 18 DEO
+	chr/<ws>
+	;dict/top str/<print>
+	LIT2 "/ 18 DEO
+	[ LIT &fn 00 ] INCk ,&fn STR
+	u8/<print>
 	chr/<lb> !token/<bind>
 
 (
@@ -254,9 +320,10 @@
 
 @if/<bind> ( -- )
 	;&on-console <bind>
-	,&case LDR ,&else LDR /<save>
+	;&loop LDA ,&case LDR ,&else LDR /<save>
 	[ LIT2 00 _&case ] STR
 	[ LIT2 00 _&else ] STR
+	#00 ;&loop STA
 	/<push> !expr/<reset>
 
 @if/on-console ( -> )
@@ -286,14 +353,15 @@
 	STA
 	JMP2r
 
-@if/<save> ( case else -- )
-	[ LIT2 &sptr =&saved ] STA2k INC2 INC2 ,&sptr STR2
-	POP2 JMP2r
+@if/<save> ( loop case else -- )
+	[ LIT2 &sptr =&saved ] STA2k INC2 INC2 NIP2 STAk INC2 ,&sptr STR2
+	POP JMP2r
 
 @if/<restore> ( -- )
-	,&sptr LDR2 #0002 SUB2 DUP2 ,&sptr STR2
-	LDA2 ,&else STR
+	,&sptr LDR2 #0003 SUB2 DUP2 ,&sptr STR2
+	LDA2k ,&else STR
 	,&case STR
+	INC2 INC2 LDA ,&loop STR
 	JMP2r
 
 @if/<pop> ( -- )
@@ -312,20 +380,29 @@
 @if/<emit-jump> ( -- )
 	;&c str/<print>
 	/<print-nest>
-	;dict/close str/<print-ws>
+	;dict/loop ;dict/close [ LIT &loop $1 ] ?{ SWP2 }
+	POP2 str/<print-ws>
 	LIT2 "} 18 DEO !chr/<lb>
 
 @if/<emit-close-label> ( -- )
+	,&loop LDR ?/<pop>
 	chr/<lb>
 	;&d str/<print>
 	/<print-nest>
-	/<pop>
-	;dict/close !str/<print-ws>
+	;dict/close str/<print-ws> !/<pop>
 
 	&a "?/if- 00
 	&c "!/if- 00
 	&b "!{ 20
 	&d "&if- 00
+
+@loopif/<bind> ( -- )
+	if/<bind>
+	#01 ;if/loop STA
+	chr/<lb>
+	;if/d str/<print>
+	if/<print-nest>
+	;dict/loop !str/<print-ws>
 
 @elseif/<bind> ( -- )
 	;&on-console <bind>
@@ -366,7 +443,8 @@
 
 @close/<bind> ( -- )
 	;if/case LDA ;if/else LDA EQU ?{ if/<emit-jump> }
-	if/<emit-close-label> if/<restore> !token/<bind>
+	if/<emit-close-label>
+	if/<restore> !token/<bind>
 
 (
 @|BlockExpr )
@@ -408,7 +486,8 @@
 	INC2 JMP2r
 
 @expr/<close> ( -- )
-	/<reduce> stack/pop POP2
+	/<reduce>
+	stack/pop POP2
 	( >> )
 
 @expr/<reduce> ( -- )
@@ -418,8 +497,10 @@
 		/<pop-postfix> !/>r
 
 @expr/<open> ( load* store* -- )
-	stack/is-allocator ?{ POP2 stack/<push> ;&nil !stack/<push> }
-	NIP2 stack/pop POP2 stack/<push> ;&nil !stack/<push>
+	stack/is-allocator ?{ POP2 stack/<push>
+		;&nil !stack/<push> }
+	NIP2 stack/pop POP2 stack/<push>
+	;&nil !stack/<push>
 
 @expr/walk-label ( str* -- str* )
 	/walk-label-core
@@ -431,7 +512,7 @@
 	token/<reset>
 	token/push-label
 	( | handlers )
-	DUP2 constants/find INC2k ORA ?/<parse-constant>
+	DUP2 consts/find INC2k ORA ?/<parse-constant>
 	POP2
 	( | handlers )
 	DUP2 ;dict/goto str/cmp ?/<parse-goto>
@@ -440,7 +521,8 @@
 	LDAk LIT "# NEQ ?{ INC2 !prefab-refrel/<emit> }
 	LDAk LIT "@ NEQ ?{ INC2 !prefab-refabs/<emit> }
 	( | function )
-	OVR2 LDA LIT "( NEQ ?{ dict/alloc stack/<push>
+	OVR2 LDA LIT "( NEQ ?{
+		dict/alloc stack/<push>
 		;&nil stack/<push>
 		INC2 JMP2r }
 	prefab-refrel/<emit>
@@ -473,7 +555,6 @@
 
 @expr/<parse-value-hex> ( str* -- )
 	INC2 INC2 str/hex !prefab-lithex/<emit>
-
 
 @expr/<pop-postfix> ( -- )
 	stack/pop LDAk ?{ POP2 JMP2r }
@@ -587,27 +668,6 @@
 
 @prefab-scope/<emit> ( str* -- )
 	LIT2 "./ str/swap-chars ;dict/fn-prefix str/<print> !str/<print-ws>
-
-(
-@|Constants )
-
-@constants/find ( str* -- addr* )
-	,&t STR2
-	,&ptr LDR2 ;&buf
-	&>l
-		NEQ2k ?{
-			POP2 #ffff &end NIP2 JMP2r }
-		LDA2k [ LIT2 &t $2 ] str/cmp ?/end
-		#0004 ADD2 !/>l
-
-@constants/<push-name> ( value* name* -- )
-	/<push>
-	( >> )
-
-@constants/<push> ( short* -- )
-	[ LIT2 &ptr =&buf ] INC2k INC2 ,&ptr STR2
-	STA2
-	JMP2r
 
 (
 @|Dict )
@@ -829,11 +889,12 @@
 
 @keywords/lut [4
 	=dict/function =function/<bind> =dict/end =end/<bind>
-	=dict/vars =vars/<bind> =dict/comment =comment/<bind>
-	=dict/goto =goto/<bind> =dict/if =if/<bind>
-	=dict/then =then/<bind> =dict/elseif =elseif/<bind>
-	=dict/else =else/<bind> =dict/close =close/<bind>
-	=dict/brk =brk/<bind> =dict/return =return/<bind>
+	=dict/vars =vars/<bind> =dict/consts =consts/<bind>
+	=dict/comment =comment/<bind> =dict/goto =goto/<bind>
+	=dict/if =if/<bind> =dict/then =then/<bind>
+	=dict/elseif =elseif/<bind> =dict/else =else/<bind>
+	=dict/close =close/<bind> =dict/brk =brk/<bind>
+	=dict/return =return/<bind> =dict/loopif =loopif/<bind>
 	&lutend ]
 
 @operators/find ( c -- ffff|addr* )
@@ -862,6 +923,7 @@
 @dict/comment "comment 00
 	&function "function 00
 	&vars "vars 00
+	&consts "consts 00
 	&goto "goto 00
 	&end "end 00
 	&if "if 00
@@ -871,6 +933,9 @@
 	&close "close 00
 	&brk "brk 00
 	&return "return 00
+	&loopif "loopif 00
+	&loop "loop 00
+	&top "@MAIN 00
 	&brk-op "BRK 00
 	&stdout "stdout 00
 	&stderr "stderr 00
@@ -910,7 +975,7 @@
 
 @dict/buf $1000
 
-@constants/buf $800
+@consts/buf $800 &dict $600
 
 @expr/buf
 

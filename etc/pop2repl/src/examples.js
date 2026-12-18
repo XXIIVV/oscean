@@ -2,9 +2,8 @@ let examples={}
 examples.hello_world=`comment Welcome to POP-2;
 
 function printString s;
-loop:
-	if [s]
-		then [s] => stdout, s + 1 -> s, goto loop
+	loopif [s]
+		then [s] => stdout, s + 1 -> s
 	close
 end
 
@@ -14,9 +13,8 @@ examples.string_length=`comment Get the length of a string;
 
 function getStringLength s;
 	vars start; s -> start;
-loop:
-	if [s]
-		then s + 1 -> s, goto loop
+	loopif [s]
+		then s + 1 -> s
 	close
 	s - start;
 end
@@ -27,18 +25,16 @@ examples.nested_function=`comment A function calling another inside a loop;
 
 function row w;
 	vars x; 0 -> x;
-hor:
-	if x < w
-		then 0x2e => stdout, x + 1 -> x, goto hor
+	loopif x < w
+		then 0x2e => stdout, x + 1 -> x
 	close
 	0xa => stdout;
 end
 
 function box w h;
 	vars y; 0 -> y;
-ver:
-	if y < h
-		then row(w), y + 1 -> y, goto ver
+	loopif y < h
+		then row(w), y + 1 -> y
 	close
 end
 
@@ -69,29 +65,27 @@ factRec(5);
 comment Factorial, tailcalls;
 function fact n;
 	vars p; 1 -> p;
-loop:
-	if n = 0
-		then p;
-	else
-		n*p -> p, n-1 -> n, goto loop
+	loopif n
+		then n*p -> p, n-1 -> n
 	close
+	p;
 end
 fact(5);
 `
 examples.fizzbuzz=`function fizzbuzz;
 	vars i; 1 -> i;
-loop:
-	if i % 15 = 0
-		then printString("FizzBuzz");
-	elseif i % 5 = 0
-		then printString("Buzz");
-	elseif i % 3 = 0
-		then printString("Fizz");
-	else
-		printNumber(i);
-	close
-	if i < 100
-		then 0xa => stdout, i + 1 -> i, goto loop
+	loopif i < 101 then
+		if i % 15 = 0
+			then printString("FizzBuzz");
+		elseif i % 5 = 0
+			then printString("Buzz");
+		elseif i % 3 = 0
+			then printString("Fizz");
+		else
+			printNumber(i);
+		close
+		0xa => stdout;
+		i + 1 -> i;
 	close
 end
 
@@ -103,9 +97,8 @@ function printNumber n;
 end
 
 function printString s;
-loop:
-	if [s]
-		then [s] => stdout, s + 1 -> s, goto loop
+	loopif [s]
+		then [s] => stdout, s + 1 -> s
 	close
 end
 
@@ -117,27 +110,22 @@ sierpinski(16);
 
 function sierpinski size;
 	vars x y; size - 1 -> y;
-	row:
+	loopif y then
 		0 -> x;
 		pad(y);
-		col:
+		loopif x+y < size then
 			x & y = 0 * 10 + 0x20 => stdout;
 			0x20 => stdout;
 			x + 1 -> x;
-			if x+y < size then goto col;
 		close
 		0x0a => stdout;
 		y - 1 -> y;
-		if y then goto row;
 	close
 end
 
 function pad n;
 	vars i; 0 -> i;
-	loop:
-		0x20 => stdout;
-		i + 1 -> i;
-		if i < n then goto loop close
+	loopif i < n then 0x20 => stdout, i + 1 -> i close
 end
 `
 examples.proquints=`comment Convert four bytes into proquints;

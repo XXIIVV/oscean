@@ -4,6 +4,7 @@
 #include <string.h>
 #include <errno.h>
 #include <poll.h>
+#include <signal.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/keysymdef.h>
@@ -150,6 +151,7 @@ static void system_deo_rst(void) { ptr[1] = dev[5]; }
 #define CONSOLE_ARG 0x2
 #define CONSOLE_EOA 0x3
 #define CONSOLE_END 0x4
+#define CHILD_END 0x14
 
 static void
 console_input(int c, unsigned int type)
@@ -198,6 +200,20 @@ static pid_t child_pid;
 #define CMD_EXIT 0x16 /* if dead, exit code of process */
 #define CMD_ADDR 0x1c /* address to read command args from */
 #define CMD_MODE 0x1e /* mode to execute, 0x00 to 0x07 */
+#define CMD_EXEC 0x1f /* command to execute */
+
+#define CMD_EXEC_NOOP 0x00  /* do nothing */
+#define CMD_EXEC_START 0x01 /* start subprocess */
+
+/* used from signal handler to indicate child exit */
+volatile sig_atomic_t child_exit_signal = 0;
+
+static void
+sigchld_handler(int status)
+{
+	(void)status;
+	child_exit_signal = 1;
+}
 
 /* call after we're sure the process has exited */
 
@@ -224,6 +240,22 @@ clean_after_child(void)
 	child_mode = 0;
 	saved_in = -1;
 	saved_out = -1;
+}
+
+static int
+handle_child_exit(void)
+{
+	int wstatus, exited = 0;
+	child_exit_signal = 0; /* unset first, in case we get more signals */
+
+	if(child_pid) {
+		exited = waitpid(child_pid, &wstatus, WNOHANG) == child_pid;
+		dev[CMD_LIVE] = exited ? 0xff : 0x01;
+		dev[CMD_EXIT] = exited ? child_exit_status(wstatus) : 0x00;
+		if(exited)
+			clean_after_child();
+	}
+	return exited;
 }
 
 static void
@@ -304,24 +336,22 @@ check_child(void)
 {
 	int wstatus;
 	if(child_pid) {
-		if(waitpid(child_pid, &wstatus, WNOHANG) == child_pid) {
-			dev[CMD_LIVE] = 0xff;
-			dev[CMD_EXIT] = child_exit_status(wstatus);
+		int exited = waitpid(child_pid, &wstatus, WNOHANG) == child_pid;
+		dev[CMD_LIVE] = exited ? 0xff : 0x01;
+		dev[CMD_EXIT] = exited ? child_exit_status(wstatus) : 0x00;
+		if(exited)
 			clean_after_child();
-		} else {
-			dev[CMD_LIVE] = 0x01;
-			dev[CMD_EXIT] = 0x00;
-		}
 	}
 }
 
 static void
 kill_child(void)
 {
-	int wstatus;
-	if(child_pid) {
-		kill(child_pid, 9);
-		while(waitpid(child_pid, &wstatus, 0) < 0 && errno == EINTR) {}
+	int pid, wstatus;
+	if((pid = child_pid)) {
+		child_pid = 0;
+		kill(pid, 9);
+		while(waitpid(pid, &wstatus, 0) < 0 && errno == EINTR);
 		if(WIFEXITED(wstatus) || WIFSIGNALED(wstatus)) {
 			dev[CMD_LIVE] = 0xff;
 			dev[CMD_EXIT] = child_exit_status(wstatus);
@@ -333,10 +363,15 @@ kill_child(void)
 static void
 console_deo_fork(void)
 {
-	fflush(stderr);
-	kill_child();
-	child_mode = dev[CMD_MODE];
-	start_fork_pipe();
+	int exec = dev[CMD_EXEC];
+	if(exec == CMD_EXEC_NOOP)
+		;
+	else if(exec == CMD_EXEC_START) {
+		kill_child();
+		child_mode = dev[CMD_MODE];
+		start_fork_pipe();
+	} else
+		fprintf(stderr, "unknown console/exec value: %02d\n", exec);
 }
 
 static void
@@ -724,16 +759,27 @@ put_fill(Uint8 *dest, unsigned int *length, unsigned int len, char c)
 }
 
 static unsigned int
+hexdigits(unsigned int size)
+{
+	int n;
+	if(size == 0)
+		n = 1;
+	else
+		for(n = 0; size > 0; n++, size >>= 4);
+	return n;
+}
+
+static unsigned int
 put_stat(Uint8 *dest, unsigned int *length, unsigned int len, unsigned int size, unsigned int err, unsigned int dir)
 {
-	unsigned int max = 1 << (len << 2);
 	if(dir)
 		return put_fill(dest, length, len, '-');
 	else if(err)
 		return put_fill(dest, length, len, '!');
-	else if(size < max)
+	else if(hexdigits(size) <= len)
 		return put_size(dest, length, len, size);
-	return put_fill(dest, length, len, '?');
+	else
+		return put_fill(dest, length, len, '?');
 }
 
 static unsigned int
@@ -1352,6 +1398,8 @@ emu_run(void)
 			}
 		}
 		if(dev[0x0f]) break;
+		if(child_exit_signal && handle_child_exit())
+			console_input('\0', CHILD_END);
 		if(fds[1].revents & POLLIN) {
 			read(emu_timer, expirations, sizeof expirations);
 			screen_update();
@@ -1383,12 +1431,13 @@ main(int argc, char **argv)
 {
 	int i = 1;
 	if(argc == 2 && argv[1][0] == '-' && argv[1][1] == 'v')
-		return !fprintf(stdout, "%s - Varvara Emulator(79K), 17 Nov 2026.\n", argv[0]);
+		return !fprintf(stdout, "%s - Varvara Emulator(79K), 18 Dec 2026.\n", argv[0]);
 	else if(argc == 1)
 		return !fprintf(stdout, "usage: %s [-v] file.rom [args..]\n", argv[0]);
 	else if(!system_boot(argv[i++], argc > 2))
 		return !fprintf(stdout, "Could not load %s.\n", argv[i - 1]);
 	screen_resize(WIDTH, HEIGHT);
+	signal(SIGCHLD, sigchld_handler);
 	if(uxn_eval(0x100) && console_vector) {
 		for(; i < argc; i++) {
 			char *p = argv[i];
