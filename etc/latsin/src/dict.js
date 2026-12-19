@@ -57,6 +57,7 @@ adven [v] arrive
 advent [n=] Advent (rel); arrival
 advers [adj=] adverse; against
 aegr [adj] sick
+aer [n] air
 aeronav [n] airship
 aes [n] brass
 aestat [n] summer
@@ -82,6 +83,7 @@ aliquand [cor] sometime
 aliquant [conj adj cor] to a certain extent; a few; several (indef amount); some (unspecified number or quantity); some amount; somewhat
 aliquid [cor] somewhat
 aliquot [cor] some amount
+alphabet [n] alphabet
 alt [adj] high; tall
 alter [adj prn] another; either
 am [v] like; love (feel deep affection for)
@@ -186,6 +188,7 @@ bib [v] drink
 bibit [n] beverage; drink
 bibliopol [n] bookseller
 bibliothec [n] library
+bicycl [n] bicycle
 bin [card] two by two
 bis [adv] again; twice
 blandit [n] blandishment; caress
@@ -237,6 +240,7 @@ carbon [n] coal (lapideo)
 carmin [n] spell (enchantment); song; track
 carn [n] flesh; meat
 carp [v] pluck
+cas [n] case
 cast [adj] chaste
 castan [n] chestnut
 castel [n] castle
@@ -469,6 +473,7 @@ elev [v] elevate; lift
 elig [v] choose (elect)
 eluv [n] overflow
 em [v] acquire; buy
+emotion [n] emotion
 emption [n] purchase
 encaust [n v] enamel
 endiv [n] endive
@@ -497,6 +502,7 @@ evanesc [v] disappear; vanish
 evit [v] avoid; shirk; shun
 evolut [adj] evolved
 ex [prep n] of (out of); out of; virtue (by virtue of)
+exempl [n] example
 exil [adj] slender
 exist [v=] exist
 exit [v n] depart; departure; go out
@@ -665,6 +671,7 @@ i [v] go
 ib [cor] there
 ic [v] hit; punch
 id [prn] it (pronoun)
+idea [n] idea
 idem [adj] same
 ign [n] fire
 ignav [n] coward
@@ -812,6 +819,7 @@ leg [v] read
 lemur [n] ghosts
 len [adj] bland; gentle; lenient
 lent [adj n] slow; lentil
+leon [n] lion
 lepor [n] hare; rabbit
 lev [adj] light (weight)
 lib [n] cake
@@ -835,6 +843,7 @@ linteol [n] bedspread; sheet
 lintr [n] canoe
 liq [v] melt; smelt
 lir [n] furrow
+liter [n] letter (of the alphabet)
 litor [n] shore
 loc [n v] estate; place; region; rent (something to someone); tract
 locuplet [adj] rich; wealthy
@@ -932,6 +941,7 @@ mult [adj adv] many; much; very
 mund [n] world
 mur [n] wall
 musc [n] fly (insect)
+music [n] music
 mut [v] change (transform); turn (change)
 mutuat [v] borrow
 nam [conj prep] because; by (by reason of)
@@ -1153,6 +1163,7 @@ ponderos [adj] heavy; ponderous; unwieldy; weighty
 pont [n] bridge; deck
 popul [n] people
 port [n] door
+posibil [adj] possible
 posid [v] possess
 posit [adj] located; put; situated
 position [n] position
@@ -1213,6 +1224,7 @@ puls [v] knock; pulsate
 pulsin [n] cuff
 pulvin [n] cushion; pillow
 pur [n] matter; pus
+purgament [n] refuse; waste
 purpur [adj] purple (color)
 put [v] consider; reckon (the amount of); think
 pyr [n] fire
@@ -1314,6 +1326,7 @@ ris [n] laughter
 rochet [n] coil
 rog [v] ask for
 ror [n] dew
+ros [n] rose
 rostr [n] beak; nozzle
 rot [v n] revolve; rotate; wheel
 rotund [adj] rotund; round
@@ -1538,6 +1551,7 @@ timor [n=] fear (general)
 tin [n] tub
 titul [n] title
 tol [v] cancel; lift; remove (move away)
+toler [v] bear; endure; tolerate
 ton [v] thunder
 torq [v] twist; wind
 tost [n adj] roast; toasted
@@ -1568,6 +1582,7 @@ truc [adj] barbarous; cruel; savage
 trucid [v] butcher; slay
 truct [n] trout
 tub [n] pipe; tube
+tum [adv] then (past)
 tunc [prep cor] at (at the time); then
 tunic [n] coat (anat.); tunic
 tur [n] tower
@@ -1651,7 +1666,7 @@ vigesim [ord] twentieth
 vigil [n] policeman; vigil
 vigint [card] twenty
 vil [adj n] abject; coward; vile
-vin [n] wine
+vin [n] wine; vine
 vinc [v] beat (defeat); defeat; vanquish
 vinet [n] vineyard
 vir [n] husband; man
