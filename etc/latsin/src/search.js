@@ -1,173 +1,124 @@
 'use strict'
 
-let db = {en:{}, lo:{}, groups: {}, group:{}, types: [], warnings: 0}
+let db = {en:{}, lo:{}, groups:{}, warnings:[]}
 
-function make_lo_seg(word) {
-	let res = []
-	let last = ""
-	let letters = word.split('')
-	// Combine repeated letters
-	letters.forEach((letter, id) => {
-		if(last != letter || letter == ' ' || letter == '.')
-			res.push(letter), last = letter
-	})
-	// Unless it's a motule
-	if(res.length < 4) {
-		if(is_vowel(res[res.length-1])) {
-			if(res.length < 3)
-				return `${res.join('')}`
-			if(!is_vowel(res[0]))
-				return `${res.join('')}`
-		}
-	}
-	// Pop ending vowels
-	while(is_vowel(res[res.length-1])) 
+function is_vowel(letter) {
+	return 'aeiou'.indexOf(letter) >= 0
+}
+
+function collapse(word) {
+	return word.split('').filter((c, i, a) => c != a[i-1] || c == ' ' || c == '.').join('')
+}
+
+function strip_vowels(word) {
+	let res = word.split('')
+	// Keep the vowel of short words
+	if(res.length < 4 && is_vowel(res[res.length-1]))
+		if(res.length < 3 || !is_vowel(res[0]))
+			return word
+	while(res.length > 1 && is_vowel(res[res.length-1]))
 		res.pop()
-	return `${res.join('')}`
+	return res.join('')
+}
+
+function is_hiatus(word) {
+	let a = word[word.length-2], b = word[word.length-1]
+	return word.length > 1 && is_vowel(a) && is_vowel(b) && a != b
+}
+
+function is_reduced(word) {
+	return word.split(' ').every((seg) => is_hiatus(seg) || make_lo(seg) == seg)
 }
 
 function make_lo(word) {
-	let res = ""
-	word.split(' ').forEach((seg) => {
-		res += make_lo_seg(seg)+' '
-	})
-	return res.trim()
+	return word.split(' ').map((seg) => strip_vowels(collapse(seg))).join(' ')
 }
 
-function make_def(val, note) {
-	let res = val
-	if(note) res += ` (${note})`
-	return res
+function gloss_key(gloss) {
+	return gloss.split('(')[0].trim().toLowerCase()
 }
 
-function find_copy(ar, val) {
-	let res = 0
-	ar.forEach((v) => {
-		if(v == val) res = 1; })
-	return res
+function gloss_note(gloss) {
+	return gloss.indexOf('(') >= 0 ? gloss.split('(')[1].split(')')[0].trim() : ''
 }
 
-function push_word(dict, key, type, val, note) {
-	if(!db[dict][key]) db[dict][key] = {}
-	if(!db[dict][key][type]) db[dict][key][type] = []
-	// Check duplicate
-	if(find_copy(db[dict][key][type], val))
-		db.warnings++, console.warn(`Duplicate: ${key} -> ${val}`)
-	db[dict][key][type].push(make_def(val, note))
-}
-
-dict.split('\n').forEach((value) => {
-	if(!value) return
-	let seg = value.split('[')
-	let key = seg[0].trim().toLowerCase()
-	let res = seg[1].split(']')
-	let type = res[0].trim()
-	let vals = res[1].split(';')
-	if(!type) { 
-		console.warn(`Missing type: ${res[1]}, ${key}.`)
-		db.warnings++, type = '_'
-	}
-	vals.forEach((val) => {
-		let v = val.trim()
-		let note = ""
-		if(v.indexOf('(') >= 0) {
-			note = v.split('(')[1].split(')')[0]
-			v = v.replace(`(${note})`, '').trim()
+dict.split('\n').forEach((line) => {
+	if(!line.trim()) return
+	if(line.indexOf('[') < 0)
+		return db.warnings.push(`Malformed: ${line}`)
+	let lo = line.split('[')[0].trim()
+	let types = line.split('[')[1].split(']')[0].trim().split(' ')
+	let glosses = line.split(']')[1].split(';').map((g) => g.trim()).filter((g) => g)
+	if(db.lo[lo])
+		return db.warnings.push(`Two senses: ${lo}`)
+	if(!glosses.length)
+		db.warnings.push(`No gloss: ${lo}`)
+	if(!is_reduced(lo))
+		db.warnings.push(`Not reduced: ${lo} -> ${make_lo(lo)}`)
+	db.lo[lo] = {types: types, glosses: glosses}
+	glosses.forEach((g) => {
+		let k = gloss_key(g), n = gloss_note(g)
+		if(!db.en[k]) db.en[k] = []
+		if(db.en[k].indexOf(lo) < 0) db.en[k].push(lo)
+		if(n) {
+			if(!db.groups[n]) db.groups[n] = []
+			if(db.groups[n].indexOf(lo) < 0) db.groups[n].push(lo)
 		}
-		push_word("en", key, type, make_lo(v), note)
-		push_word("lo", make_lo(v), type, key, note)
-		if(!db.groups[note]) db.groups[note] = []
-		db.groups[note].push(make_lo(v))
-		db.group[key] = note
-		if(!db.types[type]) db.types[type] = 0
-		db.types[type]++
 	})
 })
 
-console.log(`${db.warnings} warnings.`)
+db.warnings.forEach((w) => console.warn(w))
 
-let en_keys = Object.keys(db.en)
-let lo_keys = Object.keys(db.lo)
+let en_keys = Object.keys(db.en).sort()
+let lo_keys = Object.keys(db.lo).sort()
 
-document.getElementById("info").innerHTML = `${en_keys.length + lo_keys.length} vocabul`
+document.getElementById("info").innerHTML = `${lo_keys.length} vocabul` + (db.warnings.length ? `, <b>${db.warnings.length} monit</b>` : '')
 
-function print_entry(a,b,c) {
-	let res = ""
-	if(b != '_')
-		res += `<li><b>${a}</b>[${b}]: ${c} </li>`
-	else
-		res += `<li><b>${a}</b>: ${c} </li>`
-	return res
+function link(lo) {
+	return `<a href='#${lo.replaceAll(" ", "+")}'>${lo}</a>`
 }
 
-function is_vowel(letter) {
-	return letter == 'a' || letter == 'e' || letter == 'i' || letter == 'o' || letter == 'u'
+function print_lo(lo, a, b) {
+	let e = db.lo[lo]
+	return `${a}<b>${lo}</b>[${e.types.join(' ')}]: ${e.glosses.join(', ')}${b}`
 }
 
-function print_term(t, lang, a, b) {
+function print_en(k, a, b) {
+	return `${a}<b>${k}</b>: ${db.en[k].map(link).join(', ')}${b}`
+}
+
+function print_groups(lo) {
 	let res = ""
-	Object.keys(db[lang][t]).forEach((k) => { 
-		res += `${a}<b>${t}</b>[${k}]: `
-		db[lang][t][k].forEach((v, id) => {
-			res += `${v}`
-			if(id < db[lang][t][k].length -1)
-				res += `, `
-		})
-		res += `${b}` 
+	db.lo[lo].glosses.map(gloss_note).filter((n, i, a) => n && a.indexOf(n) == i && db.groups[n].length > 1).forEach((n) => {
+		res += `<p><i>${n}</i>: ${db.groups[n].map(link).join(', ')}.</p>`
 	})
 	return res
+}
+
+function print_coin(latin) {
+	let lo = make_lo(latin)
+	if(!db.lo[lo])
+		return `<p>Fac: <b>${latin}</b> &rarr; <b>${lo}</b>, liber.</p>`
+	return `<p>Fac: <b>${latin}</b> &rarr; <s>${lo}</s>, jam occupat, tent un alter radic:</p><ul>${print_lo(lo, '<li>', '</li>')}</ul>`
 }
 
 function dump() {
-	let res = ""
-	Object.keys(db.lo).sort().forEach((k) => { 
-		res += `${k}\n`
-		Object.keys(db.lo[k]).sort().forEach((t) => { 
-			res += `\t[${t}] `
-			db.lo[k][t].forEach((w, id) => {
-				res += `${w}`
-				res += id < db.lo[k][t].length - 1 ? ', ' : ''
-			})
-			res += `\n`
-		})
-	})
-	console.log(res)
+	console.log(lo_keys.map((k) => `${k} [${db.lo[k].types.join(' ')}] ${db.lo[k].glosses.join('; ')}`).join('\n'))
 }
 
 function search_term(target) {
 	let res = ""
-	if(target=="___") {
-		dump()
-		return
-	}
-	// Perfect matches
-	if(db.en[target])
-		res += print_term(target, 'en', '<p>Angl: ', '</p>')
+	if(target == "___")
+		return dump()
 	if(db.lo[target])
-		res += print_term(target, 'lo', '<p>Lø: ', '</p>')
-	// Group
-	if(db.en[target] && db.group[target]) {
-		let in_family = db.groups[db.group[target]]
-		res += `<p><i>${db.group[target]}</i>: `
-		in_family.forEach((key, id) => {
-			res += `<a href='#${key}'>${key}</a>`
-			res += id < in_family.length - 1 ? `, ` : `.`	
-		})
-		res += `</p>`
-	}
-	// English
-	let res_a = ""
-	en_keys.sort().forEach((k) => {
-		if(k.indexOf(target) >= 0 && k != target) 
-			res_a += print_term(k, 'en', '<li>', '</li>') })
-	if(res_a !== "")
-		res += `<p><i>Angl/Latin</i></p><ul>${res_a}</ul>`
-	// Latin
-	let res_b = ""
-	lo_keys.sort().forEach((k) => {
-		if(k.indexOf(target) >= 0 && k != target)
-			res_b += print_term(k, 'lo', '<li>', '</li>') })
-	if(res_b !== "")
+		res += print_lo(target, '<p>Lø: ', '</p>') + print_groups(target)
+	if(db.en[target])
+		res += print_en(target, '<p>Angl: ', '</p>')
+	let res_a = en_keys.filter((k) => k.indexOf(target) >= 0 && k != target).map((k) => print_en(k, '<li>', '</li>')).join('')
+	if(res_a)
+		res += `<p><i>Angl/Lø</i></p><ul>${res_a}</ul>`
+	let res_b = lo_keys.filter((k) => k.indexOf(target) >= 0 && k != target).map((k) => print_lo(k, '<li>', '</li>')).join('')
+	if(res_b)
 		res += `<p><i>Lø/Angl</i></p><ul>${res_b}</ul>`
 	if(!res)
 		res += `<p>Il es <b>nul respons</b> pro quaer "${target}", tent un alter vocabul.</p>`
@@ -175,22 +126,31 @@ function search_term(target) {
 }
 
 function run_search(target) {
-	if (!target.length) return
+	if(!target.length) return
 	window.location.hash = target.replaceAll(" ", "+")
 	document.getElementById("search").value = target
-	document.getElementById("result").innerHTML = ""	
-	target.toLowerCase().replaceAll(",","").replaceAll("!","").replaceAll("?","").replaceAll(".","").trim().split(" ").forEach(search_term)
+	document.getElementById("result").innerHTML = ""
+	if(target[0] == '~')
+		return target.slice(1).split(' ').filter((w) => w).forEach((w) => document.getElementById("result").innerHTML += print_coin(w))
+	let clean = target.toLowerCase().replaceAll(",","").replaceAll("!","").replaceAll("?","").replaceAll(".","").trim()
+	// Whole phrase first, as in "in fin" or "nul mod"
+	if(clean.indexOf(' ') >= 0 && (db.lo[clean] || db.en[clean]))
+		return search_term(clean)
+	clean.split(" ").forEach(search_term)
 }
 
-// Connect interface
 document.getElementById("search").addEventListener("keyup", (event) => {
-	if (event.key === "Enter") run_search(event.target.value.toLowerCase())
-});
+	if(event.key === "Enter") run_search(event.target.value.toLowerCase())
+})
 
 document.getElementById("button").onclick = (event) => {
 	run_search(document.getElementById("search").value.toLowerCase())
 }
 
-// Read anchor tag on start
-if (window.location.hash.substring(1))
-	run_search(window.location.hash.replaceAll("+", " ").substring(1))
+window.addEventListener("hashchange", () => {
+	let h = decodeURIComponent(window.location.hash.substring(1)).replaceAll("+", " ")
+	if(h && h != document.getElementById("search").value) run_search(h)
+})
+
+if(window.location.hash.substring(1))
+	run_search(decodeURIComponent(window.location.hash.substring(1)).replaceAll("+", " "))
