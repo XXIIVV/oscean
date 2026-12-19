@@ -46,8 +46,9 @@ dict.split('\n').forEach((line) => {
 	if(line.indexOf('[') < 0)
 		return db.warnings.push(`Malformed: ${line}`)
 	let lo = line.split('[')[0].trim()
-	let raw = line.split('[')[1].split(']')[0].trim(), whole = raw[raw.length-1] == '='
-	let types = raw.replace('=', '').trim().split(' ')
+	let raw = line.split('[')[1].split(']')[0].trim(), mark = raw[raw.length-1]
+	let whole = mark == '=', regular = mark == '+'
+	let types = raw.replace(/[=+]$/, '').trim().split(' ')
 	let glosses = line.split(']')[1].split(';').map((g) => g.trim()).filter((g) => g)
 	if(lo[0] == '-')
 		return db.suf[lo.slice(1)] = glosses.join('; ')
@@ -59,7 +60,7 @@ dict.split('\n').forEach((line) => {
 		db.warnings.push(`No gloss: ${lo}`)
 	if(!is_reduced(lo))
 		db.warnings.push(`Not reduced: ${lo} -> ${make_lo(lo)}`)
-	db.lo[lo] = {types: types, glosses: glosses, whole: whole}
+	db.lo[lo] = {types: types, glosses: glosses, whole: whole, regular: regular}
 	glosses.forEach((g) => {
 		let k = gloss_key(g), n = gloss_note(g)
 		if(!db.en[k]) db.en[k] = []
@@ -71,13 +72,14 @@ dict.split('\n').forEach((line) => {
 	})
 })
 
+lo_check_regular()
 db.warnings.forEach((w) => console.warn(w))
 
 let en_keys = Object.keys(db.en).sort()
 let lo_keys = Object.keys(db.lo).sort()
 let affix_count = Object.keys(db.pre).length + Object.keys(db.suf).length
 
-document.getElementById("info").innerHTML = `${lo_keys.length} vocabul, ${affix_count} afix` + (db.warnings.length ? `, <b>${db.warnings.length} monit</b>` : '')
+document.getElementById("info").innerHTML = `${lo_keys.length} vocabul, ${affix_count} affix` + (db.warnings.length ? `, <b>${db.warnings.length} monit</b>` : '')
 
 function link(lo) {
 	return `<a href='#${lo.replaceAll(" ", "+")}'>${lo}</a>`
@@ -133,6 +135,10 @@ function decompose(word, strict) {
 	return res && res.length > 1 ? res : null
 }
 
+function lo_check_regular() {
+	Object.keys(db.lo).filter((k) => db.lo[k].regular && !decompose(k, true)).forEach((k) => db.warnings.push(`Not regular: ${k}`))
+}
+
 function piece_gloss(piece) {
 	if(piece[0] == '-') return db.suf[piece.slice(1)]
 	if(piece[piece.length-1] == '-') return db.pre[piece.slice(0, -1)]
@@ -152,7 +158,7 @@ function print_affix(target) {
 }
 
 function dump() {
-	console.log(lo_keys.map((k) => `${k} [${db.lo[k].types.join(' ')}${db.lo[k].whole ? '=' : ''}] ${db.lo[k].glosses.join('; ')}`).join('\n'))
+	console.log(lo_keys.map((k) => `${k} [${db.lo[k].types.join(' ')}${db.lo[k].whole ? '=' : db.lo[k].regular ? '+' : ''}] ${db.lo[k].glosses.join('; ')}`).join('\n'))
 }
 
 function search_term(target) {
@@ -169,7 +175,7 @@ function search_term(target) {
 	if(made)
 		res += `<p>Lø: <b>${target}</b> ex ${print_parts(made)}</p>`
 	else if(db.lo[target] && !db.lo[target].whole && (made = decompose(target, true)))
-		res += `<p><i>Pot es ex</i>: ${print_parts(made)}</p>`
+		res += `<p><i>${db.lo[target].regular ? 'Ex' : 'Pot es ex'}</i>: ${print_parts(made)}</p>`
 	if(db.en[target])
 		res += print_en(target, '<p>Angl: ', '</p>')
 	let res_a = en_keys.filter((k) => k.indexOf(target) >= 0 && k != target).map((k) => print_en(k, '<li>', '</li>')).join('')
