@@ -1,4 +1,31 @@
 let dict=`
+-abil [suf] able to be
+-ant [suf] doing, that does
+-ar [suf] holder of, place of
+-at [suf] done, that was done to
+-ent [suf] doing, variant of -ant
+-il [suf] relating to, fit for
+-ion [suf] act of, process of
+-itat [suf] quality of
+-iv [suf] tending to, of the kind
+-or [suf] doer of, instrument of
+-os [suf] full of
+-s [suf] plural
+-ul [suf] small
+-ur [suf] result of
+ad- [pre] to, toward
+con- [pre] with, together
+de- [pre] down, away, un-
+dis- [pre] apart, un-
+ex- [pre] out
+in- [pre] not
+per- [pre] through, thoroughly
+prae- [pre] before
+pro- [pre] forward
+re- [pre] again, back
+sub- [pre] under
+super- [pre] over
+trans- [pre] across
 ab [adv prep] abroad; away; by (authorship); from; of (agent, authorship); of (concerning); off
 abac [n] abacus
 abes [adj] absent (to be absent)
@@ -19,7 +46,7 @@ ad [prep] at (contiguous to); at (toward); to; toward
 ad exter [adv] abroad
 ad retr [adv] backward
 ades [adj] to be present
-adhuc [adv] so far; as yet
+adhuc [adv=] so far; as yet
 adjacent [adj prep] adjacent; at (at hand)
 adjunct [adj] adjunct
 adjung [v] adjoin
@@ -27,8 +54,8 @@ adjutor [n] clerk
 adjuv [v] help
 adspic [v] look (look at)
 adven [v] arrive
-advent [n] Advent (rel); arrival
-advers [adj] adverse; against
+advent [n=] Advent (rel); arrival
+advers [adj=] adverse; against
 aegr [adj] sick
 aeronav [n] airship
 aes [n] brass
@@ -60,7 +87,7 @@ alter [adj prn] another; either
 am [v] like; love (feel deep affection for)
 amar [adj] bitter
 amb [adv] both
-ambul [v] amble; walk
+ambul [v=] amble; walk
 amic [n] friend
 amicit [n] friendship
 amit [n] aunt
@@ -127,12 +154,12 @@ aud [v] hear
 audac [v] dare
 audit [n adj] hearing; heard
 aug [v] augment; increase
-augur [v n] augur; augury
+augur [v n=] augur; augury
 august [n] August (month)
 aul [n] hall
 aur [n] ear
-aurat [n] gold
-auror [n] morning
+aurat [n=] gold
+auror [n=] morning
 austral [adj] south
 aut [conj] or
 aut...aut [conj] either ... or
@@ -187,7 +214,7 @@ calcan [n] heel
 caldar [n] oven; stove
 calefac [v] heat; warm
 calid [adj] hot; warm
-calor [n] heat
+calor [n=] heat
 camb [v] change (substitute one thing for another)
 camer [n] room
 camin [n] fireplace
@@ -199,7 +226,7 @@ cant [v] sing
 cap [n] hat
 capac [adj] able (skillful); capable
 capar [n] hatter
-capil [n] hair
+capil [n=] hair
 capit [n] head
 capitul [n] chapter (book)
 capr [n] goat
@@ -215,6 +242,7 @@ castan [n] chestnut
 castel [n] castle
 cat [n] cat
 cataract [n] cascade; cataract; waterfall
+caten [n] chain
 cathedr [n] chair
 cautel [n] caution (care to avoid danger); security
 cav [n adj] cave; hole; hole (cavity); hollow; pit (cavity)
@@ -248,6 +276,7 @@ cis [n] this side of
 cit [v] cite; quote
 cithar [n] guitar
 citrin [adj] yellow (color)
+civ [n] citizen
 civil [adj] civil (polite); polite
 civitat [n] city; town
 clam [v] call out; claim; cry
@@ -267,7 +296,7 @@ cognosc [v] know
 col [n] neck
 colection [n] collection
 colig [v] collect; gather; pack
-color [n] color
+color [n=] color
 comeat [n] caravan
 comerciant [n] trader
 comisar [n] commissary; commissioner
@@ -295,8 +324,8 @@ construct [adj] built; constructed
 consul [v] advise; consult
 contemn [v] scorn
 contemplation [n] contemplation
-content [adj] content; pleased
-continent [n] continent
+content [adj=] content; pleased
+continent [n=] continent
 contr [prep] against
 contrist [v] sadden
 conviv [v] dine; feast
@@ -351,7 +380,7 @@ de nov [adv] again
 de te [pos] your (possessive); yours (possessive)
 de vos [pos] your (possessive); yours (possessive)
 deb [v] must; owe
-debil [adj] weak
+debil [adj=] weak
 debit [n] debt
 decem [card] ten
 decem du [card] twelve
@@ -363,12 +392,12 @@ decim [ord fract] tenth
 decim prim [ord] eleventh
 decim secund [ord] twelfth
 decim tert [ord] thirteenth
-decor [n] grace
+decor [n=] grace
 defic [v] lacking (be lacking)
 deg [v] abide; reside; to spend time
-deind [adv prep] after; since
+deind [adv prep=] after; since
 dejejun [n] breakfast
-delect [v] charm; entertain (amuse)
+delect [v=] charm; entertain (amuse)
 denar [n] money
 deniq [adv exp] finally; at last
 dent [n] tooth
@@ -397,7 +426,7 @@ disc [v] learn (by study)
 discoper [v] discover
 discopert [adj] discovered
 discut [v] address; discuss; talk (talk over)
-distant [adj] distant; far
+distant [adj=] distant; far
 distortion [n] distortion
 diurnal [adj n] diurnal; journal; diary
 divers [adj] different; diverse; varied (diverse)
@@ -406,10 +435,11 @@ doc [v] teach (educate)
 doct [adj] learned
 dol [v] grieve; regret
 dolent [adj] regretful; sad; sorry
-dolor [n] ache; pain
+dolor [n=] ache; pain
 dom [n] home; house
 domin [n] Mr. (short for Mister); Mrs. (short for Mistress)
 domit [v] tame (domesticate)
+don [n] gift
 donation [n] donation; tip (gift)
 donec [adv] up to (until)
 dorm [v] sleep
@@ -468,16 +498,16 @@ evit [v] avoid; shirk; shun
 evolut [adj] evolved
 ex [prep n] of (out of); out of; virtue (by virtue of)
 exil [adj] slender
-exist [v] exist
+exist [v=] exist
 exit [v n] depart; departure; go out
-expect [v] expect; wait
+expect [v=] expect; wait
 exped [v n] dispatch; expedient (to be expedient); release
 expergisc [v] awake (to wake up)
-explorator [n] explorer
+explorator [n=] explorer
 expon [v] display (exhibit); exhibit; expose (set in public view); expose (uncover, reveal)
 exprim [v] express
 exseq [v] execute (perform)
-exter [n] exterior; shell (outer part)
+exter [n=] exterior; shell (outer part)
 extern [adj] external
 extr [prep] outside
 extran [adj] exterior; extraneous; foreign
@@ -485,13 +515,13 @@ exue [v adj] remove (take away, do away with); rid (to get rid of)
 fab [n] bean
 fabric [v n] build; building; construct; factory; manufacture
 fabricant [n] manufacturer
-fabul [n] tale; story; fiction
+fabul [n=] tale; story; fiction
 fac [v] do; make
 facil [adj] easy
 factur [n] bill
 fag [n] beech
 fam [n] celebrity
-famul [n] janitor; manservant
+famul [n=] janitor; manservant
 faragin [n] farrago; medley
 farc [v] stuff (fill); upholster
 farin [n] flour; meal
@@ -511,12 +541,13 @@ fes [adj] fatigued
 festination [n] hurry
 fi [v] become
 fict [adj] feigned; unfounded
-fictil [n] earthenware; pottery
+fictil [n=] earthenware; pottery
 fidel [adj] faithful
 fiduc [n] assurance; confidence; reliance
 fil [n] daughter; son
 filic [n] fern
 fin [v] finish
+firm [adj] firm; steady
 fisur [n] chop; cleavage; fissure; split
 fl [v] elapse; leak (fluid)
 flam [n] flame
@@ -625,6 +656,7 @@ horologiar [n] watchmaker
 hort [n] garden
 hospit [n] guest; host
 huc [cor] hither
+hum [n] soil; ground
 humer [n] shoulder
 humil [adj] humble; low; meek
 huracan [n] hurricane
@@ -662,17 +694,17 @@ in praeterit [v] did
 incend [v] excite; fire (ignite); inflame; thrill
 incid [v] engrave
 incip [v] begin
-incis [adj n] cut; engraved; incision
+incis [adj n=] cut; engraved; incision
 inclus [adj] included
 increp [v] scold
 ind [adv] hence; thence
-indic [n v] hand (of a watch); hint; index; indicate; sign
+indic [n v=] hand (of a watch); hint; index; indicate; sign
 indigen [adj] indigenous
 indign [adj v] indignant (be indignant); resent
-induc [v] assume (suppose, presume); induce
+induc [v=] assume (suppose, presume); induce
 infaust [adj] ill-omened; inauspicious; unfavorable
 infelic [adj] infertile
-infer [v] infer; introduce (bring in)
+infer [v=] infer; introduce (bring in)
 inferior [adj n] inferior; lower; underling
 infern [adj] below
 infinit [adj] infinite
@@ -681,7 +713,7 @@ infirmitat [n] illness; infirmity; sickness
 infl [v] influence
 infortun [n] accident (mishap); disaster; misfortune
 infr [prep] below
-ingen [n] talent
+ingen [n=] talent
 ingeniar [n] engineer
 ingred [v] begin; take steps to
 ingres [v n] enter; entrance
@@ -690,8 +722,8 @@ inop [adj] destitute; helpless
 inquiet [adj] restless; uneasy
 inquil [n] tenant (of a house)
 inquir [v] inquire
-inscript [adj] inscribed
-inser [v] graft; implant; insert
+inscript [adj=] inscribed
+inser [v=] graft; implant; insert
 inspic [v] examine; inspect
 inst [n] stress (lay stress on)
 instig [v] instigate; prompt; urge
@@ -699,7 +731,7 @@ instrument [n] instrument; tool
 insul [n] island
 integr [adj] whole
 intelig [v] perceive; understand
-inter [prep] among; between
+inter [prep=] among; between
 interdum [cor] sometime
 interes [prep v] to be between; interest; intervene
 interesant [adj] interesting
@@ -710,10 +742,10 @@ interpon [v] insert; interpose
 interprehend [v] undertake
 intr [adv prep] inside (inside of); within
 inutil [adj] futile; useless
-inven [v] contrive (invent); find; invent
-invid [v adj] envy; envious; jealous
+inven [v=] contrive (invent); find; invent
+invid [v adj=] envy; envious; jealous
 involucr [n] envelope
-involv [v] envelope; wrap (wrap around)
+involv [v=] envelope; wrap (wrap around)
 io! [inter] hurrah; hurrah!
 ips [n] self
 ir [n] wrath
@@ -734,19 +766,20 @@ joc [n] game
 jov [n] Jupiter
 joved [n] Thursday (dotw)
 jub [v] order
-jubil [v] rejoice
+jubil [v=] rejoice
 jucunditat [n] happiness; pleasure
 judic [n v] decision; judge; judgment
 jug [n] yoke (bondage)
 jul [n] July (month)
 jun [n] June (month)
+junct [adj] joined
 junctur [n] connection; juncture
 jur [n] equity; justice; law
 juscul [n] broth; soup
 juven [adj n] young; youth (person)
 juxt [prep adj] according to; near; next (next to)
 lab [v] elapse; fall; glide; trip
-labor [v] work
+labor [v=] work
 labr [n] lip
 lacern [n] cloak; mantle
 lacin [n] skirt
@@ -785,6 +818,7 @@ lib [n] cake
 libenter [adv] freely; gladly; willingly
 liber [adj] free
 libit [n] pleasure
+libr [n] book
 librament [n] dumbbell
 librar [n] bookseller
 lic ad un [exp] may (have right to, be permitted)
@@ -821,7 +855,7 @@ magis [adv] more; rather (preference)
 magistr [n] master (title); teacher
 magn [adj] great; large
 maj [n] May (month)
-major [adj] greater; larger; major
+major [adj=] greater; larger; major
 majores [n] ancestry
 mal [adj adv n] bad; badly; evil
 maleform [v] malform
@@ -851,7 +885,7 @@ mel [n] honey
 melior [adj] better
 memor [v] relate
 mens [n] month
-mensur [n] measure
+mensur [n=] measure
 ment [n] mind
 mer [adj] bare; mere
 merc [n v] goods; merchandise; pay (someone)
@@ -865,7 +899,7 @@ mic [n] bit
 mil [card] thousand
 mil pas [n] mile
 milesim [ord] thousandth
-milion [card] million
+milion [card=] million
 milionesim [ord] millionth
 milit [n] soldier
 min [v] abate; curtail; diminish; reduce
@@ -874,6 +908,7 @@ minim [n] minimum
 minus [adv prep] less; minus
 minus...q [conj] less...than
 minut [n] menu
+mir [v] wonder; marvel
 mirabil [adj] marvellous; wonderful
 mirand [adj] curious; remarkable
 mis [adj] sent
@@ -938,7 +973,7 @@ non solo...sed etiam [adv] only (not only...but also)
 nonagesim [ord] ninetieth
 nonagint [card] ninety
 nondum [adv] not yet
-nonul [adj] several (more than one)
+nonul [adj=] several (more than one)
 nos [prn] we (pronoun)
 nos ips [prn] ourselves
 nosc [v] know
@@ -1029,14 +1064,14 @@ paen [adv] almost
 paenultim [adj] penultimate
 pag [n] borough; district; village
 pal [n] rod; staff; stake
-palat [n] palate (roof of the mouth)
+palat [n=] palate (roof of the mouth)
 palud [n] bog; marsh; pool; swamp
 pan [n] bread
 pap [n] pope
 par [adj n] alike; couple; equal; pair; peer
 paralel [adj] parallel
 paraproduct [n] product (by-product)
-parat [v] prepare
+parat [v=] prepare
 parc [v] preserve; spare
 pariet [n] wall
 part [v] depart
@@ -1051,7 +1086,7 @@ paulatim [adv] gradually
 paviment [n] floor; pavement
 pavon [n] peacock
 pect [v] comb
-pector [n] bust (chest); chest (anat)
+pector [n=] bust (chest); chest (anat)
 ped [n] foot
 pejor [adj] worst
 pel [n] peel; skin
@@ -1068,10 +1103,10 @@ perfic [v] accomplish; perfect
 pergamen [n] parchment
 pericul [n] danger; hazard; peril; risk
 periculos [adj] dangerous
-perman [v] continue; endure; go on; last; remain
-persic [n] peach
+perman [v=] continue; endure; go on; last; remain
+persic [n=] peach
 perspic [v] look
-pertin [v] appertain; pertain
+pertin [v=] appertain; pertain
 perturb [v] disturb
 pervast [v] devastate
 perven [v] arrive
@@ -1086,7 +1121,7 @@ pictur per ac [n] embroidery
 pigr [adj] lazy
 pil [n] ball; pile (elec, atomic); pillar
 pin [n] pine (tree)
-pinul [n] fin
+pinul [n=] fin
 pio [adj] dutiful; godly (pious); pious
 piper [n] pepper
 pir [n] pear
@@ -1122,7 +1157,7 @@ posid [v] possess
 posit [adj] located; put; situated
 position [n] position
 post [adv prep conj] after; afterward; beyond (after); henceforth
-postulation [n] claim; demand
+postulation [n=] claim; demand
 pot [v adv] can; get to (be able to); may (can)
 potent [adj] potent; powerful
 potestat [n] command; power; sovereignty
@@ -1132,9 +1167,9 @@ praeb [v] find; give; offer; supply
 praecip [adv] especial
 praecoc [adj] early (towards beginning)
 praescind [v] cut (off, through)
-praesent [v] feature; present
+praesent [v=] feature; present
 praesertim [adv] especial
-praeter [prep adv conj] beyond (farther); further (moreover, yet, more); moreover; past
+praeter [prep adv conj=] beyond (farther); further (moreover, yet, more); moreover; past
 praetereunt [n] passer-by
 praeterit [adj n] passed; past
 praevid [v] forecast; foresee
@@ -1151,7 +1186,7 @@ prior [adj] former; old (former); preceding; prior
 priv [adj] deprived
 pro [n prep] behalf (on behalf of); for
 prob [v] prove; test
-procel [n] gale; storm
+procel [n=] gale; storm
 proel [n] battle
 progenitor [n] ancestor; forefather; progenitor
 progred [v] progress; push on
@@ -1208,7 +1243,8 @@ qui [cor] who
 quid [cor] why
 quidem [adv] truly
 quiesc [v] rest
-quietant [n] receipt
+quiet [n adj] rest; calm
+quietant [n=] receipt
 quin [cor] why not
 quinq [card] five
 quinquagesim [card] fiftieth
@@ -1226,47 +1262,47 @@ ran [n] frog
 ranuncul [n] tadpole
 rap [v] catch; kidnap; ravish; snatch
 rat [n] rate
-ration [n] ratio; reason (faculty)
+ration [n=] ratio; reason (faculty)
 re [n] thing
 reception [n] receipt; receiption
 recip [v] receive
 record [v] recall; record (set down facts); remember (mark and keep in mind)
 recordation [n] recollection; remembrance
 rect [adj] right; straight
-recur [v] resort
+recur [v=] resort
 recus [v] decline; deny; refuse
 red [v] return (give back)
 redit [n adj] income (from investments); profit; rent (payment); returns; returned (given back); royalty; rendered
 reduc [v] reduce
 reg [v n] control; govern; king; rule
 regin [n] queen
-region [n] region
+region [n=] region
 regn [n] domain; kingdom; reign; rule; state (pol)
 regred [v] go back
-regul [v n] rule; ruler
+regul [v n=] rule; ruler
 relev [v] raise; relieve (tension, strain, etc.)
 relict [n adj] refuse; relinquished
 relinq [v] abandon; leave; relinquish
-reliq [n] balance (of account); excess (balance); relic; remainder; remains; surplus
-reman [v] remain
+reliq [n=] balance (of account); excess (balance); relic; remainder; remains; surplus
+reman [v=] remain
 remigation [n] rowing
 ren [n] kidney
 renasc [v] be born again
 renunt [v] renounce (abandon a claim to)
 rep [v] creep
-reper [v] discover
+reper [v=] discover
 repert [adj] discovered
 reprob [v] reproach; reprove
 resid [n] residue
 respic [v] conserve; preserve; respect
 respir [v] breathe
 respond [v] answer; respond
-respons [n] answer; reply; respond
+respons [n=] answer; reply; respond
 rest [v] remain
 restit [v] correct; give back; restore; retrieve
 ret [n] net
 retard [v n] retard; delay
-retin [v] keep (maintain, hold in a place); retain
+retin [v=] keep (maintain, hold in a place); retain
 retr [prep] behind
 reun [v] assemble; meet
 reunion [n] meeting; reunion
@@ -1290,6 +1326,7 @@ rur [n] country
 Rus [n] Russian
 rutr [n] shovel
 sabat [n] Saturday
+sac [n] bag; sack
 sachar [n] sugar
 sacul [n] pocket
 saep [adv] frequently; often
@@ -1305,7 +1342,7 @@ sapon [n] soap
 sarcin [n] baggage; luggage
 sartor [n] tailor
 sat [v] satiate
-sation [n] planting; season (of year)
+sation [n=] planting; season (of year)
 satis [adv adj] enough; plenty
 saturnod [n] Saturday (dotw)
 sax [n] stone
@@ -1326,15 +1363,15 @@ se [prn] himself; herself; theirselves; its (reflexive)
 se ips [prn] one's self
 sec [v] cut
 secal [n] rye
-secul [n] century
+secul [n=] century
 secund [ord] second
 secund prand [n] lunch
 secundum [prep] according to; after
-secur [adj] safe; secure
+secur [adj=] safe; secure
 secut [adj] followed
 sed [conj adv] but; however; yet (however)
 sedent [adj] sitting
-sedil [n] bench; seat; stool
+sedil [n=] bench; seat; stool
 selig [v] select
 semel [adv prep] once; a single time
 semin [v n] disseminate; seed; semen; sow (a seed, etc.)
@@ -1364,14 +1401,14 @@ si ne [conj] but; unless
 si non [exp] if not
 sic [adv cor] so; thus
 sicer [n] cider
-sicitat [n] drought
+sicitat [n=] drought
 sicut [cor] as
 silic [n] flint; silex; silica
 silv [n] forest; wood (forest)
 silvatic [adj] wild
 sim [n] ape; monkey
 simplic [adj] simplex
-simul [adj] simultaneously
+simul [adj=] simultaneously
 Sin [n] China
 sin [prep] without
 sinens [adj] Chinese
@@ -1381,7 +1418,7 @@ sist [v] stop
 sit [n] thirst
 smyrid [n] emery
 soc [n] associate; partner
-socul [n] sock; stocking
+socul [n=] sock; stocking
 sol [n] sun
 solac [n] comfort (consolation); consolation
 solan [n] potato
@@ -1401,6 +1438,7 @@ specimin [n] sample; specimen
 spect [v] look; stare (stare at)
 specul [n] mirror
 sper [v] hope
+spin [n] thorn
 spinos [adj n] prickly; thorny
 spis [adj] dense; thick
 splend [v] blaze; shine
@@ -1427,7 +1465,7 @@ stupefac [v] surprise
 sub [prep n] below; under
 sub bracas [n] underpants
 suber [n] cork (material)
-subind [adv] frequent
+subind [adv=] frequent
 subit [prep adv] at (at once); immediate; at once
 sublev [v] lift; raise
 subrid [v] smile
@@ -1460,7 +1498,7 @@ tac [adj] mute; silent (be silent)
 tact [n] touch (sense)
 taed [n] boredom; bore (weariness)
 tal [cor] such
-talar [n] skirt
+talar [n=] skirt
 talmen [cor] so
 tam [adv] so
 tamen [adv] however; nevertheless; still; yet
@@ -1482,7 +1520,7 @@ tempor [n] tense; term; time; weather
 ten [adj] thin (thin and long)
 tend [v] strain; stretch (lengthen as from strain)
 tent [v] tempt; try
-tentor [n] awning; curtain; tent
+tentor [n=] awning; curtain; tent
 ter [n] land
 teras [n] terrace
 teren [n] terrain
@@ -1496,7 +1534,7 @@ text [n] cloth; fabric
 thesaur [n] thesaurus; treasure
 thorac [n] chest; thorax; vest
 tim [v] dread; fear
-timor [n] fear (general)
+timor [n=] fear (general)
 tin [n] tub
 titul [n] title
 tol [v] cancel; lift; remove (move away)
@@ -1513,7 +1551,7 @@ traject [n] crossing; route; trajectory
 tram [n] woof (weaving)
 trans [prep] across (on the other side of); beyond (on the other side of)
 transeunt [n] passer-by
-transil [v] jump over
+transil [v=] jump over
 transmis [adj] transmitted
 trem [v] quiver (shake); tremble
 tres [card] three
@@ -1570,7 +1608,7 @@ vae! [inter] woe
 vag [adj] ambiguous; uncertain; vague
 val [adj] be worth
 vald [adv] exceedingly; greatly; very
-valor [n] worth
+valor [n=] worth
 valvul [n] faucet; valve
 vat [n] bard; poet
 vect [adj] transported
@@ -1581,7 +1619,7 @@ vel...vel [conj] either (indifferent)
 veloc [adj] quick; swift
 velut [n] velvet
 ven [v] come
-venation [n] chase; hunt
+venation [n=] chase; hunt
 venditor [n] salesman; seller
 venen [v] poison
 venered [n] Friday (dotw)
@@ -1624,14 +1662,14 @@ vis [adj n] seen; sight; view
 vist [n] view
 vit [n] life
 vitr [n] glass
-vitul [n] veal (carne de)
+vitul [n=] veal (carne de)
 viv [adj v] alive; live
 vix [adv] barely; hardly; scarcely
 voc [v n] call; voice
 vocabul [n] word
 vocal [adj n] vocal; vowel
 vol [v] wish
-volat [v] fly
+volat [v=] fly
 voluntat [n] pleasure; will
 volv [v] coil; revolve
 vos [prn] ye; you (plural) (pronoun); yourselves (plural)
