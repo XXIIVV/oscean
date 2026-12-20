@@ -1692,4 +1692,13 @@ vulg [n] populace; rabble
 vulner [v] wound
 vulp [n] fox
 vult [n] bearing; face; look; visage
+avid [adj] greedy; eager; sweet-toothed
+carcer [n] prison
+confitur [n] jam; preserve
+degust [v=] taste; sample
+languor [n] languor; weakness
+palor [n] pallor; paleness
+perdur [v=] endure; last through
+prend [v] take; seize
+recuper [v] recover; regain
 `
