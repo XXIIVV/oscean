@@ -639,7 +639,48 @@ immediately set to 0.</p>
 |b0 @File2/vector $2 &success $2 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
 </pre>
 
+<p>Filesystem operations are triggered by setting up
+the <b>File/name*</b> port, followed by 
+writing to <b>File/stat*</b>, <b>File/delete</b>, <b>File/read*</b>,
+or <b>File/write*</b>. The result of these operations can then be read
+from <b>File/success</b>. When reading or writing, if the operation would exceed the length of
+the working memory (0xffff), it shortens the requested length to the
+available memory (and wrap does not occur).</p>
+
 <p>The <b>File/vector*</b> is normally unused, but is reserved for systems where a portable data format(disk, etc..) can be inserted. There is no specs for disk handling at this time.</p>
+
+<p>Writing an address to <b>File/stat*</b> writes up
+to <b>File/length*</b> bytes of information about the file in <b>File/name*</b>. If the requested length
+exceeds available memory (0xffff), or the named file cannot be
+identified, the operation fails and <b>File.success*</b> is set to
+0x0000. Information about the file is provided as text consisting of
+these characters:</p>
+
+<ul>
+	<li><code>0-f</code> A file</li>
+	<li><code>-</code> A directory</li>
+	<li><code>?</code> A file length larger than requested length</li>
+	<li><code>!</code> A missing file</li>
+</ul>
+
+<p>If the file is a normal file, and its size can be represented
+in <b>File/length*</b> bytes, the lowest nibbles of the file's size will
+be  left-padded with 0 to fill the provided space</p>
+
+<pre>
+@on-reset <i>( -> )</i>
+	;filename .File/name DEO2 ( Assume file is 120 hex bytes )
+	#0004 .File/length DEO2
+	;buffer .File/stat DEO2 ( Buffer now contains "0120 )
+        #0002 .File/length DEO2
+        ;buffer .File/stat DEO2 ( Buffer now contains "??20 )
+	;dirname .File/name DEO2 ( Assume this is a directory name )
+	;buffer .File/stat DEO2 ( Buffer now contains "---- )
+
+@filename "test.txt $1
+@dirname "dir $1
+@buffer $4
+</pre>
 
 <p>When <b>File/name*</b> resolves to a file, writing an address to
 <b>File/read*</b> will write the file's data at that address up to the length in <b>File/length*</b>, the length of data read is then put in <b>File/success*</b>. If the file is longer,
@@ -669,17 +710,10 @@ the file's name and a linebreak.</p>
 ----	directory/
 </pre>
 
-<p>The <i>file details</i> part of the directory listing line can also be obtained via the
-<b>File/stat*</b> port, the <b>File/length*</b> specifies the length of the 
-buffer to write to. A file size is padded with zeroes and will always include the lowest nibbles. The length of the
-details will always fill the requested length whether it is with zeros for a file size, or with dashes for the directory.</p>
-
-<ul>
-	<li><code>0-f</code> A file</li>
-	<li><code>-</code> A directory</li>
-	<li><code>?</code> A file that is larger than 64kb</li>
-	<li><code>!</code> A missing file</li>
-</ul>
+<p>The <i>file details</i> part of the directory listing line is
+equivalent to the data returned by <b>File/stat*</b> with
+a <b>File/length*</b> of 4. Files larger than 64 kB will have file
+details of ????.
 
 <pre>
 @is-folder <i>( name* -- bool )</i>
