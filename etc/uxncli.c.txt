@@ -20,8 +20,7 @@ cc -DNDEBUG -O2 -g0 -s src/uxncli.c -o bin/uxncli
 typedef signed char Sint8;
 typedef unsigned char Uint8;
 typedef unsigned short Uint16;
-typedef void (*deo_handler)(void);
-typedef Uint8 (*dei_handler)(void);
+typedef void (*dev_handler)(void);
 
 #define BANKS 0x10
 #define BANKS_CAP (BANKS * 0x10000)
@@ -41,13 +40,13 @@ static inline void poke2(Uint8 *d, Uint16 v) { d[0] = v >> 8, d[1] = v; }
 @|System ------------------------------------------------------------ */
 
 static void
-system_print(char *name, int r)
+system_print(char *name, int r, Uint8 p)
 {
 	Uint8 i;
-	fprintf(stderr, "%s%c", name, ptr[r] - 8 ? ' ' : '|');
-	for(i = ptr[r] - 8; i != ptr[r]; i++)
+	fprintf(stderr, "%s%c", name, p - 8 ? ' ' : '|');
+	for(i = p - 8; i != p; i++)
 		fprintf(stderr, "%02x%c", stk[r][i], i == 0xff ? '|' : ' ');
-	fprintf(stderr, "<%02x\n", ptr[r]);
+	fprintf(stderr, "<%02x\n", p);
 }
 
 static unsigned int
@@ -97,11 +96,7 @@ system_deo_expansion(void)
 
 /* clang-format off */
 
-static Uint8 system_dei_wst(void) { return ptr[0]; }
-static Uint8 system_dei_rst(void) { return ptr[1]; }
-static void system_deo_wst(void) { ptr[0] = dev[4]; }
-static void system_deo_rst(void) { ptr[1] = dev[5]; }
-static void system_deo_print(void) { system_print("WST", 0), system_print("RST", 1); }
+static void system_debug(Uint8 w, Uint8 r) { system_print("WST", 0, w), system_print("RST", 1, r); }
 
 /* clang-format on */
 
@@ -145,6 +140,8 @@ typedef struct {
 		FILE *f;
 		DIR *dir;
 	} h;
+	Uint8 entry[0x200];
+	unsigned int entry_len, entry_pos;
 	char *filepath;
 	enum { IDLE,
 		FILE_READ,
@@ -156,37 +153,27 @@ typedef struct {
 static UxnFile ufs[2];
 
 static inline unsigned int
-put_text(Uint8 *dest, unsigned int *length, const char *text)
+put_text(Uint8 *dest, const char *text)
 {
 	Uint8 *anchor = dest;
-	while(*text && *length) {
-		*dest = *text++, dest++;
-		*length = *length - 1;
-	}
-	*dest = 0;
+	while(*text)
+		*dest++ = *text++;
 	return dest - anchor;
 }
 
 static inline unsigned int
-put_size(Uint8 *dest, unsigned int *length, unsigned int len, unsigned int size)
+put_size(Uint8 *dest, unsigned int len, unsigned int size)
 {
 	unsigned int i;
-	for(i = 0, dest += len; i < len && *length; i++) {
-		*(--dest) = "0123456789abcdef"[(Uint8)(size & 0xf)];
-		size >>= 4;
-		*length = *length - 1;
-	}
+	for(i = 0, dest += len; i < len; i++, size >>= 4)
+		*(--dest) = "0123456789abcdef"[size & 0xf];
 	return len;
 }
 
-static unsigned int
-put_fill(Uint8 *dest, unsigned int *length, unsigned int len, char c)
+static inline unsigned int
+put_fill(Uint8 *dest, unsigned int len, char c)
 {
-	unsigned int i;
-	for(i = 0; i < len && *length; i++) {
-		*dest++ = c;
-		*length = *length - 1;
-	}
+	memset(dest, c, len);
 	return len;
 }
 
@@ -194,7 +181,7 @@ static unsigned int
 hexdigits(unsigned int size)
 {
 	int n;
-	if (size == 0)
+	if(size == 0)
 		n = 1;
 	else
 		for(n = 0; size > 0; n++, size >>= 4);
@@ -202,20 +189,20 @@ hexdigits(unsigned int size)
 }
 
 static unsigned int
-put_stat(Uint8 *dest, unsigned int *length, unsigned int len, unsigned int size, unsigned int err, unsigned int dir)
+put_stat(Uint8 *dest, unsigned int len, unsigned int size, unsigned int err, unsigned int dir)
 {
 	if(dir)
-		return put_fill(dest, length, len, '-');
+		return put_fill(dest, len, '-');
 	else if(err)
-		return put_fill(dest, length, len, '!');
+		return put_fill(dest, len, '!');
 	else if(hexdigits(size) <= len)
-		return put_size(dest, length, len, size);
+		return put_size(dest, len, size);
 	else
-		return put_fill(dest, length, len, '?');
+		return put_fill(dest, len, '?');
 }
 
 static unsigned int
-put_statfile(Uint8 *dest, unsigned int *length, char *pathbuf, unsigned int prefix_len, unsigned int cap, const char *basename)
+put_statfile(Uint8 *dest, char *pathbuf, unsigned int prefix_len, unsigned int cap, const char *basename)
 {
 	unsigned int err, dir;
 	struct stat st;
@@ -227,31 +214,40 @@ put_statfile(Uint8 *dest, unsigned int *length, char *pathbuf, unsigned int pref
 	*p = 0;
 	err = stat(pathbuf, &st);
 	dir = !err && S_ISDIR(st.st_mode);
-	dest += put_stat(dest, length, 4, err ? 0 : st.st_size, err, dir);
-	dest += put_text(dest, length, "\t");
-	dest += put_text(dest, length, basename);
-	dest += put_text(dest, length, dir ? "/\n" : "\n");
+	dest += put_stat(dest, 4, err ? 0 : st.st_size, err, dir);
+	dest += put_text(dest, "\t");
+	dest += put_text(dest, pathbuf + prefix_len);
+	dest += put_text(dest, dir ? "/\n" : "\n");
 	return dest - anchor;
 }
 
 static unsigned int
-put_fdir(Uint8 *dest, unsigned int *length, const char *filepath, DIR *dir)
+put_fdir(Uint8 *dest, unsigned int length, UxnFile *u)
 {
 	static char pathbuf[0x200];
-	Uint8 *p = dest, *end = dest + *length - 1;
+	Uint8 *p = dest, *end = dest + length - 1;
 	struct dirent *de;
 	unsigned int prefix_len = 0;
 	char c = '/';
-	const char *fp = filepath;
+	const char *fp = u->filepath;
+	if(!length)
+		return 0;
 	while(*fp && prefix_len < sizeof pathbuf - 1)
 		c = *fp++, pathbuf[prefix_len++] = c;
 	if(c != '/' && prefix_len < sizeof pathbuf - 1)
 		pathbuf[prefix_len++] = '/';
-	while((de = readdir(dir)) && p < end) {
-		const char *name = de->d_name;
+	while(p < end) {
+		const char *name;
+		if(u->entry_pos < u->entry_len) {
+			*p++ = u->entry[u->entry_pos++];
+			continue;
+		}
+		if(!(de = readdir(u->h.dir)))
+			break;
+		name = de->d_name;
 		if(name[0] == '.' && (!name[1] || (name[1] == '.' && !name[2])))
 			continue;
-		p += put_statfile(p, length, pathbuf, prefix_len, sizeof pathbuf, name);
+		u->entry_len = put_statfile(u->entry, pathbuf, prefix_len, sizeof pathbuf, name), u->entry_pos = 0;
 	}
 	*p = 0;
 	return p - dest;
@@ -322,7 +318,7 @@ file_open(unsigned int id, unsigned int want_write, Uint8 flags)
 		file_reset(id);
 		if(stat(u->filepath, &st) == 0 && S_ISDIR(st.st_mode)) {
 			if((u->h.dir = opendir(u->filepath)))
-				u->state = DIR_READ;
+				u->state = DIR_READ, u->entry_len = u->entry_pos = 0;
 		} else if((u->h.f = fopen(u->filepath, "rb"))) {
 			u->state = FILE_READ;
 		}
@@ -352,7 +348,7 @@ file_read(unsigned int id, Uint16 addr, unsigned int len)
 	if(ufs[id].state == FILE_READ)
 		n = fread(dest, 1, length, ufs[id].h.f);
 	else
-		n = put_fdir(dest, &length, ufs[id].filepath, ufs[id].h.dir);
+		n = put_fdir(dest, length, &ufs[id]);
 	if(len > 0 && n == 0) file_reset(id);
 	return n;
 }
@@ -377,7 +373,6 @@ static unsigned int
 file_stat(unsigned int id, Uint16 addr, unsigned int len)
 {
 	unsigned int err, dir;
-	unsigned int length = len;
 	struct stat st;
 	if(ufs[id].filepath == 0)
 		return 0;
@@ -385,7 +380,8 @@ file_stat(unsigned int id, Uint16 addr, unsigned int len)
 		len = 0x10000 - addr;
 	err = stat(ufs[id].filepath, &st);
 	dir = !err && S_ISDIR(st.st_mode);
-	return put_stat(&ram[addr], &length, len, err ? 0 : st.st_size, err, dir);
+	put_stat(&ram[addr], len, err ? 0 : st.st_size, err, dir);
+	return err ? 0 : len;
 }
 
 static unsigned int
@@ -418,66 +414,43 @@ static void fileb_deo_write(void) { poke2(&dev[0xb2], file_write(1, peek2(&dev[0
 
 #include <time.h>
 
-static int datetime_busy;
 static time_t datetime_seconds;
-static struct tm *datetime_t, datetime_zt = {0};
+static struct tm *datetime_t;
 
 static void
-datetime_update(void)
+datetime_dei(void)
 {
-	if(!datetime_busy) {
-		datetime_seconds = time(NULL);
-		datetime_t = localtime(&datetime_seconds);
-		if(datetime_t == NULL)
-			datetime_t = &datetime_zt;
-		datetime_busy = 1;
-	}
+	const time_t now = time(NULL);
+	if(now != datetime_seconds)
+		datetime_seconds = now, datetime_t = localtime(&now);
+	if(!datetime_t) return;
+	poke2(&dev[0xc0], datetime_t->tm_year + 1900);
+	dev[0xc2] = datetime_t->tm_mon, dev[0xc3] = datetime_t->tm_mday;
+	dev[0xc4] = datetime_t->tm_hour, dev[0xc5] = datetime_t->tm_min, dev[0xc6] = datetime_t->tm_sec;
+	dev[0xc7] = datetime_t->tm_wday;
+	poke2(&dev[0xc8], datetime_t->tm_yday);
+	dev[0xca] = datetime_t->tm_isdst;
 }
-
-/* clang-format off */
-
-static Uint8 datetime_dei_y(void) {
-	datetime_update();
-	const int v = (datetime_t->tm_year + 1900);
-	dev[0xc1] = v;
-	return v >> 8; }
-static Uint8 datetime_dei_mon(void) { datetime_update(); return datetime_t->tm_mon; }
-static Uint8 datetime_dei_day(void) { datetime_update(); return datetime_t->tm_mday; }
-static Uint8 datetime_dei_hou(void) { datetime_update(); return datetime_t->tm_hour; }
-static Uint8 datetime_dei_min(void) { datetime_update(); return datetime_t->tm_min; }
-static Uint8 datetime_dei_sec(void) { datetime_update(); return datetime_t->tm_sec; }
-static Uint8 datetime_dei_wday(void) { datetime_update(); return datetime_t->tm_wday; }
-static Uint8 datetime_dei_yday(void) {
-	datetime_update();
-	const int v = datetime_t->tm_yday;
-	dev[0xc9] = v;
-	return v >> 8; }
-static Uint8 datetime_dei_dst(void) { datetime_update(); return datetime_t->tm_isdst; }
-
-/* clang-format on */
 
 /*
 @|Core -------------------------------------------------------------- */
 
-static const dei_handler dei_handlers[256] = {
-	[0x04] = system_dei_wst,
-	[0x05] = system_dei_rst,
-	[0xc0] = datetime_dei_y,
-	[0xc2] = datetime_dei_mon,
-	[0xc3] = datetime_dei_day,
-	[0xc4] = datetime_dei_hou,
-	[0xc5] = datetime_dei_min,
-	[0xc6] = datetime_dei_sec,
-	[0xc7] = datetime_dei_wday,
-	[0xc8] = datetime_dei_yday,
-	[0xca] = datetime_dei_dst,
+static const dev_handler dei_handlers[256] = {
+	[0xc0] = datetime_dei,
+	[0xc1] = datetime_dei,
+	[0xc2] = datetime_dei,
+	[0xc3] = datetime_dei,
+	[0xc4] = datetime_dei,
+	[0xc5] = datetime_dei,
+	[0xc6] = datetime_dei,
+	[0xc7] = datetime_dei,
+	[0xc8] = datetime_dei,
+	[0xc9] = datetime_dei,
+	[0xca] = datetime_dei,
 };
 
-static const deo_handler deo_handlers[256] = {
+static const dev_handler deo_handlers[256] = {
 	[0x03] = system_deo_expansion,
-	[0x04] = system_deo_wst,
-	[0x05] = system_deo_rst,
-	[0x0e] = system_deo_print,
 	[0x11] = console_deo_vector,
 	[0x18] = console_deo_stdout,
 	[0x19] = console_deo_stderr,
@@ -499,14 +472,15 @@ static const deo_handler deo_handlers[256] = {
 static inline Uint8
 emu_dei(const Uint8 port)
 {
-	dei_handler h = dei_handlers[port];
-	return h ? h() : dev[port];
+	dev_handler h = dei_handlers[port];
+	if(h) h();
+	return dev[port];
 }
 
 static inline void
 emu_deo(const Uint8 port, const Uint8 value)
 {
-	deo_handler h = deo_handlers[port];
+	dev_handler h = deo_handlers[port];
 	dev[port] = value;
 	if(h) h();
 }
@@ -571,7 +545,7 @@ uxn_eval(Uint16 vector)
 	/* LDA */ OP(0x14, Lx(1,2,2), 0,         0,2,2, Lda(d,Uint16,x))
 	/* STA */ OP(0x15, Lx(1,2,2), Lx(d,3,4), 0,3,4, Sta(Uint16,x,y))
 	/* DEI */ OP(0x16, Lx(0,1,1), 0,         0,1,1, Pb(r,emu_dei(x)) if(d) Pb(r,dev[(x+d)&0xff]))
-	/* DEO */ OP(0x17, Lx(0,1,1), Lx(d,2,3), 0,2,3, if(d) dev[x]=y>>8; emu_deo(x+d,y);)
+	/* DEO */ OP(0x17, Lx(0,1,1), Lx(d,2,3), 0,2,3, if(d) dev[x]=y>>8; emu_deo(x+d,y); if(x==0xe) {system_debug(_ptr[0],_ptr[1]);})
 	/* ADD */ OP(0x18, Lx(d,1,2), Lx(d,2,4), 0,2,4, Px(d,r,y+x))
 	/* SUB */ OP(0x19, Lx(d,1,2), Lx(d,2,4), 0,2,4, Px(d,r,y-x))
 	/* MUL */ OP(0x1a, Lx(d,1,2), Lx(d,2,4), 0,2,4, Px(d,r,y*x))
@@ -591,7 +565,7 @@ main(int argc, char **argv)
 {
 	int i = 1;
 	if(argc == 2 && argv[1][0] == '-' && argv[1][1] == 'v')
-		return !fprintf(stdout, "Uxncli - Varvara(79K) Emulator, 7 Dec 2026.\n");
+		return !fprintf(stdout, "Uxncli - Varvara(78K) Emulator, 21 Dec 2026.\n");
 	else if(argc == 1)
 		return !fprintf(stdout, "usage: %s [-v] file.rom [args..]\n", argv[0]);
 	else if(!system_boot(argv[i++], argc > 2))
@@ -608,7 +582,6 @@ main(int argc, char **argv)
 			int c = fgetc(stdin);
 			if(c == EOF) break;
 			console_input(c, CONSOLE_STD);
-			datetime_busy = 0;
 		}
 		console_input('\n', CONSOLE_END);
 	}

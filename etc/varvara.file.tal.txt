@@ -18,6 +18,8 @@
 	;dict/stat-undersize file/test-stat-undersize <test>
 	;dict/stat-of file/test-stat-of <test>
 	;dict/write-of file/test-write-of <test>
+	;dict/read-multi file/test-read-multi <test>
+	;dict/write-multi file/test-write-multi <test>
 	;dict/delete file/test-delete <test>
 	;dict/success file/test-success <test>
 	( | Dir )
@@ -29,10 +31,10 @@
 	BRK
 
 @meta 00
-	( name ) "File 20 "Device 20 "Test(80K) 0a
+	( name ) "File 20 "Device 20 "Test(79K) 0a
 	( details ) "Testing 20 "Program 0a
 	( author ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( date ) "24 20 "Jun 20 "2026 00
+	( date ) "21 20 "Dec 20 "2026 00
 	( . ) 01
 	( - ) 56 =Varvara/version
 
@@ -71,7 +73,8 @@
 	;&unknown-name .File/name DEO2
 	#0002 .File/length DEO2
 	;&stat-buf .File/stat DEO2
-	;&stat-buf LDA2 LIT2 "!! EQU2 AND JMP2r
+	;&stat-buf LDA2 LIT2 "!! EQU2 AND
+	( success ) .File/success DEI2 #0000 EQU2 AND JMP2r
 
 @file/test-stat-of ( -- pass )
 	;&name .File/name DEO2
@@ -113,9 +116,34 @@
 	;&prefix LDA LIT "^ EQU ?{ #00 JMP2r }
 	;&suffix LDA LIT "$ EQU ?{ #00 JMP2r }
 	;&char LDA LIT "a EQU ?{ #00 JMP2r }
-	;&char ;&pad &lp LDAk LIT "0 NEQ ?{ INC2 GTH2k ?&lp } EQU2 JMP2r
+	;&char ;&pad &lp LDAk LIT "0 NEQ ?{ INC2 GTH2k ?&lp }
+	EQU2 JMP2r
 	#01 JMP2r
-	&prefix "^ &pad $0f &char $1 &suffix "$ $1
+
+	&prefix "^ &pad $0f &char $1
+	&suffix "$ $1
+
+@file/test-read-multi ( -- pass )
+	;&name .File/name DEO2
+	#0004 .File/length DEO2
+	;&a1 .File/write DEO2
+	;&name .File/name DEO2
+	#0002 .File/length DEO2
+	;&rm1 .File/read DEO2
+	;&rm2 .File/read DEO2
+	;&rm1 LDA2 ;&a1 LDA2 EQU2 ;&rm2 LDA2 ;&a1 #0002 ADD2 LDA2 EQU2 AND JMP2r
+	&rm1 $2 &rm2 $2
+
+@file/test-write-multi ( -- pass )
+	;&name .File/name DEO2
+	#0004 .File/length DEO2
+	;&a1 .File/write DEO2
+	;&b1 .File/write DEO2
+	;&name .File/name DEO2
+	#0002 .File/length DEO2
+	;&stbuf .File/stat DEO2
+	;&stbuf LDA2 LIT2 "08 EQU2 JMP2r
+	&stbuf $2
 
 @file/test-delete ( -- pass )
 	;&name .File/name DEO2
@@ -152,11 +180,11 @@
 
 @file/test-dir-partial ( -- pass )
 	( a ) LIT "~ ;&dirbuf #0007 ADD2 STA
-	( b ) LIT "~ ;&dirbuf #0009 ADD2 STA
+	( b ) LIT "~ ;&dirbuf #0008 ADD2 STA
 	;&dirpath .File/name DEO2
 	#0008 .File/length DEO2
 	;&dirbuf .File/read DEO2
-	( b ) LIT "~ ;&dirbuf #0009 ADD2 LDA EQU
+	( b ) LIT "~ ;&dirbuf #0008 ADD2 LDA EQU
 	( a ) LIT "~ ;&dirbuf #0007 ADD2 LDA NEQ AND JMP2r
 
 @file/test-dir-nostream ( -- pass )
@@ -233,13 +261,16 @@
 	&write-of "File/write(overflow): 20 $1
 	&read-of "File/read(overflow): 20 $1
 	&dir-spacer "File/dir(spacer): 20 $1
+	&read-multi "file/read(multiple): 20 $1
+	&write-multi "File/write(multiple): 20 $1
 	&dir-nostream "File/dir(nostream): 20 $1
 	&dir-partial "File/dir(partial): 20 $1
 	&success "File/success: 20 $1
 	&fail "fail 0a $1
 	&pass "pass 0a $1
 
-@file/a1 1234 &b1 5678
+@file/a1 1234
+	&b1 5678
 	( read buf ) &read-buf &a2 $2 &b2 $2
 	( stat buf ) &stat-buf &stat-hs $2 &stat-ls $2
 	( null buf ) &null-buf $4

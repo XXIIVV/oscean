@@ -47,7 +47,7 @@
 	( ) "Adelie 0a
 	( ) "A 20 "Slideshow 20 "Program 0a
 	( ) "By 20 "Hundred 20 "Rabbits 0a
-	( ) "27 20 "Sep 20 "2026 00
+	( ) "20 20 "Dec 20 "2026 00
 	( . ) 03
 	( - ) 56 =Varvara/version
 	( - ) 83 =appicon
@@ -853,8 +853,12 @@
 	[ LIT2 00 -pen/auto ] LDZ EQU ?{
 		.center/x LDZ2 ;&w LDA2 #01 SFT2 SUB2 .Screen/x DEO2
 		.center/y LDZ2 ;&h LDA2 #01 SFT2 SUB2 .Screen/y DEO2 }
+	( | get reader )
+	#00 ;&count STA
+	;/<read-rle> ;&image-type LDA #08 AND ?{ POP2 ;/<read-raw> }
+	( ) ;&reader STA2
 	( | get parser )
-	;&descriptor LDA #0f AND ;&image-type LDA
+	;&descriptor LDA #0f AND ;&image-type LDA #f7 AND
 	( ) DUP2 #0802 EQU2 ?/rawt-alpha
 	( ) DUP2 #0803 EQU2 ?/rawm-alpha
 	( ) DUP2 #0402 EQU2 ?/rawt-alpha
@@ -893,7 +897,7 @@
 	( h* hi* ) LITr -Screen/y DEI2r INC2r [ LIT2r =&h ] LDA2r OVR2r ADD2r SWP2r
 	( w* wi* ) ;&w LDA2 #0000
 	&>stream
-		;&pixel .File/read DEO2
+		[ LIT2 &reader $2 ] JSR2
 		.File/success-lb DEI ?{
 			POP2 POP2 POP2r POP2r JMP2r }
 		;&pixel [ LIT2 &filter $2 ] JSR2 INC2 NEQ2k ?/>stream
@@ -902,7 +906,22 @@
 	DUP2r LITr -Screen/y DEO2r
 	INC2r NEQ2kr STHr ?/>stream
 	POP2 POP2 POP2r POP2r JMP2r
-	&pixel $4
+	&header $1 &pixel $4
+
+@tga/<read-rle> ( -- )
+	[ LIT &count $1 ] #01 SUB DUP ,&count STR INC ?{
+		.File/length DEI2k INC2 ROT DEO2
+		;&header DUP2 .File/read DEO2
+		.File/length DEI2k #0001 SUB2 ROT DEO2
+		LDA DUP #7f AND ,&count STR
+		#80 LTH ,&raw STR
+		JMP2r }
+	[ LIT &raw $1 ] ?{ JMP2r }
+	( >> )
+
+@tga/<read-raw> ( -- )
+	;&pixel .File/read DEO2
+	JMP2r
 
 (
 @|filters )
