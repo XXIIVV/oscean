@@ -1,0 +1,1521 @@
+( 54K . Nanotalk )
+
+|00 @System/vector $2 &expansion $2 &pad $2 &metadata $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|10 @Console/vector $2 &read $3 &live $2 &type $1 &write $1 &error $3 &addr $2 &mode $1 &exec $1
+|20 @Screen/vector $2 &width $2 &height $2 &auto $2 &x $2 &y $2 &addr $2 &pixel $1 &sprite $1
+|80 @Controller/vector $2 &button $1 &key $1
+|90 @Mouse/vector $2 &x $2 &y $2 &state $1 &pad $3 &scrollx $2 &scrolly $2
+|a0 @File/vector $2 &success $1 &success-lb $1 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
+|004e @Varvara/version
+(
+@|Consts )
+
+|0100 @window/width
+|018a @window/height
+|0007 @card/x
+|0008 @card/x+1
+|000c @card/x+5
+|00d7 @card/more
+|00d9 @card/more+2
+|00e5 @card/margin
+|00e8 @card/x2
+|0078 @card/center
+|00d9 @card/width-9
+|0012 @card/line
+|0122 @card/tallest
+|0132 @history/bottom
+|0133 @history/bottom+1
+|012c @history/room
+|0139 @composer/y
+|013a @composer/y+1
+|004a @composer/height
+|00ee @tools/x
+|0136 @tools/y
+|013c @tools/y+2
+|0135 @tools/y-1
+|0012 @tools/pitch
+|00f0 @scrollbar/x
+|0010 @scrollbar/top
+|0116 @scrollbar/bottom
+|011e @scrollbar/bottom+8
+|0126 @scrollbar/y2
+|012e @scrollbar/y2+8
+|0106 @scrollbar/travel
+|0083 @scrollbar/travel-half
+|01f3 @msg/cap
+|0040 @history/cap
+|0200 @history/stride
+|0070 @canvas/width
+|0024 @canvas/height
+
+|000
+
+	@brush/tool $1 &size $1 &erase $1
+	@net/live $1 &busy $1 &sending $1 &stale $1
+	@history/start $1 &count $1 &scroll $1
+	@username/buf $10 &cap $1
+
+|100
+
+@on-reset ( -> )
+	;meta .System/metadata DEO2
+	theme/<load>
+	;window/width .Screen/width DEO2
+	;window/height .Screen/height DEO2
+	[ LIT2 01 -brush/size ] STZ
+	ink/<init>
+	username/<init>
+	composer/<refresh>
+	window/<draw>
+	;on-frame .Screen/vector DEO2
+	;on-button .Controller/vector DEO2
+	mouse/<update-focus>
+	( | connect )
+	.Console/type DEI ?{ ;dict/connect net/<connect>
+		BRK }
+	;src/on-console .Console/vector DEO2
+	BRK
+
+@meta $1
+	( name ) "Nanotalk 0a
+	( desc ) "Nanochat 20 "Doodles 0a
+	( auth ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
+	( date ) "22 20 "Dec 20 "2026 00
+	( . ) 03
+	( - ) 83 =appicon
+	( - ) 56 =Varvara/version
+	( - ) a0 =manifest/dat
+
+@manifest/dat ( . )
+	_{ =dict/nanotalk
+	( - ) 00 0d =composer/<enter> =dict/send-msg
+	( - ) 00 08 =input/<pop> =dict/erase
+	( - ) 00 1b =composer/<clear> =dict/clear
+	( - ) 01 "q =net/<quit> =dict/exit }
+	_{ =dict/history
+	( - ) 10 00 =history/<prev> =dict/older
+	( - ) 20 00 =history/<next> =dict/newer
+	( - ) 08 00 =history/<latest> =dict/latest }
+	_{ =dict/brush
+	( - ) 00 09 =brush/<toggle-tool> =dict/eraser
+	( - ) 01 "b =brush/<toggle-size> =dict/size }
+	00
+
+%Screen/<set-pos> ( x* y* -- ) {
+	.Screen/y DEO2
+	.Screen/x DEO2 }
+
+(
+@|Vectors )
+
+@on-frame ( -> )
+	history/<try-draw>
+	composer/<try-draw>
+	net/<tick>
+	BRK
+
+@on-button ( -> )
+	.Controller/button DEI2 DUP2 manifest/scan INC2k ORA ?{ POP2 input/<try-push>
+		BRK }
+	( <> ) JSR2 POP2 BRK
+
+@mouse/<update-focus> ( -- )
+	.Mouse/x DEI2 ;scrollbar/x LTH2 ?{
+		.Mouse/y DEI2 ;tools/y LTH2 ?{ ;tools/on-mouse !/<set-focus> }
+		;scrollbar/on-mouse !/<set-focus> }
+	.Mouse/y DEI2 ;composer/y LTH2 ?{ ;canvas/on-mouse !/<set-focus> }
+	;history/on-mouse
+	( >> )
+
+@mouse/<set-focus> ( vector* -- )
+	.Mouse/vector DEO2
+	JMP2r
+
+@mouse/on-trap ( -> )
+	#42 cursor/<update-trap>
+	.Mouse/state DEI ?{ #41 cursor/<update> }
+	BRK
+
+(
+@|Net )
+
+@src/on-console ( -> )
+	[ LIT2 04 -Console/type ] DEI NEQ ?{
+		#0a /<push>
+		;&connect net/<connect>
+		BRK }
+	.Console/read DEI DUP #0a NEQ ?{ POP #20 }
+	/<push>
+	BRK
+
+@src/<push> ( c -- )
+	#00 [ LIT2 &ptr =&buf ] DUP2 ;&cap LTH2 ?{ POP2 POP2 JMP2r }
+	INC2k ,&ptr STR2
+	STA2
+	JMP2r
+
+@net/<connect> ( cmd* -- )
+	.Console/addr DEO2
+	;&on-console .Console/vector DEO2
+	[ LIT2 03 -Console/mode ] DEO
+	[ LIT2 01 -Console/exec ] DEO
+	[ LIT2 01 -net/live ] STZ
+	[ LIT2 01 -net/stale ] STZ
+	LIT "- ;&last STA !composer/<reqdraw>
+
+@net/on-console ( -> )
+	[ LIT2 01 -Console/type ] DEI EQU ?{ /<hangup>
+		BRK }
+	.Console/read DEI DUP #0a EQU ?{ /<push>
+		BRK }
+	POP [ LIT2 &handler =&on-ignore ]
+	( <> ) JSR2 BRK
+
+@net/<hangup> ( -- )
+	[ LIT2 00 -net/live ] STZ
+	history/<reqdraw> !composer/<reqdraw>
+
+@net/<push> ( c -- )
+	#00 [ LIT2 &ptr =&line ] DUP2 [ LIT2 &end =&line ] LTH2 ?{ POP2 POP2 JMP2r }
+	INC2k ,&ptr STR2
+	STA2
+	JMP2r
+
+@net/<expect> ( buf* handler* -- )
+	,&handler STR2
+	DUP2 ,&ptr STR2
+	DUP2 #01fd ADD2 ,&end STR2
+	STH2
+	#00 STH2r STA
+	JMP2r
+
+@net/<tick> ( -- )
+	.&live LDZ ?{ JMP2r }
+	.Console/live DEI INC ?{ !/<hangup> }
+	[ LIT2 00 -&busy ] LDZ EQU ?{ JMP2r }
+	.&sending LDZ ?/<send>
+	.&stale LDZ ?/<fetch>
+	[ LIT &timer $1 ] INC #3f AND DUP ,&timer STR
+	#00 EQU ?/<poll>
+	JMP2r
+
+@net/<send> ( -- )
+	[ LIT2 00 -net/sending ] STZ
+	[ LIT2 01 -net/busy ] STZ
+	;&line ;&on-sent /<expect>
+	;msg/buf str/<print>
+	history/<latest> !composer/<clear>
+
+@net/<fetch> ( -- )
+	[ LIT2 00 -net/stale ] STZ
+	[ LIT2 01 -net/busy ] STZ
+	;&line ;&on-count /<expect>
+	;&last LDA LIT "- NEQ ?{ history/<reset>
+		;dict/last !str/<print> }
+	;dict/skip !/<query>
+
+@net/<poll> ( -- )
+	;&last LDA LIT "- EQU ?/<fetch>
+	[ LIT2 01 -net/busy ] STZ
+	;&line ;&on-poll /<expect>
+	;dict/poll
+	( >> )
+
+@net/<query> ( cmd* -- )
+	str/<print>
+	;&last str/<print>
+	[ LIT2 0a -Console/write ] DEO
+	JMP2r
+
+@net/<quit> ( -- )
+	;dict/bye str/<print>
+	[ LIT2 80 -System/state ] DEO
+	JMP2r
+
+@net/on-ignore ( -- )
+	JMP2r
+
+@net/on-poll ( -- )
+	[ LIT2 00 -net/busy ] STZ
+	;&line LDA2 LIT2 "0 00 NEQ2 ?{ JMP2r }
+	;&line LDA LIT "- NEQ ?{ LIT "- ;&last STA }
+	[ LIT2 01 -net/stale ] STZ
+	JMP2r
+
+@net/on-sent ( -- )
+	[ LIT2 00 -net/busy ] STZ
+	[ LIT2 01 -net/stale ] STZ
+	JMP2r
+
+@net/on-count ( -- )
+	;&line str/dec ,&left STR2
+	POP2
+	( >> )
+
+@net/<next> ( -- )
+	[ LIT2 &left $2 ] ORAk ?{ POP2 ;&last ;&on-last !/<expect> }
+	#0001 SUB2 ,&left STR2
+	history/get-free ;&on-message !/<expect>
+
+@net/on-message ( -- )
+	history/<push> !/<next>
+
+@net/on-last ( -- )
+	[ LIT2 00 -net/busy ] STZ !history/<reqdraw>
+
+(
+@|Message )
+
+@msg/<build> ( -- )
+	;&buf ,&ptr STR2
+	;dict/send /<push-str>
+	;username/buf /<push-str>
+	;dict/spacer /<push-str>
+	;input/buf /<push-str>
+	canvas/<encode>
+	#0a !/<push>
+
+@msg/<push-str> ( str* -- )
+	&>w
+		LDAk DUP ?{ POP POP2 JMP2r }
+		/<push>
+		INC2 !/>w
+
+@msg/<push-dec> ( byte -- )
+	DUP #0a LTH ?{ DUP #0a DIV /<push-dec> }
+	#0a DIVk MUL SUB LIT "0 ADD
+	( >> )
+
+@msg/<push> ( c -- )
+	#00 [ LIT2 &ptr =&buf ] INC2k ,&ptr STR2
+	STA2
+	JMP2r
+
+@msg/get-room ( -- bytes* )
+	;&end ,&ptr LDR2 SUB2 JMP2r
+
+@msg/is-over ( -- bool )
+	/get-room POP #80 AND JMP2r
+
+(
+@|Canvas )
+
+@canvas/on-mouse ( -> )
+	#41 cursor/<update>
+	.Mouse/state DEI ?{ BRK }
+	.brush/tool LDZ .Mouse/state DEI #01 GTH ORA .brush/erase STZ
+	/get-point line/<move>
+	;&on-mouse-drag .Mouse/vector DEO2
+	/<stroke>
+	BRK
+
+@canvas/on-mouse-drag ( -> )
+	#42 cursor/<update-trap>
+	.Mouse/state DEI ?{ #41 cursor/<update>
+		BRK }
+	/<stroke>
+	BRK
+
+@canvas/get-point ( -- x* y* )
+	.Mouse/x DEI2 ;card/x+1 SUB2 math/half
+	( ) .Mouse/y DEI2 ;composer/y+1 SUB2 !math/half
+
+@canvas/<stroke> ( -- )
+	/<save>
+	/get-point line/<draw> !/<commit>
+
+@canvas/<clear> ( -- )
+	;&wipe .System/expansion DEO2
+	JMP2r
+
+@canvas/<save> ( -- )
+	;&keep .System/expansion DEO2
+	JMP2r
+
+@canvas/<commit> ( -- )
+	composer/<reqdraw>
+	msg/<build>
+	msg/is-over ?{ JMP2r }
+	;&undo .System/expansion DEO2 !msg/<build>
+
+	&wipe [ 00 02a0 0000 =&buf 00 ]
+	&keep [ 01 02a0 0000 =&buf 0000 =&bak ]
+	&undo [ 01 02a0 0000 =&bak 0000 =&buf ]
+	&copy [ 01 02a0 0000 =ink/buf 0000 =&buf ]
+
+@canvas/<plot> ( x* y* -- )
+	DUP2 ;&height LTH2 ?{ POP2 POP2 JMP2r }
+	OVR2 ;&width LTH2 ?{ POP2 POP2 JMP2r }
+	#0006 DIV2k STH2k MUL2 SUB2 NIP #40 SFT #01 SWP SFT ,&mask STR
+	STH2r ;&width MUL2 ADD2 ;&buf ADD2 STH2k LDA [ LIT &mask $1 ]
+	( ) .brush/erase LDZ ?{ ORA STH2r STA
+		JMP2r }
+	#ff EOR AND STH2r STA
+	JMP2r
+
+@canvas/<dab> ( x* y* -- )
+	brush/get-size ,&size STR
+	/get-offset SUB2 ,&y STR2
+	/get-offset SUB2 ,&x STR2
+	,&size LDR
+	&>y
+		#01 SUB [ LIT &size $1 ]
+		&>x
+			#01 SUB #00 OVR [ LIT2 &x $2 ] ADD2 OVR2 #08 SFT2
+			( ) [ LIT2 &y $2 ] ADD2 /<plot>
+			DUP ?/>x
+		POP DUP ?/>y
+	POP JMP2r
+
+@canvas/get-offset ( -- half* )
+	#00 brush/get-size #01 SFT JMP2r
+
+@canvas/<encode> ( -- )
+	;&buf ink/is-empty #00 EQU ?{ JMP2r }
+	;dict/open msg/<push-str>
+	[ LIT2 00 _&dash ] STR
+	;&bufend ;&buf
+	&>r
+		[ LIT2 00 _&gap ] STR
+		DUP2 ;&width ADD2 SWP2
+		&>c
+			/next-run /<push-run>
+			GTH2k ?/>c
+		POP2 ,&dash LDR INC ,&dash STR
+		GTH2k ?/>r
+	POP2 POP2 LIT ") !msg/<push>
+
+@canvas/<push-run> ( value count -- )
+	OVR ?{ ,&gap STR
+		POP JMP2r }
+	[ LIT &dash $1 ]
+	&>w
+		DUP ?{
+			POP [ LIT2 00 _&dash ] STR
+			#00 [ LIT &gap $1 ] /<push-repeat>
+			[ LIT2 00 _&gap ] STR !/<push-repeat> }
+		LIT "- msg/<push>
+		#01 SUB !/>w
+
+@canvas/<push-repeat> ( value count -- )
+	DUP #04 LTH ?{
+		LIT "! msg/<push>
+		msg/<push-dec>
+		#01 }
+	SWP LIT "? ADD SWP
+	&>l
+		DUP ?{ POP2 JMP2r }
+		OVR msg/<push>
+		#01 SUB !/>l
+
+@canvas/next-run ( end* ptr* -- end* ptr* value count )
+	LDAk STH
+	[ LITr 00 ]
+	&>wr
+		INCr INC2 GTH2k ?{ STH2r JMP2r }
+		LDAk OVRr STHr EQU ?/>wr
+	STH2r JMP2r
+
+(
+@|Ink )
+
+@ink/<init> ( -- )
+	#0400
+	&>l
+		#0001 SUB2 DUP2 ;&tiles ADD2 STH2
+		DUP2 #04 SFT2 NIP OVR #0f AND #01 SFT SFT #01 AND #c0 MUL STH2r STA
+		ORAk ?/>l
+	POP2 JMP2r
+
+@ink/<reset> ( -- )
+	;&wipe .System/expansion DEO2
+	JMP2r
+
+	&wipe [ 00 02a0 0000 =&buf 00 ]
+
+@ink/is-empty ( buf* -- bool )
+	DUP2 #02a0 ADD2 SWP2
+	&>w
+		LDAk #00 EQU ?{ POP2 POP2 #00 JMP2r }
+		INC2 GTH2k ?/>w
+	POP2 POP2 #01 JMP2r
+
+@ink/decode ( str* -- next* )
+	;&buf ,&row STR2
+	[ LIT2 00 _&col ] STR
+	[ LIT2 01 _&run ] STR
+	&>wd
+		LDAk LIT "- NEQ ?{
+			,&row LDR2 ;canvas/width ADD2 ,&row STR2
+			[ LIT2 00 _&col ] STR
+			INC2 !/>wd }
+	LDAk LIT "$ NEQ ?{
+		[ LIT2 00 _&col ] STR
+		INC2 !/>wd }
+	LDAk LIT "! NEQ ?{
+		INC2 str/dec ,&run STR
+		POP !/>wd }
+	LDAk LIT "? SUB DUP #40 LTH ?{ POP JMP2r }
+	[ LIT &run $1 ]
+	&>ld
+		OVR /<put>
+		#01 SUB DUP ?/>ld
+	POP2 [ LIT2 01 _&run ] STR
+	INC2 !/>wd
+
+@ink/<put> ( sixel -- )
+	[ LIT &col $1 ] DUP .canvas/width LTH ?{ POP2 JMP2r }
+	INCk ,&col STR
+	#00 SWP [ LIT2 &row $2 ] ADD2 DUP2 ;&bufend LTH2 ?{ POP2 POP JMP2r }
+	STH2k LDA ORA STH2r STA
+	JMP2r
+
+@ink/<draw> ( buf* x* y* -- )
+	,&y STR2
+	,&x STR2
+	[ LIT2 15 -Screen/auto ] DEO
+	DUP2 #02a0 ADD2 SWP2
+	&>r
+		[ LIT2 &y $2 ] DUP2 .Screen/y DEO2
+		#000c ADD2 ,&y STR2
+		DUP2 ;canvas/width ADD2 SWP2 [ LIT2r &x $2 ]
+		&>c
+			LDAk #00 EQU ?{
+				LDAk #00 SWP #40 SFT2 ;&tiles ADD2 .Screen/addr DEO2
+				[ LITr -Screen/x ] DEO2kr
+				POPr [ LIT2 05 -Screen/sprite ] DEO }
+			INC2r INC2r INC2 GTH2k ?/>c
+		POP2r POP2 GTH2k ?/>r
+	POP2 POP2 JMP2r
+
+(
+@|History )
+
+@history/on-mouse ( -> )
+	#41 cursor/<update>
+	/<wheel>
+	.Mouse/state DEI ?{ BRK }
+	;mouse/on-trap .Mouse/vector DEO2
+	.Mouse/y DEI2 /<copy-at>
+	BRK
+
+@history/<wheel> ( -- )
+	.Mouse/scrolly DEI2 ORAk ?{ POP2 JMP2r }
+	POP #80 AND ?/<prev>
+	( >> )
+
+@history/<next> ( -- )
+	.&scroll LDZ DUP #00 NEQ SUB !/<scroll-to>
+
+@history/<prev> ( -- )
+	.&scroll LDZ INC !/<scroll-to>
+
+@history/<latest> ( -- )
+	#00
+	( >> )
+
+@history/<scroll-to> ( back -- )
+	/clamp DUP .&scroll LDZ NEQ ?{ POP JMP2r }
+	.&scroll STZ
+	( >> )
+
+@history/<reqdraw> ( -- )
+	[ LIT2 00 _&reqdraw ] STR
+	JMP2r
+
+@history/<try-draw> ( -- )
+	[ LIT &reqdraw 00 ] ?{
+		[ LIT2 01 _&reqdraw ] STR !/<draw> }
+	JMP2r
+
+@history/clamp ( back -- back )
+	/get-max LTHk [ JMP SWP ] POP JMP2r
+
+@history/get-max ( -- back )
+	[ LITr 00 ] ;&room
+	&>lg
+		STHkr .&count LDZ NEQ ?{ POP2 POPr #00 JMP2r }
+		STHkr /get-height INC2 SUB2 OVR #80 LTH ?{
+			POP2 .&count LDZ STHr SUB JMP2r }
+		INCr !/>lg
+
+@history/<reset> ( -- )
+	#0000 .&start STZ2
+	[ LIT2 00 -&scroll ] STZ
+	JMP2r
+
+@history/<push> ( -- )
+	/get-free DUP2 card/measure SWP2 #01fe ADD2 STA2
+	[ LIT2 -&start -&count ] LDZ .&cap LTH ADD LDZk INC SWP STZ
+	.&scroll LDZk ?{ POP JMP2r }
+	LDZk INC /clamp SWP STZ
+	JMP2r
+
+@history/get-free ( -- msg* )
+	.&count LDZ
+	( >> )
+
+@history/get-slot ( id -- msg* )
+	.&start LDZ ADD #3f AND #00 SWP ;&stride MUL2 ;&buf ADD2 JMP2r
+
+@history/get-height ( id -- height* )
+	/get-slot #01fe ADD2 LDA2 JMP2r
+
+@history/get-last ( -- id )
+	.&count LDZ #01 SUB .&scroll LDZ SUB JMP2r
+
+@history/<draw> ( -- )
+	( | clear )
+	;scrollbar/x ;&bottom Screen/<set-pos>
+	[ LIT2 b0 -Screen/pixel ] DEO
+	;&bottom+1 /get-last
+	&>l
+		DUP #80 LTH ?{ POP POP2 !scrollbar/<draw> }
+		STHk /get-height INC2 SUB2 DUP2 STHkr /<draw-card>
+		OVR #80 AND ?{ STHr #01 SUB !/>l }
+	POP2 POPr !scrollbar/<draw>
+
+@history/<draw-card> ( y* id -- )
+	STHk /get-height card/<set-box>
+	STHr /get-slot card/split ;card/name card/<draw> !card/<draw-ink>
+
+@history/<copy-at> ( y* -- )
+	,&at STR2
+	;&bottom+1 /get-last
+	&>lc
+		DUP #80 LTH ?{ POP POP2 JMP2r }
+		STHk /get-height INC2 SUB2 [ LIT2 &at $2 ] OVR2 SUB2 POP #80 AND ?{ POP2 STHr !/<copy> }
+		STHr #01 SUB !/>lc
+
+@history/<copy> ( id -- )
+	DUP #80 LTH ?{ POP JMP2r }
+	/get-slot card/measure POP2 ;ink/buf ink/is-empty ?{
+		canvas/<save>
+		;canvas/copy .System/expansion DEO2 !canvas/<commit> }
+	JMP2r
+
+(
+@|Scrollbar )
+
+@scrollbar/on-mouse ( -> )
+	#41 cursor/<update>
+	history/<wheel>
+	.Mouse/state DEI ?{ BRK }
+	;mouse/on-trap .Mouse/vector DEO2
+	.Mouse/y DEI2 DUP2 ;&top LTH2 ?{
+		;&y2 LTH2 ?{ history/<next>
+			BRK }
+		;&on-mouse-drag .Mouse/vector DEO2
+		/<drag>
+		BRK }
+	POP2 history/<prev>
+	BRK
+
+@scrollbar/on-mouse-drag ( -> )
+	#42 cursor/<update-trap>
+	.Mouse/state DEI ?{ #41 cursor/<update>
+		BRK }
+	/<drag>
+	BRK
+
+@scrollbar/<drag> ( -- )
+	;&bottom+8 .Mouse/y DEI2 SUB2 OVR #80 LTH ?{ DUP2 EOR2 }
+	;&travel LTH2k [ JMP SWP2 ] POP2
+	( ) #00 history/get-max MUL2 ;&travel-half ADD2 ;&travel DIV2 NIP !history/<scroll-to>
+
+@scrollbar/<draw> ( -- )
+	;&x #0000 Screen/<set-pos>
+	#01da ;&bg-icn #16 <draw-times-addr>
+	( | top )
+	#0000 .Screen/y DEO2
+	;&arrow-icn .Screen/addr DEO2
+	[ LIT2 01 -Screen/sprite ] DEOk DEO
+	( | bottom )
+	;&y2+8 .Screen/y DEO2
+	;&arrow-icn .Screen/addr DEO2
+	[ LIT2 21 -Screen/sprite ] DEOk DEO
+	#00f1 ;tools/y-1 Screen/<set-pos>
+	[ LIT2 12 -Screen/auto ] DEO
+	;line/hor-icn .Screen/addr DEO2
+	[ LIT2 05 -Screen/sprite ] DEO
+	;&x .Screen/x DEO2
+	[ LIT2 16 -Screen/auto ] DEO
+	( | middle )
+	history/get-max ?{ JMP2r }
+	;&bottom [ LIT2 00 -history/scroll ] LDZ ;&travel MUL2
+	( ) #00 history/get-max DIV2 SUB2 .Screen/y DEO2
+	;&drag-chr .Screen/addr DEO2
+	[ LIT2 85 -Screen/sprite ] DEOk DEO
+	JMP2r
+
+(
+@|Card )
+
+@card/split ( msg* -- text* )
+	[ LIT2 00 _&name ] STR
+	DUP2 [ LITr 11 ]
+	&>w
+		LDAk ?{ POP2 POPr JMP2r }
+		LDA2k LIT2 ": 20 NEQ2 ?{
+			POPr STH2k SWP2 ;&name ,&dst STR2
+			&>c
+				GTH2k ?{
+					POP2 POP2 INC2r INC2r STH2r JMP2r }
+				LDAk #00 [ LIT2 &dst $2 ] INC2k ,&dst STR2
+				STA2
+				INC2 !/>c }
+		INC2 [ LITr 01 ] SUBr STHkr ?/>w
+	POP2 POPr JMP2r
+	&name $12
+
+@card/<set-box> ( y* height* -- )
+	,&height STR2
+	,&y STR2
+	JMP2r
+
+@card/get-y ( -- y* )
+	[ LIT2 &y $2 ] JMP2r
+
+@card/get-height ( -- height* )
+	[ LIT2 &height $2 ] JMP2r
+
+@card/measure ( msg* -- height* )
+	#8000 ;&tallest /<set-box>
+	/split ;&name /<draw>
+	.Screen/y DEI2 /get-y SUB2 #0011 ADD2 ;ink/buf ink/is-empty ?{
+		INC2 ;composer/height GTH2k [ JMP SWP2 ] POP2 }
+	JMP2r
+
+@card/<draw> ( text* name* -- )
+	ink/<reset>
+	/<draw-box>
+	/<draw-tab>
+	( | text )
+	#00 ;&full STA
+	&>wt
+		LDAk ?{ POP2 JMP2r }
+		LDA2k LIT2 "\( EQU2 ?{ LDAk /<draw-char>
+			/next-char !/>wt }
+	INC2 INC2 ink/decode LDAk LIT ") NEQ [ JMP INC2 ] !/>wt
+
+@card/next-char ( str* -- next* )
+	LDAk #20 EQU ?{ INC2 JMP2r }
+	( | wrap! )
+	INC2 /get-word-width DUP2 ;&width-9 GTH2 ?{ /is-within ?{ !/<feed> }
+		JMP2r }
+	POP2 JMP2r
+
+@card/get-word-width ( str* -- str* width* )
+	[ LIT2r 0000 ] DUP2
+	&>g
+		LDAk #20 GTH ?{ POP2 STH2r JMP2r }
+		LDA2k LIT2 "\( NEQ2 ?{ POP2 STH2r JMP2r }
+		LDAk font/get-width STH2
+		ADD2r INC2 !/>g
+
+@card/is-within ( width* -- bool )
+	.Screen/x DEI2 ADD2 ;&margin LTH2 JMP2r
+
+@card/<feed> ( -- )
+	;&x+5 .Screen/x DEO2
+	.Screen/y DEI2k ;&line ADD2 ROT DEO2
+	JMP2r
+
+@card/<draw-char> ( c -- )
+	[ LIT &full $1 ] #00 EQU ?{ POP JMP2r }
+	DUP #c0 AND #80 NEQ ?{ POP JMP2r }
+	DUP font/get-width /is-within ?{
+		DUP #20 NEQ ?{ POP JMP2r }
+		/<feed> }
+	.Screen/y DEI2 /get-y SUB2 /get-height LTH2 ?{ POP !/<draw-more> }
+	#05 !font/<draw>
+
+@card/<draw-more> ( -- )
+	[ LIT2 01 _&full ] STR
+	/get-y /get-height ADD2 ;&line SUB2 STH2k ;&more STH2r #0010 DUP2 #00 rect/<fill>
+	;&more+2 SWP2 Screen/<set-pos>
+	;dict/more #05 !font/<draw-str>
+
+@card/<draw-box> ( -- )
+	/<draw-sides>
+	/get-y #05 /<draw-rule>
+	/get-y /get-height ADD2 #0001 SUB2 #05 /<draw-rule>
+	( | rules )
+	;&line
+	&>l
+		DUP2 /get-height #0002 SUB2 LTH2 ?{ POP2 JMP2r }
+		DUP2 /get-y ADD2 #0a /<draw-rule>
+		;&line ADD2 !/>l
+
+@card/<draw-rule> ( y* color -- )
+	STH
+	[ LIT2 d2 -Screen/auto ] DEO
+	;line/hor-icn .Screen/addr DEO2
+	;&x+1 OVR2 Screen/<set-pos>
+	[ LITr -Screen/sprite ] DEOkr
+	;&center SWP2 Screen/<set-pos>
+	DEOr
+	JMP2r
+
+@card/<draw-sides> ( -- )
+	;line/ver-icn .Screen/addr DEO2
+	/get-height #0002 SUB2 /get-y INC2
+	&>s
+		OVR2 #0080 GTH2 ?{
+			STH2
+			DUP2 rect/get-auto .Screen/auto DEO
+			STH2kr /<draw-pair>
+			#0007 AND2 STH2r ADD2 !/<draw-pair> }
+		[ LIT2 f1 -Screen/auto ] DEO
+		DUP2 /<draw-pair>
+		#0080 ADD2 SWP2 #0080 SUB2 SWP2 !/>s
+
+@card/<draw-pair> ( y* -- )
+	;&x OVR2 Screen/<set-pos>
+	[ LIT2 05 -Screen/sprite ] DEO
+	;&x2 SWP2 Screen/<set-pos>
+	[ LIT2 05 -Screen/sprite ] DEO
+	JMP2r
+
+@card/<draw-tab> ( name* -- )
+	LDAk ?{ POP2 !/<set-pen> }
+	DUP2 ;username/buf str/cmp .net/live LDZ AND /get-tab-color ,&paper STR
+	DUP2 font/get-str-width #0008 ADD2 ,&w STR2
+	;&x+1 /get-y INC2 ,&w LDR2 #0011 [ LIT &paper $1 ] rect/<fill>
+	( | underline )
+	;&x+1 /get-y ;&line ADD2 Screen/<set-pos>
+	[ LIT2 01 -Screen/auto ] DEO
+	;line/hor-icn .Screen/addr DEO2
+	,&w LDR2 #0001 SUB2 #05 rect/<draw-columns>
+	( | edge )
+	;&x [ LIT2 &w $2 ] ADD2 /get-y INC2 Screen/<set-pos>
+	[ LIT2 25 -Screen/auto ] DEO
+	;&edge-icn .Screen/addr DEO2
+	[ LIT2 05 -Screen/sprite ] DEO
+	/<set-pen>
+	#05 font/<draw-str>
+	.Screen/x DEI2k #0008 ADD2 ROT DEO2
+	JMP2r
+
+@card/get-tab-color ( own -- color )
+	#03 SWP SUB JMP2r
+
+@card/<set-pen> ( -- )
+	;&x+5 .Screen/x DEO2
+	/get-y INC2 INC2 .Screen/y DEO2
+	JMP2r
+
+@card/<draw-ink> ( -- )
+	;ink/buf
+	( >> )
+
+@card/<draw-canvas> ( buf* -- )
+	;&x+1 /get-y INC2 !ink/<draw>
+
+(
+@|Composer )
+
+@composer/<refresh> ( -- )
+	msg/<build>
+	( >> )
+
+@composer/<reqdraw> ( -- )
+	[ LIT2 00 _&reqdraw ] STR
+	JMP2r
+
+@composer/<try-draw> ( -- )
+	[ LIT &reqdraw 00 ] ?{
+		[ LIT2 01 _&reqdraw ] STR !/<draw> }
+	JMP2r
+
+@composer/<clear> ( -- )
+	canvas/<clear>
+	input/<reset> !/<refresh>
+
+@composer/<enter> ( -- )
+	;input/buf LDA ?{ ;canvas/buf ink/is-empty ?{ !/<send> }
+		history/get-last !history/<copy> }
+	;input/buf ;dict/name str/is-prefix ?input/<rename>
+	;input/buf ;dict/quit str/is-prefix ?net/<quit>
+	( >> )
+
+@composer/<send> ( -- )
+	.net/live LDZ ?{ JMP2r }
+	msg/is-over #00 EQU ?{ JMP2r }
+	[ LIT2 01 -net/sending ] STZ
+	JMP2r
+
+@composer/<draw> ( -- )
+	( | clear )
+	;scrollbar/x ;tools/y Screen/<set-pos>
+	[ LIT2 90 -Screen/pixel ] DEO
+	;&y ;&height card/<set-box>
+	;input/buf ;username/buf card/<draw>
+	( | caret )
+	.Screen/x DEI2 INC2 .Screen/y DEI2 INC2 Screen/<set-pos>
+	[ LIT2 15 -Screen/auto ] DEO
+	;&caret-icn .Screen/addr DEO2
+	[ LIT2 05 -Screen/sprite ] DEO
+	card/<draw-ink>
+	;canvas/buf card/<draw-canvas> !tools/<draw>
+
+(
+@|Tools )
+
+@tools/on-mouse ( -> )
+	#41 cursor/<update>
+	.Mouse/state DEI ?{ BRK }
+	;mouse/on-trap .Mouse/vector DEO2
+	.Mouse/y DEI2 ;&y SUB2 ;&pitch DIV2 NIP /<select>
+	BRK
+
+@tools/<select> ( id -- )
+	DUP #02 LTH ?brush/<set-tool>
+	DUP #02 NEQ ?{ POP !brush/<toggle-size> }
+	#03 EQU ?composer/<clear>
+	JMP2r
+
+@tools/<draw> ( -- )
+	#00 [ LIT2 00 -brush/tool ] LDZ EQU /<draw-tool>
+	#0102 .brush/tool LDZ ADD /<draw-tool>
+	( size ) #02 [ LIT2 06 -brush/size ] LDZ SUB /<draw-tool>
+	( clear ) #0306
+	( >> )
+
+@tools/<draw-tool> ( row icon -- )
+	#00 SWP #60 SFT2 ;tool-icns ADD2 .Screen/addr DEO2
+	#00 SWP ;&pitch MUL2 ;&y+2 ADD2 ;&x SWP2 Screen/<set-pos>
+	[ LIT2 15 -Screen/auto ] DEO
+	[ LIT2 81 -Screen/sprite ] DEOk DEO
+	JMP2r
+
+(
+@|Brush )
+
+@brush/<toggle-tool> ( -- )
+	[ LIT2 00 -&tool ] LDZ EQU
+	( >> )
+
+@brush/<set-tool> ( tool -- )
+	.&tool STZ !composer/<reqdraw>
+
+@brush/<toggle-size> ( -- )
+	.&size LDZk #03 SWP SUB SWP STZ !composer/<reqdraw>
+
+@brush/get-size ( -- size )
+	.&size LDZ .&erase LDZ ?{ JMP2r }
+	#03 MUL JMP2r
+
+@math/half ( v* -- half* )
+	( signed ) #8000 ADD2 #01 SFT2 #4000 SUB2 JMP2r
+
+@math/abs ( v* -- abs* sign* )
+	OVR #80 AND ?{ #0001 JMP2r }
+	#0000 SWP2 SUB2 #ffff JMP2r
+
+@line/<move> ( x* y* -- )
+	,&y STR2
+	,&x STR2
+	JMP2r
+
+@line/<draw> ( x* y* -- )
+	,&y LDR2 SUB2 math/abs ,&sy STR2
+	,&dy STR2
+	,&x LDR2 SUB2 math/abs ,&sx STR2
+	DUP2 ,&dx STR2
+	,&dy LDR2 GTH2k [ JMP SWP2 ] POP2 DUP2 ,&n STR2
+	DUP2 #01 SFT2 DUP2 ,&ex STR2
+	,&ey STR2
+	&>l
+		[ LIT2 &x $2 ] [ LIT2 &y $2 ] canvas/<dab>
+		ORAk ?{ POP2 JMP2r }
+		[ LIT2 &ex $2 ] [ LIT2 &dx $2 ] ADD2 [ LIT2 &n $2 ] LTH2k ?{
+			SUB2 ,&x LDR2 [ LIT2 &sx $2 ] ADD2 ,&x STR2
+			DUP2 }
+		POP2 ,&ex STR2
+		[ LIT2 &ey $2 ] [ LIT2 &dy $2 ] ADD2 ,&n LDR2 LTH2k ?{
+			SUB2 ,&y LDR2 [ LIT2 &sy $2 ] ADD2 ,&y STR2
+			DUP2 }
+		POP2 ,&ey STR2
+		#0001 SUB2 !/>l
+
+(
+@|Window )
+
+@window/<draw> ( -- )
+	#0000 DUP2 Screen/<set-pos>
+	[ LIT2 80 -Screen/pixel ] DEO
+	( | dotted line )
+	;line/dot-icn .Screen/addr DEO2
+	[ LIT2 e2 -Screen/auto ] DEO
+	#0000 ;tools/y-1 Screen/<set-pos>
+	[ LIT2 05 -Screen/sprite ] DEO
+	#0078 ;tools/y-1 Screen/<set-pos>
+	[ LIT2 05 -Screen/sprite ] DEO
+	JMP2r
+
+(
+@|Cursor )
+
+@cursor/<update> ( color -- )
+	mouse/<update-focus>
+	( >> )
+
+@cursor/<update-trap> ( color -- )
+	[ LIT2 15 -Screen/auto ] DEO
+	;fill-icn .Screen/addr DEO2
+	#40 /<draw>
+	;&sprite-icn .Screen/addr DEO2
+	.Mouse/x DEI2 ,&x STR2
+	.Mouse/y DEI2 ,&y STR2
+	( >> )
+
+@cursor/<draw> ( color -- )
+	[ LIT2 &x $2 ] [ LIT2 &y $2 ] Screen/<set-pos>
+	.Screen/sprite DEO
+	JMP2r
+
+(
+@|Input )
+
+@input/<try-push> ( button key -- )
+	SWP #03 AND #00 EQU ?{ POP JMP2r }
+	DUP #20 SUB #5f LTH ?{ POP JMP2r }
+	#00 [ LIT2 &ptr =&buf ] DUP2 ;&cap LTH2 ?{ POP2 POP2 JMP2r }
+	INC2k ,&ptr STR2
+	STA2
+	msg/<build>
+	msg/is-over ?/<pop>
+	!composer/<refresh>
+
+@input/<pop> ( -- )
+	,&ptr LDR2 DUP2 ;&buf GTH2 ?{ POP2 JMP2r }
+	#0001 SUB2 DUP2 ,&ptr STR2
+	STH2
+	#00 STH2r STA !composer/<refresh>
+
+@input/<reset> ( -- )
+	;&buf ,&ptr STR2
+	#00 ;&buf STA
+	JMP2r
+
+@input/<rename> ( -- )
+	;&buf+6 LDAk ?{ POP2 JMP2r }
+	username/<set>
+	/<reset>
+	history/<reqdraw> !composer/<refresh>
+
+(
+@|Username )
+
+@username/<init> ( -- )
+	;&path .File/name DEO2
+	#0001 .File/length DEO2
+	&>s
+		;&c .File/read DEO2
+		.File/success-lb DEI ?{
+			.&buf LDZ ?{ ;dict/guest !/<push-str> }
+			JMP2r }
+		[ LIT &c $1 ] /<push> !/>s
+
+@username/<set> ( str* -- )
+	[ LIT2 -&buf _&ptr ] STR
+	/<push-str>
+	;&path .File/name DEO2
+	;&buf str/len .File/length DEO2
+	;&buf .File/write DEO2
+	( close ) ;&path .File/name DEO2
+	JMP2r
+
+@username/<push-str> ( str* -- )
+	&>w
+		LDAk DUP ?{ POP POP2 JMP2r }
+		/<push>
+		INC2 !/>w
+
+@username/<push> ( c -- )
+	DUP #1f GTH ?{ POP JMP2r }
+	[ LIT2 00 &ptr -&buf ] DUP .&cap LTH ?{ POP2 POP JMP2r }
+	INCk ,&ptr STR
+	STZ2
+	JMP2r
+
+	&path ".nanotalk 00
+
+(
+@|Theme )
+
+@theme/<reset> ( -- )
+	#f0ad #f0ef #f0be
+	( >> )
+
+@theme/<set> ( r* g* b* -- )
+	.System/b DEO2
+	.System/g DEO2
+	.System/r DEO2
+	JMP2r
+
+@theme/<load> ( -- )
+	;&path .File/name DEO2
+	#0002 .File/length DEO2
+	;&r .File/read DEO2
+	;&g .File/read DEO2
+	;&b .File/read DEO2
+	.File/success-lb DEI ?{ !/<reset> }
+	[ LIT2 &r $2 ] [ LIT2 &g $2 ] [ LIT2 &b $2 ] !/<set>
+
+	&path ".theme 00
+
+(
+@|Drawing )
+
+@<draw-times-addr> ( color times addr* auto -- )
+	.Screen/auto DEO
+	,&addr STR2
+	SWP STH
+	[ LITr -Screen/sprite ]
+	&>l
+		[ LIT2 &addr $2 ] .Screen/addr DEO2
+		DEOkr
+		INC DUP ?/>l
+	POP POP2r JMP2r
+
+@rect/<fill> ( x* y* width* height* color -- )
+	,&color STR
+	DUP2 /get-auto .Screen/auto DEO
+	#0007 AND2 ,&odd STR2
+	,&width STR2
+	;fill-icn .Screen/addr DEO2
+	OVR2 OVR2 /<fill-columns>
+	[ LIT2 &odd $2 ] ADD2
+	( >> )
+
+@rect/<fill-columns> ( x* y* -- )
+	Screen/<set-pos>
+	[ LIT2 &width $2 ] [ LIT &color $1 ]
+	( >> )
+
+@rect/<draw-columns> ( width* color -- )
+	STH
+	[ LITr -Screen/sprite ]
+	&>w
+		DUP2 #0008 GTH2 ?{
+			#0008 SUB2 .Screen/x DEI2 ADD2 .Screen/x DEO2
+			DEOr
+			JMP2r }
+		DEOkr
+		#0008 SUB2 !/>w
+
+@rect/get-auto ( height* -- auto )
+	#10 SFT2 NIP #f0 AND #0f SUB JMP2r
+
+@font/<draw-str> ( str* color -- )
+	,&color STR
+	&>w
+		LDAk DUP ?{ POP POP2 JMP2r }
+		[ LIT &color $1 ] /<draw>
+		INC2 !/>w
+
+@font/<draw> ( c color -- )
+	STH
+	[ LIT2 15 -Screen/auto ] DEO
+	DUP /get-glyph .Screen/addr DEO2
+	/get-width .Screen/x DEI2 ADD2 [ LITr -Screen/sprite ] DEOkr
+	DEOr
+	.Screen/x DEO2
+	JMP2r
+
+@font/get-glyph ( c -- addr* )
+	DUP #20 SUB #5f LTH ?{ POP ;check-icn JMP2r }
+	#20 SUB #00 SWP #50 SFT2 ;&glyphs ADD2 JMP2r
+
+@font/get-width ( c -- width* )
+	DUP #7f LTH ?{ POP #0008 JMP2r }
+	#00 SWP ;&widths ADD2 LDA #00 SWP JMP2r
+
+@font/get-str-width ( str* -- width* )
+	[ LIT2r 0000 ]
+	&>ww
+		LDAk DUP ?{ POP POP2 STH2r JMP2r }
+		/get-width STH2
+		ADD2r INC2 !/>ww
+
+(
+@|Standard )
+
+@manifest/scan ( but key -- fn* )
+	ORAk ?{ POP2 #ffff JMP2r }
+	,&bk STR2
+	;&dat
+	&>cat
+		DUP2 LDAk #00 SWP INC ADD2 SWP2 #0003 ADD2
+		&>opt
+			LDA2k [ LIT2 &bk $2 ] NEQ2 ?{
+				NIP2 INC2 INC2 LDA2 JMP2r }
+			#0006 ADD2 GTH2k ?/>opt
+		POP2 INC2 LDAk ?/>cat
+	POP2 #ffff JMP2r
+
+@str/<print> ( str* -- )
+	&>w
+		LDAk DUP ?{ POP POP2 JMP2r }
+		.Console/write DEO
+		INC2 !/>w
+
+@str/len ( str* -- length* )
+	DUP2
+	&>wl
+		LDAk ?{ SWP2 SUB2 JMP2r }
+		INC2 !/>wl
+
+@str/dec ( str* -- next* value* )
+	[ LIT2r 0000 ]
+	&>wd
+		LDAk LIT "0 SUB DUP #0a LTH ?{ POP STH2r JMP2r }
+		[ LIT2r 000a ] MUL2r [ LITr 00 ] STH
+		ADD2r INC2 !/>wd
+
+@str/cmp ( a* b* -- bool )
+	STH2
+	&>wc
+		LDAk LDAkr STHr EQU ?{ POP2 POP2r #00 JMP2r }
+		LDAk ?{ POP2 POP2r #01 JMP2r }
+		INC2 INC2r !/>wc
+
+@str/is-prefix ( str* prefix* -- bool )
+	STH2
+	&>wp
+		LDAkr STHr ?{ POP2 POP2r #01 JMP2r }
+		LDAk LDAkr STHr EQU ?{ POP2 POP2r #00 JMP2r }
+		INC2 INC2r !/>wp
+
+@dict/connect "nc 20 "localhost 20 "44322 00
+	&send "SEND 20 00
+	&poll "POLL 20 00
+	&skip "SKIP 20 00
+	&last "LAST 20 "64 0a 00
+	&bye "QUIT 0a 00
+	&name "/name 20 00
+	&quit "/quit 00
+	&spacer ": 20 00
+	&open "\( 00
+	&more "... 00
+	&guest "guest 00
+	&nanotalk "Nanotalk 00
+	&send-msg "Send 00
+	&erase "Erase 00
+	&clear "Clear 00
+	&exit "Exit 00
+	&history "History 00
+	&older "Older 00
+	&newer "Newer 00
+	&latest "Latest 00
+	&brush "Brush 00
+	&eraser "Eraser 00
+	&size "Size 00
+
+
+
+( @|Assets )
+
+@fill-icn [ ffff ffff ffff ffff ffff ffff ffff ffff ]
+
+@cursor/sprite-icn [ 80c0 e0f0 f8fc feff f8d8 8c0c 0606 0000 ]
+
+@fade-icn [8
+	aa55 aa55 aa55 aa55 8800 2200 8800 2200 ]
+
+@check-icn [8
+	aa55 aa55 aa55 aa55 aa55 aa55 aa55 aa55
+	0000 0000 0000 0000 0000 0000 0000 0000 ]
+
+@line/hor-icn [ ff00 0000 0000 0000 ]
+
+@line/ver-icn [ 8080 8080 8080 8080 ]
+
+@line/dot-icn [ 5500 0000 0000 0000 ]
+
+@composer/caret-icn [ 8080 8080 8080 8080 8080 8080 8080 0000 ]
+
+@card/edge-icn [8
+	4040 4040 4040 4040 4040 4040 4040 4040
+	8000 0000 0000 0000 ]
+
+@appicon [8
+	0000 1f3f 3f3f 3f3f 0000 001f 1f1f 1f1f
+	0000 ffff ffff ffff 0000 00ff ffff ffff
+	0000 f8fc fcfc fcfc 0000 00f8 f8f8 f8f8
+	3f3f 3f3f 3f3f 3f1f 1f1f 1f1f 1f1f 1f00
+	ffff ffff ffff ffff bdff bdc3 ffff ff00
+	fcfc fcfc fcfc fcf8 f8f8 f8f8 f8f8 f8c0
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0101 0100 0000 0000 0000 0000 0000 0000
+	c0c0 8000 0000 0000 8080 0000 0000 0000 ]
+
+@tool-icns [8
+	0000 0000 0001 0204 0000 0000 0000 0000
+	0811 322c 3800 0000 0000 0000 0000 0000
+	0010 2854 8810 2040 0000 0000 0000 0000
+	8000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0001 0204 0000 0000 0000 0103
+	0811 322c 3800 0000 070e 0c10 0000 0000
+	0010 2854 8810 2040 0000 1028 70e0 c080
+	8000 0000 0000 0000 0000 0000 0000 0000
+	0000 0001 0204 0810 0000 0000 0000 0000
+	2824 1208 0502 0000 0000 0000 0000 0000
+	0040 a010 0804 0408 0000 0000 0000 0000
+	1020 4080 0000 0000 0000 0000 0000 0000
+	0000 0001 0204 0810 0000 0000 0103 070f
+	2824 1208 0502 0000 171b 0d07 0200 0000
+	0040 a010 0804 0408 0000 40e0 f0f8 f8f0
+	1020 4080 0000 0000 e0c0 8000 0000 0000
+	0000 0000 0307 0f0f 0000 0000 0000 0000
+	0f0f 0703 0000 0000 0000 0000 0000 0000
+	0000 0000 c0e0 f0f0 0000 0000 0000 0000
+	f0f0 e0c0 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 0103 0000 0000 0000 0000
+	0301 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 80c0 0000 0000 0000 0000
+	c080 0000 0000 0000 0000 0000 0000 0000
+	0000 0101 0904 0038 0000 0000 0000 0000
+	0004 0901 0100 0000 0000 0000 0000 0000
+	0000 0000 2040 0038 0000 0000 0000 0000
+	0040 2000 0000 0000 0000 0000 0000 0000 ]
+
+@scrollbar/arrow-icn [8
+	4040 4040 4040 4041 0000 0000 0000 c0e0
+	4340 4040 4040 407f f000 0000 0000 00ff ]
+
+@scrollbar/bg-icn [8
+	556a 556a 556a 556a 55aa 55aa 55aa 55aa ]
+
+@scrollbar/drag-chr [8
+	7f7f 7f7f 7f7f 7f7f 003f 3f3f 3c3f 3c3f
+	ffff ffff ffff ffff 00ff ffff 0fff 0fff
+	7f7f 7f7f 7f7f 7f00 3c3f 3c3f 3f3f 0000
+	ffff ffff ffff ff00 0fff 0fff ffff 0000 ]
+
+@font/widths [8
+	0000 0000 0000 0000 0010 0000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0405 0509 0709 0903 0505 0807 0407 0307
+	0808 0808 0808 0808 0808 0304 0607 0608
+	0a09 0908 0807 0708 0806 0708 070b 0a08
+	0808 0808 0809 090b 0707 0706 0706 0408
+	0108 0807 0707 0607 0704 0606 040b 0707
+	0807 0607 0608 070a 0707 0705 0405 0801
+	0908 0807 0908 0908 0808 0808 0807 0707
+	0707 0505 0505 0707 0707 0707 0808 0808 ]
+	&glyphs [8
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1010 1010 2020 2000 2000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0050 5050 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0001 0a3f 147e 2420 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0008 3854 5030 1028 24a4 7820 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 3e51 9264 0816 2949 8600 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0018 2424 2830 508a 848a 7100 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0040 4040 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0008 1020 2040 4040 4040 2020 1000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0020 1008 0808 0808 0810 1020 4000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 4428 fe28 4402 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 1010 7c10 1000 0000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 2020 4000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 7e00 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 4000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0004 0408 0810 1020 2040 4000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0018 2442 4282 8282 8244 3800 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0808 0808 0808 1010 1000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 3c42 0204 1820 4080 fc00 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1c22 0418 0402 8284 7800 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 2022 4244 84fe 0408 0808 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 3e40 8070 0804 0484 7800 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0010 2040 409c a2c2 8244 3800 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 7e82 0404 0808 1010 1000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0018 2444 4830 4884 8484 7800 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 7884 8282 423e 0404 0810 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0020 0000 0000 4000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0010 1000 0000 2020 4000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0408 1020 2010 0800 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 7c00 7c00 0000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 4020 1008 0810 2000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 3c42 0204 0810 2000 2000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 001f 204e 5253 4c21 1e00 0000 0000
+	0000 0000 8080 8000 0000 0000 0000 0000
+	0001 0305 0912 1227 fa42 8280 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0e11 1122 2621 4141 829c 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1c22 4480 8080 8044 3800 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0010 7824 2242 4242 8284 f800 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1c20 4040 7880 8080 7800 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1c20 4040 7880 8080 8000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0c30 4080 8c92 8244 3800 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 2222 2242 7c44 8488 8800 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0808 1010 1010 2020 2000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0e34 0404 0448 8888 7000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1126 2830 2050 4844 4200 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1010 2020 2040 4040 3c00 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0008 1818 292a 4a4c 4881 8100 0000 0000
+	0000 40c0 4040 4080 8000 0000 0000 0000
+	0000 1010 2829 2945 4542 4200 0000 0000
+	0000 8080 8000 0000 0000 0000 0000 0000
+	0000 3844 8282 8284 8448 3000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1c22 4242 8498 8080 8000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1824 4242 8284 9448 3400 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 3844 8488 f0a0 9088 8402 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1c22 2018 0442 8284 7800 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0004 7e08 0810 1010 2020 2000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 2121 4142 8282 8244 3800 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 4142 4244 2428 2810 1000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 8080 8888 4955 5522 2200 0000 0000
+	0000 4040 8080 0000 0000 0000 0000 0000
+	0004 4428 2810 1028 4844 8400 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 8444 2828 1010 1020 2000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 3cc4 0810 1020 408c f000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0018 2020 2020 4040 4040 4030 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0020 2020 1010 1010 0808 0808 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0018 0404 0408 0808 1010 1060 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 2050 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 ff00 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 1e22 4284 848c 7400 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0020 2040 5864 4242 8284 b800 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 3844 8880 8088 7000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0002 0204 043c 4484 8888 7000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 3844 84f8 8088 7000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	000c 1020 2078 2020 4040 4000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 1824 4444 8c94 6808 9060 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0020 4040 98a4 c4c4 8888 9000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1000 2020 2020 4040 4000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0400 0404 0408 0808 1010 9060 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 2020 4048 5060 a090 8800 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 2020 2040 4040 8080 8000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 5867 4444 8888 8800 0000 0000
+	0000 0000 0080 4040 4080 8000 0000 0000
+	0000 0000 5864 4484 8488 8800 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 1824 4484 8488 7000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 2834 2222 2244 5840 8080 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 344c 4484 8c94 6808 1010 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 5c60 4040 8080 8000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 1824 4038 0488 7000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 1010 f820 2020 4040 4000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 2242 4484 8c94 6400 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0002 8484 8848 5020 2000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0091 91aa aa44 4400 0000 0000
+	0000 0000 8000 0000 0000 0000 0000 0000
+	0000 0000 4448 2810 2848 4480 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 8484 8850 5020 2040 4080 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 7c88 1020 4084 f800 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	1820 2040 4040 8040 4040 4040 3000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	1010 1010 2020 2020 2020 4040 4000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	2010 1010 1008 1010 1010 2020 4000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	0000 3946 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000 ]
+
+(
+@|Buffers )
+
+@src/connect "nc 20 &buf $40 &cap $2
+
+@net/line $200 &last $200
+
+@input/buf $6 &buf+6 $7a &cap $2
+
+@msg/buf $&cap &end $20d
+
+@canvas/buf $2a0 &bufend
+
+@canvas/bak $2a0
+
+@ink/buf $2a0 &bufend
+
+@ink/tiles $400
+
+@history/buf $8000
+

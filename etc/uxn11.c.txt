@@ -1364,8 +1364,10 @@ emu_run(void)
 			}
 		}
 		if(dev[0x0f]) break;
-		if(child_exit_signal && handle_child_exit())
+		if(child_exit_signal && handle_child_exit()) {
 			console_input('\0', CHILD_END);
+			continue;
+		}
 		if(fds[1].revents & POLLIN) {
 			read(emu_timer, expirations, sizeof expirations);
 			screen_update();
@@ -1396,7 +1398,7 @@ main(int argc, char **argv)
 {
 	int i = 1;
 	if(argc == 2 && argv[1][0] == '-' && argv[1][1] == 'v')
-		return !fprintf(stdout, "%s - Varvara Emulator(78K), 21 Dec 2026.\n", argv[0]);
+		return !fprintf(stdout, "%s - Varvara Emulator(78K), 22 Dec 2026.\n", argv[0]);
 	else if(argc == 1)
 		return !fprintf(stdout, "usage: %s [-v] file.rom [args..]\n", argv[0]);
 	else if(!system_boot(argv[i++], argc > 2))
