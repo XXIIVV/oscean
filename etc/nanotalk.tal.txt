@@ -36,12 +36,12 @@
 |0012 @tools/pitch
 |00f0 @scrollbar/x
 |0010 @scrollbar/top
-|0116 @scrollbar/bottom
-|011e @scrollbar/bottom+8
+|0118 @scrollbar/bottom
+|0120 @scrollbar/bottom+8
 |0126 @scrollbar/y2
 |012e @scrollbar/y2+8
-|0106 @scrollbar/travel
-|0083 @scrollbar/travel-half
+|0109 @scrollbar/travel
+|0084 @scrollbar/travel-half
 |01f3 @msg/cap
 |0040 @history/cap
 |0200 @history/stride
@@ -573,7 +573,14 @@
 		DUP #80 LTH ?{ POP POP2 !scrollbar/<draw> }
 		STHk /get-height INC2 SUB2 DUP2 STHkr /<draw-card>
 		OVR #80 AND ?{ STHr #01 SUB !/>l }
-	POP2 POPr !scrollbar/<draw>
+	POP2 POPr scrollbar/<draw>
+	( | draw fade )
+	[ LIT2 e2 -Screen/auto ] DEO
+	#0000 #0000 Screen/<set-pos>
+	;fade-icn .Screen/addr DEO2
+	[ LIT2 00 -Screen/sprite ] DEOk #0078 #0000 Screen/<set-pos>
+	DEO
+	JMP2r
 
 @history/<draw-card> ( y* id -- )
 	STHk /get-height card/<set-box>
@@ -727,14 +734,11 @@
 	DUP font/get-width /is-within ?{
 		DUP #20 NEQ ?{ POP JMP2r }
 		/<feed> }
-	.Screen/y DEI2 /get-y SUB2 /get-height LTH2 ?{ POP !/<draw-more> }
-	#05 !font/<draw>
-
-@card/<draw-more> ( -- )
-	[ LIT2 01 _&full ] STR
+	.Screen/y DEI2 /get-y SUB2 /get-height LTH2 ?font/<draw>
+	POP [ LIT2 01 _&full ] STR
 	/get-y /get-height ADD2 ;&line SUB2 STH2k ;&more STH2r #0010 DUP2 #00 rect/<fill>
 	;&more+2 SWP2 Screen/<set-pos>
-	;dict/more #05 !font/<draw-str>
+	;dict/more !font/<draw-str>
 
 @card/<draw-box> ( -- )
 	/<draw-sides>
@@ -793,7 +797,7 @@
 	;&edge-icn .Screen/addr DEO2
 	[ LIT2 05 -Screen/sprite ] DEO
 	/<set-pen>
-	#05 font/<draw-str>
+	font/<draw-str>
 	.Screen/x DEI2k #0008 ADD2 ROT DEO2
 	JMP2r
 
@@ -1109,18 +1113,16 @@
 @rect/get-auto ( height* -- auto )
 	#10 SFT2 NIP #f0 AND #0f SUB JMP2r
 
-@font/<draw-str> ( str* color -- )
-	,&color STR
+@font/<draw-str> ( str*  -- )
 	&>w
 		LDAk DUP ?{ POP POP2 JMP2r }
-		[ LIT &color $1 ] /<draw>
+		/<draw>
 		INC2 !/>w
 
-@font/<draw> ( c color -- )
-	STH
+@font/<draw> ( c -- )
 	[ LIT2 15 -Screen/auto ] DEO
 	DUP /get-glyph .Screen/addr DEO2
-	/get-width .Screen/x DEI2 ADD2 [ LITr -Screen/sprite ] DEOkr
+	/get-width .Screen/x DEI2 ADD2 [ LIT2r &color 05 -Screen/sprite ] DEOkr
 	DEOr
 	.Screen/x DEO2
 	JMP2r
@@ -1218,16 +1220,7 @@
 
 ( @|Assets )
 
-@fill-icn [ ffff ffff ffff ffff ffff ffff ffff ffff ]
-
-@cursor/sprite-icn [ 80c0 e0f0 f8fc feff f8d8 8c0c 0606 0000 ]
-
-@fade-icn [8
-	aa55 aa55 aa55 aa55 8800 2200 8800 2200 ]
-
-@check-icn [8
-	aa55 aa55 aa55 aa55 aa55 aa55 aa55 aa55
-	0000 0000 0000 0000 0000 0000 0000 0000 ]
+@fade-icn [ ff55 aa00 1100 4400 ]
 
 @line/hor-icn [ ff00 0000 0000 0000 ]
 
@@ -1235,7 +1228,15 @@
 
 @line/dot-icn [ 5500 0000 0000 0000 ]
 
+@fill-icn [ ffff ffff ffff ffff ffff ffff ffff ffff ]
+
 @composer/caret-icn [ 8080 8080 8080 8080 8080 8080 8080 0000 ]
+
+@cursor/sprite-icn [ 80c0 e0f0 f8fc feff f8d8 8c0c 0606 0000 ]
+
+@check-icn [8
+	aa55 aa55 aa55 aa55 aa55 aa55 aa55 aa55
+	0000 0000 0000 0000 0000 0000 0000 0000 ]
 
 @card/edge-icn [8
 	4040 4040 4040 4040 4040 4040 4040 4040
