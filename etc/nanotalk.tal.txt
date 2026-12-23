@@ -196,7 +196,7 @@
 	[ LIT2 00 -&busy ] LDZ EQU ?{ JMP2r }
 	.&sending LDZ ?/<send>
 	.&stale LDZ ?/<fetch>
-	[ LIT &timer $1 ] INC #3f AND DUP ,&timer STR
+	[ LIT2 3f &timer $1 ] INC AND DUP ,&timer STR
 	#00 EQU ?/<poll>
 	JMP2r
 
@@ -318,8 +318,8 @@
 	BRK
 
 @canvas/get-point ( -- x* y* )
-	.Mouse/x DEI2 ;card/x+1 SUB2 math/half
-	( ) .Mouse/y DEI2 ;composer/y+1 SUB2 !math/half
+	.Mouse/x DEI2 ;card/x+1 SUB2 s16/half
+	( ) .Mouse/y DEI2 ;composer/y+1 SUB2 !s16/half
 
 @canvas/<stroke> ( -- )
 	/<save>
@@ -348,8 +348,8 @@
 	DUP2 ;&height LTH2 ?{ POP2 POP2 JMP2r }
 	OVR2 ;&width LTH2 ?{ POP2 POP2 JMP2r }
 	#0006 DIV2k STH2k MUL2 SUB2 NIP #40 SFT #01 SWP SFT ,&mask STR
-	STH2r ;&width MUL2 ADD2 ;&buf ADD2 STH2k LDA [ LIT &mask $1 ]
-	( ) .brush/erase LDZ ?{ ORA STH2r STA
+	STH2r ;&width MUL2 ADD2 ;&buf ADD2 STH2k LDA
+	( ) [ LIT2 &mask $1 -brush/erase ] LDZ ?{ ORA STH2r STA
 		JMP2r }
 	#ff EOR AND STH2r STA
 	JMP2r
@@ -393,7 +393,7 @@
 	&>w
 		DUP ?{
 			POP [ LIT2 00 _&dash ] STR
-			#00 [ LIT &gap $1 ] /<push-repeat>
+			[ LIT2 00 &gap $1 ] /<push-repeat>
 			[ LIT2 00 _&gap ] STR !/<push-repeat> }
 		LIT "- msg/<push>
 		#01 SUB !/>w
@@ -745,7 +745,7 @@
 	JMP2r
 
 @card/<draw-char> ( c -- )
-	[ LIT &full $1 ] #00 EQU ?{ POP JMP2r }
+	[ LIT2 00 &full $1 ] EQU ?{ POP JMP2r }
 	DUP #c0 AND #80 NEQ ?{ POP JMP2r }
 	DUP font/get-width /is-within ?{
 		DUP #20 NEQ ?{ POP JMP2r }
@@ -792,9 +792,9 @@
 
 @card/<draw-pair> ( y* -- )
 	;&x OVR2 Screen/<set-pos>
-	[ LIT2 05 -Screen/sprite ] DEO
+	[ LIT2r 05 -Screen/sprite ] DEOkr
 	;&x2 SWP2 Screen/<set-pos>
-	[ LIT2 05 -Screen/sprite ] DEO
+	DEOr
 	JMP2r
 
 @card/<draw-tab> ( name* -- )
@@ -926,10 +926,10 @@
 	.&size LDZ .&erase LDZ ?{ JMP2r }
 	#03 MUL JMP2r
 
-@math/half ( v* -- half* )
+@s16/half ( v* -- half* )
 	( signed ) #8000 ADD2 #01 SFT2 #4000 SUB2 JMP2r
 
-@math/abs ( v* -- abs* sign* )
+@s16/abs ( v* -- abs* sign* )
 	OVR #80 AND ?{ #0001 JMP2r }
 	#0000 SWP2 SUB2 #ffff JMP2r
 
@@ -939,9 +939,9 @@
 	JMP2r
 
 @line/<draw> ( x* y* -- )
-	,&y LDR2 SUB2 math/abs ,&sy STR2
+	,&y LDR2 SUB2 s16/abs ,&sy STR2
 	,&dy STR2
-	,&x LDR2 SUB2 math/abs ,&sx STR2
+	,&x LDR2 SUB2 s16/abs ,&sx STR2
 	DUP2 ,&dx STR2
 	,&dy LDR2 GTH2k [ JMP SWP2 ] POP2 DUP2 ,&n STR2
 	DUP2 #01 SFT2 DUP2 ,&ex STR2
@@ -969,9 +969,8 @@
 	;line/dot-icn .Screen/addr DEO2
 	[ LIT2 e2 -Screen/auto ] DEO
 	#0000 ;tools/y-1 Screen/<set-pos>
-	[ LIT2 05 -Screen/sprite ] DEO
-	#0078 ;tools/y-1 Screen/<set-pos>
-	[ LIT2 05 -Screen/sprite ] DEO
+	[ LIT2 05 -Screen/sprite ] DEOk #0078 ;tools/y-1 Screen/<set-pos>
+	DEO
 	JMP2r
 
 (
