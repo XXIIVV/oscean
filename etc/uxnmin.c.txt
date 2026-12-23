@@ -5,7 +5,7 @@ typedef unsigned char Uint8;
 typedef unsigned short Uint16;
 
 static unsigned int console_vector;
-static Uint8 ram[0x10000], dev[0x100], ptr[2], stk[2][0x100];
+static Uint8 ram[0x10000], dev[0x100];
 
 static Uint8
 emu_dei(Uint8 port)
@@ -48,7 +48,8 @@ emu_deo(Uint8 port, Uint8 value)
 static unsigned int
 uxn_eval(Uint16 pc)
 {
-	Uint16 a, b, c, x[2], y[2], z[2];
+	static Uint8 ptr[2], stk[2][0x100];
+	static Uint16 a, b, c, x[2], y[2], z[2];
 	for(;;)
 	switch(ram[pc++]) {
 	/* BRK */ case 0x00: return 1;
@@ -76,8 +77,8 @@ uxn_eval(Uint16 pc)
 	/* STH */ OPC(0x0f,got(x),put(x,!r))
 	/* LDZ */ OPC(0x10,pox(a,0),pek(a, x, 0xff))
 	/* STZ */ OPC(0x11,pox(a,0) got(y),pok(a, y, 0xff))
-	/* LDR */ OPC(0x12,pox(a,0),pek(pc + (Sint8)a, x, 0xffff))
-	/* STR */ OPC(0x13,pox(a,0) got(y),pok(pc + (Sint8)a, y, 0xffff))
+	/* LDR */ OPC(0x12,pox(a,0),pek((Uint16)(pc + (Sint8)a), x, 0xffff))
+	/* STR */ OPC(0x13,pox(a,0) got(y),pok((Uint16)(pc + (Sint8)a), y, 0xffff))
 	/* LDA */ OPC(0x14,pox(a,1),pek(a, x, 0xffff))
 	/* STA */ OPC(0x15,pox(a,1) got(y),pok(a, y, 0xffff))
 	/* DEI */ OPC(0x16,pox(a,0),x[0] = emu_dei(a); if(d) x[1] = dev[(a + 1) & 0xff]; put(x,r))
@@ -97,7 +98,7 @@ static void
 console_input(int c, unsigned int type)
 {
 	dev[0x12] = c, dev[0x17] = type;
-	if(console_vector)
+	if(console_vector && !dev[0x0f])
 		uxn_eval(console_vector);
 }
 

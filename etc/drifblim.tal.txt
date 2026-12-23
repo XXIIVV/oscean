@@ -242,6 +242,8 @@
 		( ! ) ;dict/open ;dict/Comment info/<error-token> }
 	,&+mode LDR2 ;macros/assemble NEQ2 ?{
 		( ! ) ;dict/open ;dict/Macro info/<error-token> }
+	,&+mode LDR2 ;macros/walk NEQ2 ?{
+		( ! ) ;dict/open ;dict/Macro info/<error-token> }
 	error/get ?{
 		refs/<resolve-all>
 		error/get ?{ syms/<print-unused>
@@ -614,10 +616,14 @@
 	NIP2 JMP2r
 
 @syms/find-addr ( name* -- <addr>* )
-	str/is-hex ?str/hex
+	str/is-hex ?/hex
 	name/unpack /find-name /is-defined ?{
 		( ! ) ;dict/invalid info/<error-token-sym> }
 	.SymType/used /set-flag LDA2 NIP2 JMP2r
+
+	&hex ( name* -- <addr>* )
+	str/len #05 LTH ?str/hex
+	( ! ) ;dict/invalid ;dict/Number !info/<error-token>
 
 @syms/<print-unused> ( -- )
 	;&ptr LDA2 ;&mem

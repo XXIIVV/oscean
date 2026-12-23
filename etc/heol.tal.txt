@@ -6,8 +6,8 @@
 |8000 @types/cons
 |c000 @types/clos
 |4109 @prefab/nil
-|410c @prefab/tru
-|410f @prefab/unquote
+|410e @prefab/tru
+|4111 @prefab/unquote
 
 |000
 
@@ -20,18 +20,17 @@
 @on-reset ( -> )
 	;meta #06 DEO2 !prim/<boot>
 
-@sym/mem "() 00 "#t 00 "unquote 00 &mempre
+@sym/mem =prefab/nil =prefab/nil 00 "#t 00 "unquote 00 &mempre
 |3ffe @cons/mem
 |4000
 
 (
-@|Pad ) @meta 00 "HEOL! 0a
+@|Utils )
+
+@meta 00 "HEOL! 0a
 	( details ) "A 20 "Lisp 20 "interpreter 0a
 	( author ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( date ) "29 20 "Nov 20 "2026 $2
-
-(
-@|Box )
+	( date ) "23 20 "Dec 20 "2026 00 00
 
 %tag ( box* -- tag* ) {
 	#c000 AND2 }
@@ -63,6 +62,7 @@
 	( car ) [ LIT2r 0002 ] SUB2r STH2kr STA2
 	( cdr ) [ LIT2r 0002 ] SUB2r STH2kr STA2
 	( update ptr ) DUP2r [ LITr _&ptr ] STR2r
+	( guard ) STH2kr sym/get-ptr #0040 ADD2 GTH2 ?{ STH2r !prim/<memfull> }
 	STH2r ;types/cons ORA2 JMP2r
 
 (
@@ -141,7 +141,7 @@
 @seeing ( c -- t )
 	DUP #20 NEQ ?{
 		( a ) INC ,get/see LDR GTH
-		( b ) LIT2 00 _get/see ] LDR NEQ AND JMP2r }
+		( b ) [ LIT2 00 _get/see ] LDR NEQ AND JMP2r }
 	,get/see LDR EQU JMP2r
 
 @walk ( -- )
@@ -189,12 +189,17 @@
 @|Core )
 
 @assoc ( env* box* -- res* )
+	STH2k /find ORAk ?{
+		POP2 .env LDZ2 STH2kr /find ORAk ?{
+			POP2 POP2r .err LDZ2 JMP2r } }
+	POP2r car cdr JMP2r
+
+@assoc/find ( env* box* -- cell* )
 	STH2
 	&>w
-		DUP2 tag ;types/cons EQU2 ?{
-			POP2 POP2r .err LDZ2 JMP2r }
+		DUP2 tag ;types/cons EQU2 ?{ POP2 POP2r #0000 JMP2r }
 		DUP2 car car STH2kr EQU2 ?{ cdr !/>w }
-	POP2r car cdr JMP2r
+	POP2r JMP2r
 
 @bind ( env* t* v* -- res* )
 	DUP2 not ?{
@@ -243,8 +248,8 @@
 	POP2 POP2 ;prefab/nil JMP2r
 
 	&cons ( env* t* -- res* )
-	OVR2 OVR2 car eval STH2
-	cdr evlis STH2r !cons
+	OVR2 OVR2 car eval
+	( res* env* t* ) SWP2 ROT2 SWP2 cdr evlis SWP2 !cons
 
 @bool ( t -- cell* )
 	?{ ;prefab/nil JMP2r }
@@ -253,7 +258,7 @@
 (
 @|Primitives )
 
-@prim/<boot> ( -- )
+@prim/<boot> ( -> )
 	;dict/err atom .err STZ2
 	;prefab/nil DUP2k pair .env STZ2
 	;&lutend ;&lut [ LIT2r 0000 ]
@@ -261,11 +266,17 @@
 		LDA2k atom .env LDZ2 ;prefab/nil STH2kr cons ord ;types/clos ORA2 ROT2 pair .env STZ2
 		INC2r #0004 ADD2 GTH2k ?/>l
 	POP2 POP2 POP2r
-	( | listen )
-	&>w
-		.env LDZ2 read eval <print>
-		#0a <emit>
-		.env LDZ2 ord ;cons/ptr STA2 !/>w
+	( >> )
+
+@prim/<listen> ( -> )
+	.env LDZ2 DUP2 ord ;cons/ptr STA2
+	read eval <print>
+	#0a <emit> !/<listen>
+
+@prim/<memfull> ( -> )
+	#19 ;<emit>/port STA
+	;dict/memfull str/<print>
+	#0a <emit> !/<listen>
 
 @f-cons ( env* t* -- res* )
 	evlis DUP2 cdr car SWP2 car !cons
@@ -386,21 +397,25 @@
 	POP2 ;prefab/nil JMP2r
 
 @f-dotimes ( env* t* -- res* )
-	( env* . t* env* ) OVR2 OVR2 [ STH2 STH2 ]
-	( to* from* ) car cdr car eval #0000
+	OVR2 OVR2 car cdr car eval #0000
 	&>l
-		( env* count* . env* t* ) STH2kr OVR2 SWP2r
-		( env* count* t/name* ) STH2kr car car
-		( count*.t/name* ) pair
-		( count*.t/name* t* ) STH2kr cdr car eval POP2
-		( . t* env* ) SWP2r
-		( next ) INC2 GTH2k ?/>l
+		( env* t* to* i* ) SWP2k s16/lth #00 EQU ?{
+			STH2k SWP2 STH2
+			/<step>
+			STH2r INC2r STH2r !/>l }
+	POP2 POP2 car cdr cdr car !eval
+
+	&<step> ( env* t* i* -- env* t* )
+	( mark ) [ LITr -env ] LDZ2r [ LIT2r =cons/ptr ] LDA2r
+	( bind ) STH2
+	OVR2 OVR2 STH2r SWP2 car car pair OVR2 cdr
+	&>b
+		DUP2 not ?{
+			OVR2 OVR2 car eval POP2 cdr !/>b }
 	POP2 POP2
-	( | return 3rd-opt )
-	POP2r STH2r car cdr cdr
-	( | check for nil )
-	DUP2 ;prefab/nil NEQ2 ?{ JMP2r }
-	car JMP2r
+	( free ) STH2r .env LDZ2 STH2r EQU2 ?{ POP2 JMP2r }
+	;cons/ptr STA2
+	JMP2r
 
 @f-deo ( env* t* -- res* )
 	evlis DUP2 car STH
@@ -439,6 +454,9 @@
 			INC2 GTH2k ?/>l
 		POP2 POP2 POP2r #ffff JMP2r }
 	NIP2 POP2r JMP2r
+
+@sym/get-ptr ( -- ptr* )
+	,&+ptr LDR2 JMP2r
 
 @sym/<push-str> ( str* -- )
 	&>w
@@ -489,6 +507,7 @@
 @<print> ( box* -- )
 	DUP2 tag
 	( | Handlers )
+	OVR2 not-nil ?{ POP2 POP2 ;dict/nil !str/<print> }
 	DUP2 ;types/atom NEQ2 ?{ POP2 ord !str/<print> }
 	DUP2 ;types/cons NEQ2 ?{ POP2 !<print-list> }
 	DUP2 ;types/clos NEQ2 ?{ POP2 ord !dec/<print> }
@@ -514,7 +533,9 @@
 @str/<print> ( str* -- )
 	&>wp
 		LDAk DUP ?{ POP POP2 JMP2r }
-		DUP [ LIT "\ ] NEQ ?{ POP INC2 LDAk chr/escape }
+		DUP [ LIT "\ ] NEQ ?{
+			POP INC2 LDAk ?{ POP2 JMP2r }
+			LDAk chr/escape }
 		<emit>
 		INC2 !/>wp
 
@@ -561,7 +582,7 @@
 	#0000 SWP2 SUB2 JMP2r
 
 @s16/normalize ( s16* -- s16* mask )
-	OVR #20 AND ?{ #00 JMP2r }
+	#3fff AND2 OVR #20 AND ?{ #00 JMP2r }
 	#0000 SWP2 SUB2 #3fff AND2 #20 JMP2r
 
 %dec/is-pos ( short* -- short* t ) {
@@ -570,7 +591,7 @@
 @dec/<print> ( short* -- )
 	/is-pos ?{
 		[ LIT "- ] <emit>
-		#2000 SWP2 SUB2 }
+		#4000 SWP2 SUB2 }
 	[ LIT2r ff00 ]
 	&>read
 		#000a DIV2k STH2k MUL2 SUB2 STH2r INCr ORAk ?/>read
@@ -581,6 +602,8 @@
 	POP2r JMP2r
 
 @dict/err "ERR 00
+	&nil "() 00
+	&memfull "Memory 20 "full 00
 	&pair 20 ". 20 00
 	&lambda "lambda 00
 	&define "define 00
