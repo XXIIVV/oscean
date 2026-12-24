@@ -88,7 +88,7 @@ function Emu (embed)
 
 	this.start = (rom) => {
 		this.console.start()
-		this.screen.set_zoom(default_zoom ? default_zoom : 1)
+		this.screen.start()
 		this.uxn.load(rom).eval(0x0100);
 		share.setROM(rom);
 		save.setROM(rom);
@@ -219,9 +219,8 @@ async function b64encode(bs) {
 }
 
 function b64decode(s) {
-	if (s.length % 4 != 0) {
+	if (s.length % 4 != 0) 
 		s += ('===').slice(0, 4 - (s.length % 4));
-	}
 	return new Uint8Array([...atob(s.replace(/_/g, '/').replace(/-/g, '+'))].map(c=>c.charCodeAt()));
 }
 
@@ -303,9 +302,8 @@ function encodeUlz(src) {
 				//	CPY2
 				dst.push((bmctl >> 8) | 0xc0);
 				dst.push(bmctl & 0xff);
-			} else {
+			} else
 				dst.push(bmctl | 0x80);
-			}
 			dst.push(sp - bmp - 1);
 			sp += bmlen;
 			litp = -1;

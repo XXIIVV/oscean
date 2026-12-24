@@ -8,10 +8,10 @@ function Screen(emu)
 	function twos(v) { if(v & 0x8000) return v - 0x10000; return v; }
 
 	const blending = [
-		[0, 0, 0, 0, 1, 0, 1, 1, 2, 2, 0, 2, 3, 3, 3, 0],
-		[0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3],
-		[1, 2, 3, 1, 1, 2, 3, 1, 1, 2, 3, 1, 1, 2, 3, 1],
-		[2, 3, 1, 2, 2, 3, 1, 2, 2, 3, 1, 2, 2, 3, 1, 2]];
+    0,0,0,0,1,0,1,1,2,2,0,2,3,3,3,0,
+    0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3,
+    1,2,3,1,1,2,3,1,1,2,3,1,1,2,3,1,
+    2,3,1,2,2,3,1,2,2,3,1,2,2,3,1,2];
 
 	this.repaint = 0
 	this.pixels = 0
@@ -19,19 +19,28 @@ function Screen(emu)
 	this.zoom = 1
 	this.width = this.height = 0
 	this.layers = {fg: 0, bg: 0};
-	this.palette = [[],[],[],[]]
+	this.palette = new Uint32Array(16)
 	this.x1 = this.y1 = this.x2 = this.y2 = 0
 	this.vector = 0
 
 	this.init = () => {
 		this.display = document.getElementById("display");
-		this.displayctx = this.display.getContext("2d", {"willReadFrequently": true})
+		this.displayctx = this.display.getContext("2d", {alpha: false})
 		this.display.addEventListener("pointermove", emu.mouse.on_move)
 		this.display.addEventListener("pointerdown", emu.mouse.on_down)
 		this.display.addEventListener("pointerup", emu.mouse.on_up)
 		this.display.addEventListener("wheel", emu.mouse.on_scroll)
 		this.set_zoom(1)
 		this.resize(512, 320, 1)
+	}
+
+	this.start = () => {
+		const url_args = new URLSearchParams(window.location.search || window.location.hash.slice(1))
+		const url_zoom = Number(url_args.get('zoom'))
+		if(url_zoom)
+			this.set_zoom(url_zoom)
+		else
+			this.set_zoom(default_zoom)
 	}
 
 	this.changed = () => {
@@ -50,7 +59,7 @@ function Screen(emu)
 	}
 
 	this.update_palette = () => {
-		let i, sft, shift, cr,cg,cb;
+		let i, sft, cr, cg, cb, colors = [];
 		let r = emu.uxn.dev[0x8] << 8 | emu.uxn.dev[0x9]
 		let g = emu.uxn.dev[0xa] << 8 | emu.uxn.dev[0xb]
 		let b = emu.uxn.dev[0xc] << 8 | emu.uxn.dev[0xd]
@@ -58,10 +67,10 @@ function Screen(emu)
 			cr = (r >> sft) & 0xf,
 			cg = (g >> sft) & 0xf,
 			cb = (b >> sft) & 0xf;
-			this.palette[i][0] = cr | (cr << 4)
-			this.palette[i][1] = cg | (cg << 4)
-			this.palette[i][2] = cb | (cb << 4)
+			colors[i] = 0xff000000 | (cb * 0x11) << 16 | (cg * 0x11) << 8 | cr * 0x11
 		}
+		for(i = 0; i < 16; i++)
+			this.palette[i] = colors[i >> 2 ? i >> 2 : i & 3]
 		this.repaint = 1
 	}
 
@@ -70,8 +79,8 @@ function Screen(emu)
 		height = clamp(height, 8, 0x800);
 		scale = clamp(scale, 1, 3);
 		/* on rescale */
-		let length = width * height * 4 * scale * scale
-		this.pixels = new Uint8ClampedArray(length)
+		this.pixels = new Uint8ClampedArray(width * height * 4)
+		this.pixels32 = new Uint32Array(this.pixels.buffer)
 		this.scale = scale;
 		/* on resize */
 		if(this.width != width || this.height != height) {
@@ -89,23 +98,14 @@ function Screen(emu)
 	}
 
 	this.redraw = () => {
-		let i, x, y, k, l;
-		for(y = this.y1; y < this.y2; y++) {
-			let ys = y * this.scale;
-			for(x = this.x1, i = MAR(x) + MAR(y) * MAR2(this.width); x < this.x2; x++, i++) {
-				let color = this.palette[this.layers.fg[i] ? this.layers.fg[i] : this.layers.bg[i]]
-				for(k = 0; k < this.scale; k++) {
-					let oo = ((ys + k) * this.width + x) * this.scale * 4;
-					for(l = 0; l < this.scale; l++){
-						this.pixels[oo + l + 0] = color[0]
-						this.pixels[oo + l + 1] = color[1]
-						this.pixels[oo + l + 2] = color[2]
-						this.pixels[oo + l + 3] = 0xff
-					}
-				}
-			}
+		const { fg, bg } = this.layers, palette = this.palette, pixels = this.pixels32
+		const x1 = this.x1, x2 = this.x2
+		for(let y = this.y1; y < this.y2; y++) {
+			let i = MAR(x1) + MAR(y) * MAR2(this.width), o = x1 + y * this.width
+			for(const end = o + x2 - x1; o < end; i++, o++)
+				pixels[o] = palette[fg[i] << 2 | bg[i]]
 		}
-		this.x1 = this.y1 = this.x2 = this.y2 = 0;
+		this.x1 = this.width, this.y1 = this.height, this.x2 = this.y2 = 0;
 	}
 
 	let rX = 0, rY = 0, rA = 0, rMX = 0, rMY = 0, rMA = 0, rML = 0, rDX = 0, rDY = 0;
@@ -151,7 +151,7 @@ function Screen(emu)
 			let layer = ctrl & 0x40 ? this.layers.fg : this.layers.bg;
 			/* fill mode */
 			if(ctrl & 0x80) {
-				let x1, y1, x2, y2, ax, bx, ay, by, hor, ver;
+				let x1, y1, x2, y2, ay, by, hor, ver;
 				if(ctrl & 0x10)
 					x1 = 0, x2 = rX;
 				else
@@ -164,8 +164,7 @@ function Screen(emu)
 				x1 = MAR(x1), y1 = MAR(y1);
 				hor = MAR(x2) - x1, ver = MAR(y2) - y1;
 				for(ay = y1 * len, by = ay + ver * len; ay < by; ay += len)
-					for(ax = ay + x1, bx = ax + hor; ax < bx; ax++)
-						layer[ax] = color & 0xff
+					layer.fill(color, ay + x1, ay + x1 + hor)
 			}
 			/* pixel mode */
 			else {
@@ -198,7 +197,7 @@ function Screen(emu)
 							let ch1 = emu.uxn.ram[rA + qy], ch2 = emu.uxn.ram[rA + qy + 8] << 1, bx = xmar2 + ay;
 							for(ax = xmar + ay, qx = qfx; ax < bx; ax++, qx -= fx) {
 								let color = ((ch1 >> qx) & 1) | ((ch2 >> qx) & 2);
-								if(opaque || color) layer[ax] = blending[color][blend];
+								if(opaque || color) layer[ax] = blending[(color << 4) | blend];
 							}
 						}
 					}
@@ -214,17 +213,22 @@ function Screen(emu)
 							let ch1 = emu.uxn.ram[rA + qy], bx = xmar2 + ay;
 							for(ax = xmar + ay, qx = qfx; ax < bx; ax++, qx -= fx) {
 								let color = (ch1 >> qx) & 1;
-								if(opaque || color) layer[ax] = blending[color][blend];
+								if(opaque || color) layer[ax] = blending[(color << 4) | blend];
 							}
 						}
 					}
 				}
 			}
-			if(fx < 0) x1 = x, x2 = rX;
-			else x1 = rX, x2 = x;
-			if(fy < 0) y1 = y, y2 = rY;
-			else y1 = rY, y2 = y;
-			if(!this.repaint) this.change(x1 - 8, y1 - 8, x2 + 8, y2 + 8);
+			let lastX = rX + rML * dyx;
+			let lastY = rY + rML * dxy;
+
+			if(!this.repaint)
+				this.change(
+					Math.min(rX, lastX),
+					Math.min(rY, lastY),
+					Math.max(rX, lastX) + 8,
+					Math.max(rY, lastY) + 8);
+
 			if(rMX) rX += rDX * fx;
 			if(rMY) rY += rDY * fy;
 			return;
@@ -237,6 +241,8 @@ function Screen(emu)
 	}
 
 	this.set_zoom = (zoom) => {
+		if(isNaN(zoom))
+			return
 		this.zoom = zoom
 		this.display.style.width = `${(this.width * this.zoom)}px`
 		this.display.style.height = `${(this.height * this.zoom)}px`
