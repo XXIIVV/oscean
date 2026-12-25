@@ -13,6 +13,8 @@
 |0050 @Varvara/version
 |0200 @Screen/w
 |0130 @Screen/h
+|00b0 @Screen/center-50
+|0048 @Screen/middle-50
 |00f8 @board/middle
 |0013 @board/top
 |01f4 @game/goal
@@ -21,7 +23,7 @@
 @|Enums )
 
 |00 @Kinds/tree $1 &deer $1 &porcupine $1 &rabbit $1 &goose $1 &crow $1 &bear $1 &grunt $1 &runner $1 &brute $1 &slinger $1 &boss $1
-|00 @Kind/hp $1 &speed $1 &range $1 &sight $1 &damage $1 &cool $1 &shot $1 &shield $1
+|00 @Kind/hp $1 &speed $1 &range $1 &sight $1 &damage $1 &cool $1 &shot $1 &price &shield $1
 |00 @Ent/x $2 &y $2 &tx $1 &ty $1 &hp $1 &kind $1 &cool $1 &hit $1 &foe $1 &cell $1 &goal &shield $1 &dir $1 &push $1 &posted &slow $1
 |00 @Flyers/coin $1 &splash $1 &heart $1 &broken $1 &quill $1 &arrow $1 &crow $1 &home $1
 |00 @Flyer/x $2 &y $2 &z $2 &vx $2 &vy $2 &vz $2 &time $1 &kind $1 &damage $1 &owner $1
@@ -32,7 +34,7 @@
 	@upgrade/levels $10
 	@flow/dirty $1
 	@hand/unit $1 &brush $1 &stroke $1
-	@game/tick $1 &ready $1 &over $1 &coins $1 &kills $2 &boss $1 &paused $1 &won $1
+	@game/tick $1 &ready $1 &over $1 &coins $1 &kills $2 &boss $1 &due $1 &wave $1 &paused $1 &won $1
 	@order/ids-before $1 &ids $3e &ids-last $2 &keys $40
 
 |100
@@ -43,26 +45,24 @@
 	;Screen/h .Screen/height DEO2
 	random/<init>
 	relief/<init>
-	game/<init>
-	theme/<load>
-	;on-frame .Screen/vector DEO2
-	;on-mouse .Mouse/vector DEO2
-	;on-button .Controller/vector DEO2
+	drool/<enter>
 	BRK
 
 @meta 00
 	( name ) "Lorax 0a
 	( desc ) "Nos 20 "Loq 20 "Pro 20 "Silv. 0a
 	( auth ) "By 20 "Hundred 20 "Rabbits 0a
-	( date ) "24 20 "Dec 20 "2026 00
-	( . ) 02
+	( date ) "25 20 "Dec 20 "2026 00
+	( . ) 03
 	( - ) 56 =Varvara/version
 	( - ) a0 =manifest/dat
+	( - ) 83 =deer/idle
 
 @manifest/dat ( . )
 	_{ =dict/lorax
 	( - ) 01 00 =game/<start> =dict/start
 	( - ) 02 00 =game/<pause> =dict/pause
+	( - ) 08 00 =game/<restart> =dict/restart
 	( - ) 00 "1 =shop/<pick-deer> =dict/deer
 	( - ) 00 "2 =shop/<pick-porcupine> =dict/porcupine
 	( - ) 00 "3 =shop/<pick-rabbit> =dict/rabbit
@@ -75,6 +75,43 @@
 %Screen/<set-pos> ( x* y* -- ) {
 	.Screen/y DEO2
 	.Screen/x DEO2 }
+
+%ent/is-away ( e* -- f ) {
+	.Ent/cool ADD LDA #a0 GTH }
+
+%flow/get-page ( id -- page ) {
+	;flow/mem POP ADD }
+
+%u8/order ( a b -- c ) {
+	( 01 when below, ff when above ) LTHk STH
+	GTH STHr SWP SUB }
+
+%upgrade/get-medal ( kind -- addr* ) {
+	#00 SWP .upgrade/levels ADD LDZ #40 SFT2 ;medal-chr ADD2 }
+
+%unit/<draw-shadow> ( -- ) {
+	[ LIT2 16 -Screen/auto ] DEO
+	;shadow-icn .Screen/addr DEO2
+	[ LIT2 45 -Screen/sprite ] DEO }
+
+%ent/get-addr ( id -- e* ) {
+	#00 SWP #40 SFT2 ;ent/mem ADD2 }
+
+%ent/is-foe ( e* -- f ) {
+	POP #01 SFT #01 AND }
+
+%ent/get-pos ( e* -- x y ) {
+	LDAk STH
+	.Ent/y ADD LDA STHr SWP }
+
+%grid/get ( cell -- id ) {
+	;grid/mem ROT ADD LDA }
+
+%u8/diff ( a b -- c ) {
+	GTHk [ JMP SWP ] SUB }
+
+%u8/<decay> ( addr* -- ) {
+	STH2k LDA DUP #00 NEQ SUB STH2r STA }
 
 @on-frame ( -> )
 	.game/tick LDZk INC SWP STZ
@@ -104,11 +141,20 @@
 (
 @|Game )
 
+@drool/<leave> ( -- )
+	;on-frame .Screen/vector DEO2
+	;on-mouse .Mouse/vector DEO2
+	;on-button .Controller/vector DEO2
+	( >> )
+
+@game/<restart> ( -- )
+	/<init> !theme/<load>
+
 @game/<init> ( -- )
 	( | clear )
 	;&stats .System/expansion DEO2
 	;&flyers .System/expansion DEO2
-	[ LIT2 0f -&coins ] STZ
+	[ LIT2 64 -&coins ] STZ
 	hand/<drop>
 	plan/<init>
 	grid/<init>
@@ -122,14 +168,14 @@
 	( | da tree! )
 	[ LIT2 -Cells/tree -Kinds/tree ] ent/<spawn> !board/<draw>
 
-	&stats [ 00 001a 0000 =&tick 00 ]
+	&stats [ 00 001f 0000 =upgrade/levels 00 ]
 	&flyers [ 00 0400 0000 =flyer/mem 00 ]
 
 @game/<start> ( -- )
 	[ LIT2 01 -&over ] LDZ NEQ ?{ !/<restart> }
 	.&ready LDZ ?{
 		[ LIT2 01 -&ready ] STZ
-		[ LIT2 01 _&timer ] STR !board/<draw> }
+		wave/<next> !board/<draw> }
 	JMP2r
 
 @game/<pause> ( -- )
@@ -138,16 +184,9 @@
 	[ LIT2 00 -&paused ] LDZ EQU .&paused STZk POP ?theme/<freeze>
 	!theme/<load>
 
-@game/<restart> ( -- )
-	/<init> !theme/<load>
-
 @game/<update> ( -- )
 	.&ready LDZ ?{ !/<update-units> }
-	[ LIT &timer $1 ] #01 SUB DUP ?{
-		wave/get-gate DUP grid/get INC ?{
-			wave/is-crowded ?{ DUP wave/get-kind ent/<spawn> } }
-		POP2 wave/get-rest }
-	,&timer STR !/<update-units>
+	wave/<update> !/<update-units>
 
 @game/<update-units> ( -- )
 	( | paths )
@@ -169,7 +208,7 @@
 
 @game/<score> ( -- )
 	.&kills LDZ2k INC2 ROT STZ2
-	( a coin each, up to 99 ) .&coins LDZ DUP #63 LTH ADD .&coins STZ
+	[ LIT2 04 -&coins ] LDZ ADD #fa LTHk [ JMP SWP ] POP .&coins STZ
 	.&kills LDZ2 #0f AND NIP ?{ board/<draw-fences>
 		theme/<load> }
 	.&kills LDZ2 ;&goal NEQ2 ?hud/<draw-purse>
@@ -287,26 +326,45 @@
 @|Upgrade )
 
 @upgrade/get-cost ( kind -- cost )
-	.&levels ADD LDZ INC #0a MUL JMP2r
+	.&levels ADD LDZ INC #28 MUL JMP2r
 
 @upgrade/can-grow ( kind -- f )
 	DUP .&levels ADD LDZ .&most LTH ?{ DUP EOR JMP2r }
 	/get-cost .game/coins LDZ GTH #00 EQU JMP2r
-
-@upgrade/get-medal ( kind -- addr* )
-	#00 SWP .&levels ADD LDZ #40 SFT2 ;medal-chr ADD2 JMP2r
 
 @upgrade/pick ( -- <kind> )
 	#0701
 	&>l
 		DUP shop/get-cell pedestal/<goto-label>
 		.Mouse/y DEI2 #0004 ADD2 .Screen/y DEI2 SUB2 #0010 LTH2 ?{ !/next }
-		.Mouse/x DEI2 #0008 ADD2 .Screen/x DEI2 SUB2 #0010 LTH2 ?{ !/next }
+		.Mouse/x DEI2 #0012 ADD2 .Screen/x DEI2 SUB2 #0010 LTH2 ?{ !/next }
 		NIP JMP2r
 	
 		&next ( to kind -- <kind> )
 		INC GTHk ?/>l
 	POP2 #00 JMP2r
+
+@upgrade/<draw-row> ( -- )
+	#0701
+	&>r
+		DUP /<draw>
+		INC GTHk ?/>r
+	POP2 JMP2r
+
+@upgrade/<draw> ( kind -- )
+	DUP /can-grow ?{ POP JMP2r }
+	DUP shop/get-cell pedestal/<goto-label>
+	.Screen/x DEI2k #0012 SUB2 ROT DEO2
+	.Screen/y DEI2k #0004 SUB2 ROT DEO2
+	;button-chr .Screen/addr DEO2
+	[ LIT2 16 -Screen/auto ] DEO
+	[ LIT2 c5 -Screen/sprite ] DEOk DEO
+	/get-medal #0010 ADD2 .Screen/addr DEO2
+	.Screen/x DEI2k #0004 ADD2 ROT DEO2
+	.Screen/y DEI2k #000c SUB2 ROT DEO2
+	[ LIT2 00 -Screen/auto ] DEO
+	[ LIT2 c5 -Screen/sprite ] DEO
+	JMP2r
 
 @upgrade/<buy> ( kind -- )
 	DUP /get-cost .game/coins LDZ SWP SUB .game/coins STZ
@@ -484,28 +542,36 @@
 (
 @|Flow )
 
-@flow/get-page ( id -- page )
-	;&mem POP ADD JMP2r
+@flow/get-dist ( i -- dist )
+	;queue/mem ROT ADD LDA [ LIT &page $1 ] SWP LDA JMP2r
 
 @flow/<make> ( goal id -- )
 	/get-page DUP ,&page STR
-	DUP ,&fill STR
-	,&seen STR
+	DUP ;&fill STA
+	DUP ;&seen STA
+	#0520 ROT ;&mem POP EQU [ JMP SWP ] POP ,&cost STR
 	;&clear .System/expansion DEO2
 	DUP ;queue/mem STA
 	#00 SWP ,&page LDR SWP STA
 	#0100 ,&tail STR2
-	[ LIT2 00 _&walls ] STR
+	#0000 ,&gate STR2
 	&>w
+		[ LIT2 &gate $1 &walls $1 ] EQU ?{
+			,&tail LDR2 EQU ?/breach
+			,&gate LDR #01 SUB /get-dist ,&cost LDR ADD
+			( ) ,&head LDR /get-dist GTH ?{ !/breach } }
 		( check the nears ) [ LIT2 &tail $1 &head $1 ] EQUk ?{
-			NIP INCk ,&head STR !/expand }
-		POP2 [ LIT &walls $1 ] DUP ?{ POP JMP2r }
-		INCk ,&walls STR
+			NIP INCk ,&head STR
+			#00 SWP !/expand }
+		POP2 JMP2r
+	
+		&breach ( -- )
+		[ LIT &cost $1 ] ,&gate LDR #01 SUB DUP ,&gate STR
 		( >> )
-		&expand ( i -- )
+		&expand ( cost i -- )
+		DUP /get-dist INC ROT ADD ,&dist STR
 		;queue/mem ROT ADD LDA STHk
-		( ) [ LIT &page $1 ] SWP LDA INC ,&dist STR
-		STHkr INC /<visit>
+		( ) INC /<visit>
 		STHkr #01 SUB /<visit>
 		STHkr #10 ADD /<visit>
 		STHr #10 SUB /<visit> !/>w
@@ -602,6 +668,7 @@
 		DUP .order/ids ADD LDZ /<draw-unit>
 		INC GTHk ?/>l
 	POP2 shop/<draw-units>
+	upgrade/<draw-row>
 	flyer/<draw-all>
 	/<draw-prompt>
 	( | cursor )
@@ -779,12 +846,6 @@
 @unit/get-chr ( frame kind -- addr* )
 	#03 MUL ADD DUP ADD #00 SWP ;&lut ADD2 LDA2 JMP2r
 
-@unit/<draw-shadow> ( -- )
-	[ LIT2 16 -Screen/auto ] DEO
-	;shadow-icn .Screen/addr DEO2
-	[ LIT2 45 -Screen/sprite ] DEO
-	JMP2r
-
 @unit/<draw> ( frame kind color -- )
 	STH
 	( wider than their tile ) .Screen/x DEI2k #0004 SUB2 ROT DEO2
@@ -907,9 +968,6 @@
 	( walls stay ) DUP /get #fe NEQ ?{ POP JMP2r }
 	#ff SWP !/<set>
 
-@grid/get ( cell -- id )
-	;&mem ROT ADD LDA JMP2r
-
 (
 @|Iso )
 
@@ -928,6 +986,179 @@
 	( y ) SUB2 #01 SFT2 STH2r SWP2
 	( inside ) STH
 	ROT ORA STHr SWP #00 EQU JMP2r
+
+(
+@|Wave )
+
+@wave/get-gate ( -- cell )
+	[ LIT2 00 -game/due ] LDZ EQU ?{ #18 JMP2r }
+	random/create POP #03 AND #00 SWP ;&gates ADD2 LDA JMP2r
+
+	&gates [ 14 18 1c 18 ]
+
+@wave/count ( -- count )
+	#20 ent/count-free #20 SWP SUB JMP2r
+
+@wave/is-crowded ( -- f )
+	/count /get-cap LTH #00 EQU JMP2r
+
+@wave/get-cap ( -- count )
+	.game/due LDZ ?{
+		game/get-hats #0c ADD #20 LTHk [ JMP SWP ] POP JMP2r }
+	#20 JMP2r
+
+@wave/is-clear ( -- f )
+	/count .game/boss LDZ EQU JMP2r
+
+@wave/<next> ( -- )
+	.game/wave LDZk INC DUP ROT STZ
+	( ) #03 DIVk MUL SUB .game/boss LDZ ORA ?{
+		[ LIT2 01 -game/due ] STZ }
+	#00 game/get-hats #70 SFT2 #0384 ADD2 ,&rest STR2
+	game/get-hats #05 ADD ,&left STR
+	JMP2r
+
+@wave/<update> ( -- )
+	[ LIT2 &rest $2 ] #0001 SUB2 ORAk ?{ POP2 !/<next> }
+	[ LIT &left $1 ] ?{
+		/is-clear #00 EQU ?{
+			#0040 LTH2k [ JMP SWP2 ] POP2 }
+		,&rest STR2
+		JMP2r }
+	,&rest STR2
+	( | walk in )
+	/is-crowded ?{
+		/get-gate DUP grid/get INC ?{
+			,&left LDR #01 SUB ,&left STR
+			/get-kind !ent/<spawn> }
+		POP }
+	JMP2r
+
+@wave/get-kind ( -- kind )
+	[ LIT2 00 -game/due ] LDZ EQU ?{
+		[ LIT2 00 -game/due ] STZ
+		[ LIT2 01 -game/boss ] STZ
+		.Kinds/boss JMP2r }
+	.game/kills LDZ2 #0100 LTH2k [ JMP SWP2 ] POP2 #05 SFT2
+	( ) random/create POP #07 AND ADD NIP #00 SWP ;&kinds ADD2 LDA JMP2r
+
+@wave/get-shield ( kind -- shield )
+	.game/kills LDZ2 ;game/goal LTH2k [ JMP SWP2 ] POP2
+	( ) #03 SFT2 NIP SWP .Kind/shield kind/get-base ADD JMP2r
+
+	&kinds [
+	07 07 07 08 07 07 08 07 0a 08 09 08 0a 09 0a 09 ]
+
+(
+@|Shop )
+
+@shop/get-cell ( kind -- cell )
+	DUP ADD #e1 ADD JMP2r
+
+@shop/get-hover ( -- <kind> )
+	#0701
+	&>l
+		DUP /get-cell cell/is-hovered ?{
+			INC GTHk ?/>l
+		POP2 #00 JMP2r }
+	NIP JMP2r
+
+@shop/get-cost ( kind -- cost )
+	.Kind/price !kind/get-base
+
+@shop/can-buy ( kind -- f )
+	/get-cost .game/coins LDZ GTH #00 EQU JMP2r
+
+@shop/<pick-deer> ( -- )
+	.Kinds/deer !/<pick>
+
+@shop/<pick-porcupine> ( -- )
+	.Kinds/porcupine !/<pick>
+
+@shop/<pick-rabbit> ( -- )
+	.Kinds/rabbit !/<pick>
+
+@shop/<pick-goose> ( -- )
+	.Kinds/goose !/<pick>
+
+@shop/<pick-crow> ( -- )
+	.Kinds/crow !/<pick>
+
+@shop/<pick-bear> ( -- )
+	.Kinds/bear
+	( >> )
+
+@shop/<pick> ( kind -- )
+	.game/over LDZ ?{
+		DUP .hand/brush LDZ EQU ?/<buy>
+		hand/<drop>
+		.hand/brush STZ !hud/<draw> }
+	POP JMP2r
+
+@shop/<buy> ( kind -- )
+	DUP /can-buy ?{ POP JMP2r }
+	#00 ent/find-free INC2 ORA ?{ POP JMP2r }
+	ent/find-door ?{ POP JMP2r }
+	.game/coins LDZ OVR /get-cost SUB .game/coins STZ
+	DUP /get-cell SWP ent/<spawn> !hud/<draw-purse>
+
+@shop/<draw> ( kind -- )
+	DUP /get-cell board/<draw-tile>
+	DUP .hand/brush LDZ NEQ ?{ DUP /get-cell #0f edge/<draw> }
+	DUP /get-cell pedestal/<goto-label>
+	DUP badge/get-addr hud/<draw-icon>
+	#00 SWP /get-cost !hud/<draw-dec>
+
+@shop/<draw-medal> ( kind -- )
+	DUP upgrade/get-medal .Screen/addr DEO2
+	/get-cell cell/get-center iso/to-screen #001e SUB2 .Screen/y DEO2
+	#0004 SUB2 .Screen/x DEO2
+	[ LIT2 00 -Screen/auto ] DEO
+	[ LIT2 c5 -Screen/sprite ] DEO
+	JMP2r
+
+@shop/<draw-units> ( -- )
+	#00 ent/find-free INC2 ORA ?{ JMP2r }
+	#0701
+	&>ld
+		DUP /can-buy ?{ !/poor }
+		DUP /get-cell cell/get-center iso/to-screen #0015 SUB2 .Screen/y DEO2
+		#0008 SUB2 .Screen/x DEO2
+		#00 OVR #c5 unit/<draw>
+		DUP /<draw-medal>
+		&poor ( to i -- )
+		INC GTHk ?/>ld
+	POP2 JMP2r
+
+(
+@|Kind )
+
+@kind/get ( kind field -- value )
+	DUP #03 AND ?/get-base
+	OVR /get-level STH
+	/get-base #00 SWP DUP2 #00 STHr MUL2 INC2 #01 SFT2 ADD2
+	( ) #00ff LTH2k [ JMP SWP2 ] POP2 NIP JMP2r
+
+@kind/get-level ( kind -- level )
+	DUP .Kinds/bear GTH ?{ .upgrade/levels ADD LDZ JMP2r }
+	POP game/get-hats #06 DIV JMP2r
+
+@kind/get-base ( kind field -- value )
+	#00 ROT #30 SFT2 ROT #00 SWP ADD2 ;&lut ADD2 LDA JMP2r
+
+@kind/lut [8
+	a0 00 00 00 00 0a 00 00
+	12 80 1a 1a 08 20 00 0a
+	08 70 48 48 06 38 04 0e
+	0a 70 28 00 06 48 00 10
+	0c 60 58 58 05 48 02 14
+	08 70 48 48 16 ff 06 18
+	38 58 1a 1a 14 2c 01 1e
+	28 34 1a 00 05 28 00 00
+	16 88 1a 00 06 20 00 00
+	60 1c 1a 00 09 40 00 10
+	20 2c 40 40 04 50 05 08
+	ff 02 1a 00 30 a0 00 60 ]
 
 @iso/to-world ( x* y* -- x y f )
 	,&y STR2
@@ -955,23 +1186,23 @@
 	POP2 JMP2r
 
 @hud/<draw-purse> ( -- )
-	#0008 DUP2 Screen/<set-pos>
+	#0018 DUP2 Screen/<set-pos>
 	[ LIT2 01 -Screen/auto ] DEO
 	;coin-icn /<draw-icon>
 	[ LIT2 00 -game/coins ] LDZ /<draw-dec>
 	;blank-icn /<draw-icon>
-	( | kills )
-	#0028 .Screen/x DEO2
-	;skull-icn /<draw-icon>
-	.game/kills LDZ2 /<draw-dec>
-	( | ents )
-	.Screen/width DEI2 #0038 SUB2 .Screen/x DEO2
-	#0008 .Screen/y DEO2
+	( | paws )
+	#0040 .Screen/x DEO2
 	;paw-icn /<draw-icon>
 	#0001 ent/count-free /<draw-dec>
 	;blank-icn /<draw-icon>
+	( | kills )
+	#0018 .Screen/x DEO2
+	#0028 .Screen/y DEO2
+	;skull-icn /<draw-icon>
+	.game/kills LDZ2 /<draw-dec>
 	( | days )
-	.Screen/width DEI2 #0018 SUB2 .Screen/x DEO2
+	#0040 .Screen/x DEO2
 	;day-icn /<draw-icon>
 	#00 game/get-hats #02 SFT !/<draw-dec>
 
@@ -1010,8 +1241,8 @@
 
 	&path ".theme $1
 	&hours [3
-	f0ae f0cd f0bc
-	a1ed 91cf 818e
+	f07d f0cd e0ac
+	e1bf c18f 916d
 	609f 60bd 80bc
 	928d b27f c27e ]
 
@@ -1040,17 +1271,6 @@
 		POP2 INC2 LDAk ?/>cat
 	POP2 #ffff JMP2r
 
-@u8/diff ( a b -- c )
-	GTHk [ JMP SWP ] SUB JMP2r
-
-@u8/order ( a b -- c )
-	( 01 when below, ff when above ) LTHk STH
-	GTH STHr SWP SUB JMP2r
-
-@u8/<decay> ( addr* -- )
-	STH2k LDA DUP #00 NEQ SUB STH2r STA
-	JMP2r
-
 @random/<init> ( -- )
 	.DateTime/second DEI [ LIT2 a5 _&x ] STR2
 	.DateTime/minute DEI [ LIT2 a5 _&y ] STR2
@@ -1070,146 +1290,12 @@
 	&bear "Bear 00
 	&pause "Pause 00
 	&start "Start 00
+	&restart "Restart 00
 	&drop "Unselect 00
 
 
 
-( @|Wave )
-
-@wave/get-gate ( -- cell )
-	.game/boss LDZ ?{ #18 JMP2r }
-	random/create POP #03 AND #00 SWP ;&gates ADD2 LDA JMP2r
-
-	&gates [ 14 18 1c 18 ]
-
-@wave/get-rest ( -- frames )
-	.game/kills LDZ2 #00c8 LTH2k [ JMP SWP2 ] POP2
-	( ) #01 SFT2 NIP #90 SWP SUB JMP2r
-
-@wave/is-crowded ( -- f )
-	.game/boss LDZ ?{ #00 JMP2r }
-	#20 ent/count-free #20 SWP SUB
-	( ) .game/kills LDZ2 #04 SFT2 NIP #0c ADD LTH #00 EQU JMP2r
-
-@wave/get-kind ( -- kind )
-	.game/boss LDZ ?{
-		[ LIT2 01 -game/boss ] STZ
-		.Kinds/boss JMP2r }
-	.game/kills LDZ2 #0100 LTH2k [ JMP SWP2 ] POP2 #05 SFT2
-	( ) random/create POP #07 AND ADD NIP #00 SWP ;&kinds ADD2 LDA JMP2r
-
-@wave/get-shield ( kind -- shield )
-	.game/kills LDZ2 ;game/goal LTH2k [ JMP SWP2 ] POP2
-	( ) #02 SFT2 NIP SWP .Kind/shield kind/get-base ADD JMP2r
-
-	&kinds [
-	07 07 07 08 07 07 08 07 0a 08 09 08 0a 09 0a 09 ]
-
-(
-@|Shop )
-
-@shop/get-cell ( kind -- cell )
-	DUP ADD #e1 ADD JMP2r
-
-@shop/get-hover ( -- <kind> )
-	#0701
-	&>l
-		DUP /get-cell cell/is-hovered ?{
-			INC GTHk ?/>l
-		POP2 #00 JMP2r }
-	NIP JMP2r
-
-@shop/can-buy ( kind -- f )
-	.game/coins LDZ INC LTH JMP2r
-
-@shop/<pick-deer> ( -- )
-	.Kinds/deer !/<pick>
-
-@shop/<pick-porcupine> ( -- )
-	.Kinds/porcupine !/<pick>
-
-@shop/<pick-rabbit> ( -- )
-	.Kinds/rabbit !/<pick>
-
-@shop/<pick-goose> ( -- )
-	.Kinds/goose !/<pick>
-
-@shop/<pick-crow> ( -- )
-	.Kinds/crow !/<pick>
-
-@shop/<pick-bear> ( -- )
-	.Kinds/bear
-	( >> )
-
-@shop/<pick> ( kind -- )
-	.game/over LDZ ?{
-		DUP .hand/brush LDZ EQU ?/<buy>
-		hand/<drop>
-		.hand/brush STZ !hud/<draw> }
-	POP JMP2r
-
-@shop/<buy> ( kind -- )
-	DUP /can-buy ?{ POP JMP2r }
-	#00 ent/find-free INC2 ORA ?{ POP JMP2r }
-	ent/find-door ?{ POP JMP2r }
-	.game/coins LDZ OVR SUB .game/coins STZ
-	DUP /get-cell SWP ent/<spawn> !hud/<draw-purse>
-
-@shop/<draw> ( kind -- )
-	DUP /get-cell board/<draw-tile>
-	DUP .hand/brush LDZ NEQ ?{ DUP /get-cell #0f edge/<draw> }
-	DUP /get-cell pedestal/<goto-label>
-	DUP upgrade/get-medal .Screen/addr DEO2
-	[ LIT2 81 -Screen/sprite ] DEO
-	DUP badge/get-addr hud/<draw-icon>
-	#00 SWP !hud/<draw-dec>
-
-@shop/<draw-units> ( -- )
-	#00 ent/find-free INC2 ORA ?{ JMP2r }
-	#0701
-	&>ld
-		DUP /can-buy ?{ !/poor }
-		DUP /get-cell cell/get-center iso/to-screen #0015 SUB2 .Screen/y DEO2
-		#0008 SUB2 .Screen/x DEO2
-		#00 OVR #c5 unit/<draw>
-		&poor ( to i -- )
-		INC GTHk ?/>ld
-	POP2 JMP2r
-
-(
-@|Kind )
-
-@kind/get ( kind field -- value )
-	DUP #03 AND ?/get-base
-	OVR .upgrade/levels ADD LDZ STH
-	/get-base #00 OVR #00 STHr MUL2 INC2 INC2 #02 SFT2 NIP ADD JMP2r
-
-@kind/get-base ( kind field -- value )
-	#00 ROT #30 SFT2 ROT #00 SWP ADD2 ;&lut ADD2 LDA JMP2r
-
-@kind/lut [8
-	64 00 00 00 00 0a 00 00
-	24 80 1a 1a 05 20 00 00
-	0c 70 48 48 04 38 04 00
-	10 70 28 00 05 48 00 00
-	14 60 58 58 04 48 02 00
-	10 70 48 48 14 ff 06 00
-	60 58 1a 1a 14 2c 01 00
-	0c 34 1a 00 02 28 00 00
-	08 88 1a 00 03 20 00 00
-	50 1c 1a 00 0c 40 00 20
-	10 2c 40 40 04 50 05 08
-	ff 02 1a 00 30 a0 00 28 ]
-
-(
-@|Ent )
-
-@ent/get-addr ( id -- e* )
-	#00 SWP #40 SFT2 ;&mem ADD2 JMP2r
-
-@ent/get-pos ( e* -- x y )
-	LDAk STH
-	.Ent/y ADD LDA STHr SWP JMP2r
+( @|Mobs )
 
 @ent/get-stat ( e* field -- value )
 	STH
@@ -1219,9 +1305,6 @@
 	STH2k .Ent/y ADD LDA u8/diff
 	( ) SWP LDAr STHr u8/diff
 	( ) GTHk [ JMP SWP ] #01 SFT #00 SWP ROT #00 SWP ADD2 JMP2r
-
-@ent/is-foe ( e* -- f )
-	POP #01 SFT #01 AND JMP2r
 
 @ent/get-frame ( e* -- frame )
 	DUP2 .Ent/kind ADD LDA .Kinds/bear NEQ ?{ !/is-rising }
@@ -1233,9 +1316,6 @@
 	DUP2 .Ent/foe ADD LDA INC ?{ POP2 #00 JMP2r }
 	DUP2 /is-still ?{ POP2 #00 JMP2r }
 	.Ent/cool ADD LDA #14 LTH JMP2r
-
-@ent/is-away ( e* -- f )
-	.Ent/cool ADD LDA #a0 GTH JMP2r
 
 @ent/is-striking ( e* -- f )
 	STH2k .Ent/cool ADD LDA #0a ADD STH2r .Kind/cool /get-stat GTH JMP2r
@@ -1502,7 +1582,7 @@
 				DUP2 .Ent/foe ADD STH2kr /get-id STH
 				STH2
 				STAr
-				STH2kr /is-foe ?{ DUP2 STH2kr /<push> }
+				STH2kr /is-shoving #00 EQU ?{ DUP2 STH2kr /<push> }
 				STH2r .Kind/damage /get-stat !/<hurt> }
 			STH2kr .Kind/shot /get-stat #01 NEQ ?{ POP2 STH2r !/<slam> }
 			STH2kr .Kind/shot /get-stat #02 NEQ ?{ STH2r !/<honk> }
@@ -1551,8 +1631,12 @@
 		INC GTHk ?/>lm
 	POP2 POP2r JMP2r
 
+@ent/is-shoving ( e* -- f )
+	.Ent/kind ADD LDA DUP .Kinds/deer EQU SWP .Kinds/brute EQU ORA JMP2r
+
 @ent/<push> ( foe* e* -- )
 	OVR2 .Ent/kind ADD LDA .Kinds/boss NEQ ?{ POP2 POP2 JMP2r }
+	OVR2 .Ent/kind ADD LDA ?{ POP2 POP2 JMP2r }
 	.Ent/cell ADD LDA STH
 	DUP2 .Ent/cell ADD LDA STHkr OVR cell/step-to STHr SUB ADD DUP ,&back STR
 	grid/get INC ?{
@@ -1568,7 +1652,7 @@
 
 @ent/is-worn ( e* -- f )
 	DUP2 .Ent/kind ADD LDA ?{ POP2 #01 JMP2r }
-	DUP2 /get-shield #00 EQU ?{ POP2 #01 JMP2r }
+	DUP2 /is-foe #00 EQU ?{ POP2 #01 JMP2r }
 	STH2k .Ent/hp ADD LDA STH2r .Kind/hp /get-stat LTH JMP2r
 
 @ent/<hurt> ( e* damage -- )
@@ -1724,9 +1808,10 @@
 	POP2 #ffff JMP2r
 
 @flyer/<land> ( flyer* -- )
-	STH2k .Flyer/kind ADD LDA .Flyers/arrow GTH ?/gone
+	STH2k .Flyer/kind ADD LDA .Flyers/home EQU ?/gone
 	STH2kr ent/get-pos cell/from-pos grid/get #fe EQU ?/gone
 	STH2kr ent/get-pos .Flyers/splash /<new>
+	STH2kr .Flyer/kind ADD LDA .Flyers/arrow GTH ?/gone
 	#0000 STH2kr .Flyer/z ADD STA2
 	#50 STH2r .Flyer/time ADD STA
 	JMP2r
@@ -1741,12 +1826,12 @@
 		#0c STH2kr /<lift>
 		STH2kr /get-owner ent/get-pos STH2r !/<aim> }
 	STH2kr .Flyer/kind ADD LDA .Flyers/home NEQ ?{
-		#30 STH2kr /get-owner .Ent/cool ADD STA }
+		#48 STH2kr /get-owner .Ent/cool ADD STA }
 	#00 STH2r .Flyer/time ADD STA
 	JMP2r
 
 @flyer/get-owner ( flyer* -- e* )
-	.Flyer/owner ADD LDA !ent/get-addr
+	.Flyer/owner ADD LDA ent/get-addr JMP2r
 
 @flyer/<draw-all> ( -- )
 	#4000
@@ -1791,19 +1876,199 @@
 
 
 
+( Animated by Andrew Alderwick, 2021 )
+
+@drool/on-button ( -> )
+	.Controller/button DEI ?{ BRK }
+	/<leave>
+	BRK
+
+@drool/on-frame-dawn ( -> )
+	;&buf #00c8 OVR ,&fa LDR MUL2 ADD2 DUP2 #00c8 ADD2 SWP2
+	&>loop-rabbits
+		DUP2 rabbit/<move>
+		INC2 INC2 GTH2k ?/>loop-rabbits
+	POP2 POP2
+	( | incr frame )
+	[ LIT &fa $1 ] INCk ,&fa STR
+	#04 NEQ ?{
+		#0003 /<draw-rabbits>
+		[ LIT2 00 _&fb ] STR
+		;&on-frame-sunrise .Screen/vector DEO2 }
+	BRK
+
+@drool/on-frame-sunrise ( -> )
+	[ LIT &fb $1 ] INCk ,&fb STR
+	#00 OVR #02 SFT #30 SFT2 ;&sprite ADD2 .Screen/addr DEO2
+	#ff03 /<draw-rabbits>
+	#20 NEQ ?{
+		#ff03 /<draw-rabbits>
+		[ LIT2 ff _&fc ] STR
+		;&on-frame-daytime .Screen/vector DEO2 }
+	BRK
+
+@drool/on-frame-daytime ( -> )
+	[ LIT2 ff &fc ff ] ADD DUP ,&fc STR
+	;&frolic .Screen/addr DEO2
+	( | Clear )
+	;Screen/center-50 .Screen/x DEO2
+	;Screen/middle-50 .Screen/y DEO2
+	[ LIT2 80 -Screen/pixel ] DEO
+	( | Draw )
+	DUP #0f /<draw-rabbits>
+	?{
+		[ LIT2 20 _&fc ] STR
+		;&on-frame-sunset .Screen/vector DEO2 }
+	BRK
+
+@drool/on-frame-sunset ( -> )
+	[ LIT2 ff &fd 20 ] ADD DUP ,&fd STR
+	#00 OVR #02 SFT #30 SFT2 ;&sprite ADD2 .Screen/addr DEO2
+	#0003 /<draw-rabbits>
+	?{ /<leave> }
+	BRK
+
+@drool/<enter> ( -- )
+	#0f0f .System/r DEO2
+	#000f .System/g DEO2
+	#000f .System/b DEO2
+	;&sprite .Screen/addr DEO2
+	[ LIT2 00 -Screen/auto ] DEO
+	[ LIT2r =&buf ]
+	( | )
+	#0f05
+	&>x
+		#0f05
+		&>y
+			ROTk SWP STH2kr STA2
+			POP INC2r INC2r INC GTHk ?/>y
+		POP2 INC GTHk ?/>x
+	POP2 POP2r
+	( | setup )
+	occupied/<init>
+	#00 ;&fa STA
+	;&on-frame-dawn .Screen/vector DEO2
+	;&on-button .Controller/vector DEO2
+	JMP2r
+
+@drool/<draw-rabbits> ( f color -- )
+	;rabbit/color STA
+	STH
+	#6400
+	&>loop-sunset
+		DUP STHkr rabbit/<draw>
+		INC GTHk ?/>loop-sunset
+	POP2 POPr JMP2r
+
+%occupied/get-addr ( x y -- addr* ) {
+	#00 SWP #0014 MUL2 ROT #00 SWP ADD2 ;occupied/buf ADD2 }
+
+%occupied/<set> ( x y value -- ) {
+	STH
+	occupied/get-addr STH2
+	STAr }
+
+%occupied/get ( x y -- value ) {
+	occupied/get-addr LDA }
+
+@occupied/<init> ( -- )
+	#1400
+	&>y2
+		#1400
+		&>x2
+			ROTk #00 /<set>
+			POP INC GTHk ?/>x2
+		POP2 INC GTHk ?/>y2
+	POP2
+	( | )
+	;drool/buf DUP2 #00c8 ADD2 SWP2
+	&>li
+		LDA2k #01 /<set>
+		INC2 INC2 GTH2k ?/>li
+	POP2 POP2 JMP2r
+
+@occupied/check-move ( possible* new-x new-y . addr* -- possible'* . addr* )
+	DUP2 /get ?{
+		OVR2r [ LIT2r 00c8 ] SUB2r
+		&>l
+			;drool/buf-next STH2kr GTH2 ?/history-okay
+			DUP2 STH2kr LDA2 EQU2 ?/history-clash
+			[ LIT2r 00c8 ] SUB2r !/>l
+		&history-okay POP2r OVR2 STA2
+		INC2 INC2 JMP2r
+		&history-clash POP2r }
+	POP2 JMP2r
+
+@rabbit/<move> ( addr* -- )
+	STH2k LDA2 DUP2 #00 occupied/<set>
+	;&moves-buf
+	( u ) OVR2 #01 SUB occupied/check-move
+	( d ) OVR2 INC INC occupied/check-move
+	( l ) OVR2 #0100 SUB2 occupied/check-move
+	( r ) OVR2 #0100 ADD2 occupied/check-move
+	( ) ;&moves-buf SUB2 DUP ?{
+		POP2
+		&write ( x y . addr* -- )
+		DUP2 #01 occupied/<set>
+		STH2r #00c8 ADD2 STA2
+		JMP2r }
+	NIP2
+	( num-possible-times-2* / addr* ) random/create SWP2 DIV2k MUL2 SUB2 #fe AND
+	( chosen-move* / addr* ) ;&moves-buf ADD2 LDA2 !/write
+
+@rabbit/<draw> ( n counter -- )
+	OVR LTHk ?/<finish>
+	SUB
+	( color n timeline ) DUP #63 GTH ?/<start>
+	#17 DIVk STHk MUL SUB
+	( color n stage-timeline / frame ) DUP #07 GTH ?/<static>
+	( | rabbit is in-between two frames )
+	#08 OVR SUB ,&from-weight STR
+	,&to-weight STR
+	( color n / frame ) #00 SWP DUP2 ADD2 ;drool/buf ADD2 #00c8 #00 STHr MUL2 ADD2
+	( color from-addr* ) LDA2k STH2
+	#00c8 ADD2 LDA2
+	&>l
+		( y ) STHr /mix ;Screen/middle-50 ADD2 .Screen/y DEO2
+		( x ) STHr /mix ;Screen/center-50 ADD2 .Screen/x DEO2
+		[ LIT2 &color $1 -Screen/sprite ] DEO
+		JMP2r
+	
+		&<start> ( n counter -- )
+		[ LITr 04 ]
+		( >> )
+		&<static> ( n counter . frame -- )
+		INCr #18 SFT2 ;drool/buf ADD2 #00c8
+		( ) #00 STHr MUL2 ADD2 LDA2 STH2k !/>l
+
+	&<finish> ( n counter n -- )
+	POP [ LITr ff ] !/<static>
+
+@rabbit/mix ( to-z from-z -- mixed* )
+	#00 SWP
+	( ) [ LIT2 00 &from-weight 00 ] MUL2 ROT #00 SWP
+	( ) [ LIT2 00 &to-weight 00 ] MUL2 ADD2 JMP2r
+
+@drool/sprite [
+	0000 0000 0000 0000 0000 0010 0000 0000 0000 1038 1000 0000 0000 3838 3800 0000
+	0010 387c 3810 0000 0038 7c7c 7c38 0000 1038 7cfe 7c38 1000 107c 7cfe 7c7c 1000 ]
+	&frolic [ 387c fefe fe7c 3800 7cfe fefe fefe 7c00 ]
+
+
+
 ( @|Assets )
 
 @coin-icn [8
-	3844 92aa aa92 4438 ]
+	3c42 99a5 a599 423c ]
 
 @skull-icn [8
-	007e 8181 a581 a55a ]
+	7e81 81a5 81a5 5a00 ]
 
 @paw-icn [8
 	0024 5a81 81a5 817e ]
 
 @day-icn [8
-	0841 001c 2241 417f ]
+	0000 1082 3844 82fe ]
 
 @blank-icn [8
 	0000 0000 0000 0000 ]
@@ -1826,17 +2091,23 @@
 @bar-icn [8
 	ffff ff00 0000 0000 ffff ff00 0000 0000 ]
 
+@button-chr [8
+	071f 3f7f 7fff ffff 0007 1f3f 3f7f 7f7f
+	e0f8 fcfe feff ffff 00e0 f8fc fcfe fefe
+	ffff ff7f 7f3f 1f07 7f7f 7f3f 3f1f 0700
+	ffff fffe fefc f8e0 fefe fefc fcf8 e000 ]
+
 @skill-icn [8
 	0305 0a94 6830 5088 0703 0508 3050 a040
 	6699 8181 8142 2418 1092 5428 c728 5492
 	0719 2529 524c 7080 815a 2442 4224 5a81 ]
 
 @digit-icns [8
-	1c22 2222 2222 221c 1808 0808 0808 0808
-	1c22 0204 0810 203e 1c22 021c 0202 221c
-	0206 0a12 223e 0202 3e20 203c 0202 221c
-	1c22 203c 2222 221c 3e02 0204 0808 1010
-	1c22 221c 2222 221c 1c22 2222 1e02 221c ]
+	3c66 666e 7666 663c 1838 7818 1818 187e
+	3c66 060c 1830 607e 3c66 061c 0606 663c
+	0c1c 3c6c 6c7e 0c0c 7e60 607c 0606 663c
+	3c66 607c 6666 663c 7e06 060c 1818 3030
+	3c66 663c 6666 663c 3c66 6666 3e06 663c ]
 
 @edge-icn [8
 	0000 0000 0106 1860 0106 1860 8000 0000
@@ -1845,13 +2116,13 @@
 	0000 0001 0618 6080 0618 6080 0000 0000 ]
 
 @medal-chr [8
-	0010 2844 8292 aac6 0000 0000 0000 0000
-	0010 2854 aad6 aac6 0000 0000 0000 0000
-	0010 2844 8292 aac6 0000 1038 7c6c 4400
-	0010 2854 aad6 aac6 0000 1028 5428 4400
-	0010 387c fefe eec6 0000 1038 7c6c 4400
-	0010 387c fefe eec6 0000 1028 5428 4400
-	1038 7cfe fefe c682 0010 1028 1000 0000 ]
+	0000 0000 0000 0000 0000 0000 0000 0000
+	1824 4281 8199 a5c3 0018 3c7e 7e66 4200
+	183c 7eff ffff e7c3 0018 3c7e 7e66 4200
+	1824 5aa5 c399 a5c3 0018 245a 3c66 4200
+	1824 5abd ffff e7c3 0018 245a 3c66 4200
+	183c 7eff ffff e7c3 0018 245a 3c66 4200
+	1824 42c3 e7ff e7c3 0018 3c3c 1800 0000 ]
 
 @ground-icn [8
 	0000 0000 0107 1f7f 0107 1f7f ffff ff5f
@@ -2001,21 +2272,21 @@
 	0000 0000 0000 0000 0000 0000 0000 0000
 	0000 0007 0f0f 0f0f 0000 0000 0705 0706
 	0000 0080 c0c0 f080 0000 0000 80a0 8000
-	0000 40f3 7f7f 3f3f 0000 0040 333f 1f1c
-	0f0f 0fff ffff ffff 0606 060e f6fe fe0e
+	0000 40f3 7f7f 3f3f 0000 0040 333f 1f1f
+	0f0f 0fff ffff ffff 0606 060e f6fe fe8e
 	0000 0000 0000 0000 0000 0000 0000 0000
-	3e1f 0f07 0301 0100 1f0f 0703 0000 0000
-	1ffe fcf8 f020 2090 fefc f8f0 0000 0000
+	3f1e 0f07 0301 0100 1c0f 0703 0000 0000
+	9f7e fcf8 f020 2000 7efc f8f0 0000 0000
 	0000 0000 0000 0000 0000 0000 0000 0000 ]
 	&attack [8
 	0000 0000 010d 1f0f 0000 0000 0001 0d06
 	0000 0000 0080 c0c1 0000 0000 0000 8080
 	0000 0000 0000 f2fc 0000 0000 0000 00f0
-	0f07 43f3 7f7f 3f3f 0703 0141 333f 1e1f
-	e1c1 e1f3 ffff feff 4080 c0c1 f3fe ec1e
+	0f07 43f3 7f7f 3e3f 0703 0141 333f 1f1f
+	e1c1 e1f3 ffff fe7f 4080 c0c1 f3de ecfe
 	f0fc f2c0 8000 0000 d8f0 c080 0000 0000
-	3f1f 0f07 0301 0102 1f0f 0703 0000 0000
-	fffe fcf8 f020 2040 fefc f8f0 0000 0000
+	3f1f 0f07 0301 0100 1f0f 0703 0000 0000
+	fffe fcf8 f020 2000 fefc f8f0 0000 0000
 	0000 0000 0000 0000 0000 0000 0000 0000 ]
 
 @crow/idle [8
@@ -2294,10 +2565,10 @@
 	e0f8 fcfe feff ffff 00e0 f8fc fc3e 9e9e
 	ffff ff7f 7f3f 1f07 7879 793f 3f1f 0700
 	ffff fffe fefc f8e0 1e9e 9efc fcf8 e000
-	071f 3f7f 7fff ffff 0007 1f3f 3f79 7979
-	e0f8 fcfe feff ffff 00e0 f8fc fc9e 9e9e
-	ffff ff7f 7f3f 1f07 7979 793f 3f1f 0700
-	ffff fffe fefc f8e0 9e9e 9efc fcf8 e000 ]
+	071f 3f7f 7fff ffff 0007 1f3f 3f78 7978
+	e0f8 fcfe feff ffff 00e0 f8fc fc3e 9e3e
+	ffff ff7f 7f3f 1f07 7979 783f 3f1f 0700
+	ffff fffe fefc f8e0 9e9e 3efc fcf8 e000 ]
 
 @flyer-chr [8
 	3c7e ffff ffff 7e3c 003c 6e6e 6e6e 3c00
@@ -2343,4 +2614,10 @@
 @flyer/mem $400
 
 @relief/mem $100
+
+@rabbit/moves-buf $10
+
+@occupied/buf $c8 &buf-cap $c8
+
+@drool/buf $1 &buf-next ( overlap )
 

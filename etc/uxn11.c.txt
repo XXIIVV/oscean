@@ -1296,6 +1296,18 @@ emu_init(void)
 	return 1;
 }
 
+static int
+read_stdin(char *coninp)
+{
+	int i, n = read(STDIN_FILENO, coninp, CONINBUFSIZE - 1);
+	if(n > 0)
+		for(i = 0; i < n; i++)
+			console_input(coninp[i], CONSOLE_STD);
+	else
+		console_input('\n', CONSOLE_END);
+	return n;
+}
+
 static void
 emu_run(void)
 {
@@ -1364,8 +1376,11 @@ emu_run(void)
 			}
 		}
 		if(dev[0x0f]) break;
-		if(child_exit_signal && handle_child_exit()) {
-			console_input('\0', CHILD_END);
+		if(child_exit_signal) {
+			while(read_stdin(coninp));
+			if(handle_child_exit())
+				console_input('\0', CHILD_END);
+			stdin_active = 1;
 			continue;
 		}
 		if(fds[1].revents & POLLIN) {
@@ -1374,14 +1389,8 @@ emu_run(void)
 		}
 		has_input = stdin_active && (fds[2].revents & POLLIN);
 		if(has_input || (stdin_active && (fds[2].revents & POLLHUP))) {
-			int i, n = read(STDIN_FILENO, coninp, CONINBUFSIZE - 1);
-			if(n > 0) {
-				for(i = 0; i < n; i++)
-					console_input(coninp[i], CONSOLE_STD);
-			} else {
-				console_input('\n', CONSOLE_END);
+			if(read_stdin(coninp) == 0)
 				stdin_active = 0;
-			}
 		}
 	}
 	if(emu_timer >= 0)
@@ -1398,7 +1407,7 @@ main(int argc, char **argv)
 {
 	int i = 1;
 	if(argc == 2 && argv[1][0] == '-' && argv[1][1] == 'v')
-		return !fprintf(stdout, "%s - Varvara Emulator(78K), 22 Dec 2026.\n", argv[0]);
+		return !fprintf(stdout, "%s - Varvara Emulator(78K), 25 Dec 2026.\n", argv[0]);
 	else if(argc == 1)
 		return !fprintf(stdout, "usage: %s [-v] file.rom [args..]\n", argv[0]);
 	else if(!system_boot(argv[i++], argc > 2))
