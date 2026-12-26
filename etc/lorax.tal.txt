@@ -61,7 +61,9 @@
 @manifest/dat ( . )
 	_{ =dict/lorax
 	( - ) 01 00 =game/<start> =dict/start
+	( - ) 00 0d =game/<start> =dict/start
 	( - ) 02 00 =game/<pause> =dict/pause
+	( - ) 00 20 =game/<pause> =dict/pause
 	( - ) 08 00 =game/<restart> =dict/restart
 	( - ) 00 "1 =shop/<pick-deer> =dict/deer
 	( - ) 00 "2 =shop/<pick-porcupine> =dict/porcupine
@@ -308,19 +310,15 @@
 	JMP2r
 
 @hand/pick ( -- <id> )
+	/get-cell STH
 	#3f
 	&>l
 		DUP .order/ids ADD LDZ DUP #01 SUB #1f LTH ?{ !/next }
 		DUP ent/get-addr DUP2 .Ent/hp ADD LDA ?{ POP2 !/next }
-		/is-over #00 EQU ?{ NIP JMP2r }
-		&next ( i id -- id )
+		ent/get-tile STHkr NEQ ?{ NIP POPr JMP2r }
+		&next ( i id . cell -- id )
 		POP #01 SUB INCk ?/>l
-	POP #ff JMP2r
-
-@hand/is-over ( e* -- f )
-	ent/get-pos iso/to-screen
-	( y ) .Mouse/y DEI2 #0018 ADD2 SWP2 SUB2 #001c LTH2 STH
-	( x ) .Mouse/x DEI2 #000a ADD2 SWP2 SUB2 #0014 LTH2 STHr AND JMP2r
+	POP POPr #ff JMP2r
 
 (
 @|Upgrade )
@@ -1876,17 +1874,18 @@
 
 
 
-( Animated by Andrew Alderwick, 2021 )
+( 54K . Drool
+	Animated by Andrew Alderwick, 2021 )
 
 @drool/on-button ( -> )
 	.Controller/button DEI ?{ BRK }
-	/<leave>
+	/<exit>
 	BRK
 
 @drool/on-frame-dawn ( -> )
 	;&buf #00c8 OVR ,&fa LDR MUL2 ADD2 DUP2 #00c8 ADD2 SWP2
 	&>loop-rabbits
-		DUP2 rabbit/<move>
+		DUP2 /<move-rabbit>
 		INC2 INC2 GTH2k ?/>loop-rabbits
 	POP2 POP2
 	( | incr frame )
@@ -1925,7 +1924,7 @@
 	[ LIT2 ff &fd 20 ] ADD DUP ,&fd STR
 	#00 OVR #02 SFT #30 SFT2 ;&sprite ADD2 .Screen/addr DEO2
 	#0003 /<draw-rabbits>
-	?{ /<leave> }
+	?{ /<exit> }
 	BRK
 
 @drool/<enter> ( -- )
@@ -1945,33 +1944,38 @@
 		POP2 INC GTHk ?/>x
 	POP2 POP2r
 	( | setup )
-	occupied/<init>
+	drool/<init>
 	#00 ;&fa STA
 	;&on-frame-dawn .Screen/vector DEO2
 	;&on-button .Controller/vector DEO2
 	JMP2r
 
+@drool/<exit> ( -- )
+	;&wipe .System/expansion DEO2 !/<leave>
+
+	&wipe [ 00 0650 0000 =&moves-buf 00 ]
+
 @drool/<draw-rabbits> ( f color -- )
-	;rabbit/color STA
+	;drool-rabbit/color STA
 	STH
 	#6400
 	&>loop-sunset
-		DUP STHkr rabbit/<draw>
+		DUP STHkr drool-rabbit/<draw>
 		INC GTHk ?/>loop-sunset
 	POP2 POPr JMP2r
 
-%occupied/get-addr ( x y -- addr* ) {
-	#00 SWP #0014 MUL2 ROT #00 SWP ADD2 ;occupied/buf ADD2 }
+%drool/get-addr ( x y -- addr* ) {
+	#00 SWP #0014 MUL2 ROT #00 SWP ADD2 ;&occupied-buf ADD2 }
 
-%occupied/<set> ( x y value -- ) {
+%drool/<set> ( x y value -- ) {
 	STH
-	occupied/get-addr STH2
+	/get-addr STH2
 	STAr }
 
-%occupied/get ( x y -- value ) {
-	occupied/get-addr LDA }
+%drool/get ( x y -- value ) {
+	/get-addr LDA }
 
-@occupied/<init> ( -- )
+@drool/<init> ( -- )
 	#1400
 	&>y2
 		#1400
@@ -1987,11 +1991,11 @@
 		INC2 INC2 GTH2k ?/>li
 	POP2 POP2 JMP2r
 
-@occupied/check-move ( possible* new-x new-y . addr* -- possible'* . addr* )
+@drool/check-move ( possible* new-x new-y . addr* -- possible'* . addr* )
 	DUP2 /get ?{
 		OVR2r [ LIT2r 00c8 ] SUB2r
 		&>l
-			;drool/buf-next STH2kr GTH2 ?/history-okay
+			;drool/buf+1 STH2kr GTH2 ?/history-okay
 			DUP2 STH2kr LDA2 EQU2 ?/history-clash
 			[ LIT2r 00c8 ] SUB2r !/>l
 		&history-okay POP2r OVR2 STA2
@@ -1999,24 +2003,24 @@
 		&history-clash POP2r }
 	POP2 JMP2r
 
-@rabbit/<move> ( addr* -- )
-	STH2k LDA2 DUP2 #00 occupied/<set>
+@drool/<move-rabbit> ( addr* -- )
+	STH2k LDA2 DUP2 #00 /<set>
 	;&moves-buf
-	( u ) OVR2 #01 SUB occupied/check-move
-	( d ) OVR2 INC INC occupied/check-move
-	( l ) OVR2 #0100 SUB2 occupied/check-move
-	( r ) OVR2 #0100 ADD2 occupied/check-move
+	( u ) OVR2 #01 SUB /check-move
+	( d ) OVR2 INC INC /check-move
+	( l ) OVR2 #0100 SUB2 /check-move
+	( r ) OVR2 #0100 ADD2 /check-move
 	( ) ;&moves-buf SUB2 DUP ?{
 		POP2
 		&write ( x y . addr* -- )
-		DUP2 #01 occupied/<set>
+		DUP2 #01 /<set>
 		STH2r #00c8 ADD2 STA2
 		JMP2r }
 	NIP2
 	( num-possible-times-2* / addr* ) random/create SWP2 DIV2k MUL2 SUB2 #fe AND
 	( chosen-move* / addr* ) ;&moves-buf ADD2 LDA2 !/write
 
-@rabbit/<draw> ( n counter -- )
+@drool-rabbit/<draw> ( n counter -- )
 	OVR LTHk ?/<finish>
 	SUB
 	( color n timeline ) DUP #63 GTH ?/<start>
@@ -2044,15 +2048,23 @@
 	&<finish> ( n counter n -- )
 	POP [ LITr ff ] !/<static>
 
-@rabbit/mix ( to-z from-z -- mixed* )
+@drool-rabbit/mix ( to-z from-z -- mixed* )
 	#00 SWP
 	( ) [ LIT2 00 &from-weight 00 ] MUL2 ROT #00 SWP
 	( ) [ LIT2 00 &to-weight 00 ] MUL2 ADD2 JMP2r
 
-@drool/sprite [
-	0000 0000 0000 0000 0000 0010 0000 0000 0000 1038 1000 0000 0000 3838 3800 0000
-	0010 387c 3810 0000 0038 7c7c 7c38 0000 1038 7cfe 7c38 1000 107c 7cfe 7c7c 1000 ]
+@drool/sprite [8
+	0000 0000 0000 0000 0000 0010 0000 0000
+	0000 1038 1000 0000 0000 3838 3800 0000
+	0010 387c 3810 0000 0038 7c7c 7c38 0000
+	1038 7cfe 7c38 1000 107c 7cfe 7c7c 1000 ]
 	&frolic [ 387c fefe fe7c 3800 7cfe fefe fefe 7c00 ]
+
+(
+@|Buffers
+
+	@drool/resume &moves-buf $10 &occupied-buf $190 &buf $1 &buf+1 $4af
+	|drool/resume )
 
 
 
@@ -2599,11 +2611,16 @@
 	0f0f 0600 80c0 8000 0606 0000 0080 0000 ]
 
 (
+@|Splash )
+
+@drool/resume &moves-buf $10 &occupied-buf $190 &buf $1 &buf+1 $4af
+|drool/resume
+
+(
 @|Memory )
 
-|8000 @ent/mem $400
-
-@grid/mem $100
+@ent/mem $400
+|8000 @grid/mem $100
 
 @plan/mem $100 &list $100
 
@@ -2614,10 +2631,4 @@
 @flyer/mem $400
 
 @relief/mem $100
-
-@rabbit/moves-buf $10
-
-@occupied/buf $c8 &buf-cap $c8
-
-@drool/buf $1 &buf-next ( overlap )
 

@@ -1,0 +1,194 @@
+( 54K . Drool
+	Animated by Andrew Alderwick, 2021 )
+
+@drool/on-button ( -> )
+	.Controller/button DEI ?{ BRK }
+	/<exit>
+	BRK
+
+@drool/on-frame-dawn ( -> )
+	;&buf #00c8 OVR ,&fa LDR MUL2 ADD2 DUP2 #00c8 ADD2 SWP2
+	&>loop-rabbits
+		DUP2 /<move-rabbit>
+		INC2 INC2 GTH2k ?/>loop-rabbits
+	POP2 POP2
+	( | incr frame )
+	[ LIT &fa $1 ] INCk ,&fa STR
+	#04 NEQ ?{
+		#0003 /<draw-rabbits>
+		[ LIT2 00 _&fb ] STR
+		;&on-frame-sunrise .Screen/vector DEO2 }
+	BRK
+
+@drool/on-frame-sunrise ( -> )
+	[ LIT &fb $1 ] INCk ,&fb STR
+	#00 OVR #02 SFT #30 SFT2 ;&sprite ADD2 .Screen/addr DEO2
+	#ff03 /<draw-rabbits>
+	#20 NEQ ?{
+		#ff03 /<draw-rabbits>
+		[ LIT2 ff _&fc ] STR
+		;&on-frame-daytime .Screen/vector DEO2 }
+	BRK
+
+@drool/on-frame-daytime ( -> )
+	[ LIT2 ff &fc ff ] ADD DUP ,&fc STR
+	;&frolic .Screen/addr DEO2
+	( | Clear )
+	;Screen/center-50 .Screen/x DEO2
+	;Screen/middle-50 .Screen/y DEO2
+	[ LIT2 80 -Screen/pixel ] DEO
+	( | Draw )
+	DUP #0f /<draw-rabbits>
+	?{
+		[ LIT2 20 _&fc ] STR
+		;&on-frame-sunset .Screen/vector DEO2 }
+	BRK
+
+@drool/on-frame-sunset ( -> )
+	[ LIT2 ff &fd 20 ] ADD DUP ,&fd STR
+	#00 OVR #02 SFT #30 SFT2 ;&sprite ADD2 .Screen/addr DEO2
+	#0003 /<draw-rabbits>
+	?{ /<exit> }
+	BRK
+
+@drool/<enter> ( -- )
+	#0f0f .System/r DEO2
+	#000f .System/g DEO2
+	#000f .System/b DEO2
+	;&sprite .Screen/addr DEO2
+	[ LIT2 00 -Screen/auto ] DEO
+	[ LIT2r =&buf ]
+	( | )
+	#0f05
+	&>x
+		#0f05
+		&>y
+			ROTk SWP STH2kr STA2
+			POP INC2r INC2r INC GTHk ?/>y
+		POP2 INC GTHk ?/>x
+	POP2 POP2r
+	( | setup )
+	drool/<init>
+	#00 ;&fa STA
+	;&on-frame-dawn .Screen/vector DEO2
+	;&on-button .Controller/vector DEO2
+	JMP2r
+
+@drool/<exit> ( -- )
+	;&wipe .System/expansion DEO2 !/<leave>
+
+	&wipe [ 00 0650 0000 =&moves-buf 00 ]
+
+@drool/<draw-rabbits> ( f color -- )
+	;drool-rabbit/color STA
+	STH
+	#6400
+	&>loop-sunset
+		DUP STHkr drool-rabbit/<draw>
+		INC GTHk ?/>loop-sunset
+	POP2 POPr JMP2r
+
+%drool/get-addr ( x y -- addr* ) {
+	#00 SWP #0014 MUL2 ROT #00 SWP ADD2 ;&occupied-buf ADD2 }
+
+%drool/<set> ( x y value -- ) {
+	STH
+	/get-addr STH2
+	STAr }
+
+%drool/get ( x y -- value ) {
+	/get-addr LDA }
+
+@drool/<init> ( -- )
+	#1400
+	&>y2
+		#1400
+		&>x2
+			ROTk #00 /<set>
+			POP INC GTHk ?/>x2
+		POP2 INC GTHk ?/>y2
+	POP2
+	( | )
+	;drool/buf DUP2 #00c8 ADD2 SWP2
+	&>li
+		LDA2k #01 /<set>
+		INC2 INC2 GTH2k ?/>li
+	POP2 POP2 JMP2r
+
+@drool/check-move ( possible* new-x new-y . addr* -- possible'* . addr* )
+	DUP2 /get ?{
+		OVR2r [ LIT2r 00c8 ] SUB2r
+		&>l
+			;drool/buf+1 STH2kr GTH2 ?/history-okay
+			DUP2 STH2kr LDA2 EQU2 ?/history-clash
+			[ LIT2r 00c8 ] SUB2r !/>l
+		&history-okay POP2r OVR2 STA2
+		INC2 INC2 JMP2r
+		&history-clash POP2r }
+	POP2 JMP2r
+
+@drool/<move-rabbit> ( addr* -- )
+	STH2k LDA2 DUP2 #00 /<set>
+	;&moves-buf
+	( u ) OVR2 #01 SUB /check-move
+	( d ) OVR2 INC INC /check-move
+	( l ) OVR2 #0100 SUB2 /check-move
+	( r ) OVR2 #0100 ADD2 /check-move
+	( ) ;&moves-buf SUB2 DUP ?{
+		POP2
+		&write ( x y . addr* -- )
+		DUP2 #01 /<set>
+		STH2r #00c8 ADD2 STA2
+		JMP2r }
+	NIP2
+	( num-possible-times-2* / addr* ) random/create SWP2 DIV2k MUL2 SUB2 #fe AND
+	( chosen-move* / addr* ) ;&moves-buf ADD2 LDA2 !/write
+
+@drool-rabbit/<draw> ( n counter -- )
+	OVR LTHk ?/<finish>
+	SUB
+	( color n timeline ) DUP #63 GTH ?/<start>
+	#17 DIVk STHk MUL SUB
+	( color n stage-timeline / frame ) DUP #07 GTH ?/<static>
+	( | rabbit is in-between two frames )
+	#08 OVR SUB ,&from-weight STR
+	,&to-weight STR
+	( color n / frame ) #00 SWP DUP2 ADD2 ;drool/buf ADD2 #00c8 #00 STHr MUL2 ADD2
+	( color from-addr* ) LDA2k STH2
+	#00c8 ADD2 LDA2
+	&>l
+		( y ) STHr /mix ;Screen/middle-50 ADD2 .Screen/y DEO2
+		( x ) STHr /mix ;Screen/center-50 ADD2 .Screen/x DEO2
+		[ LIT2 &color $1 -Screen/sprite ] DEO
+		JMP2r
+	
+		&<start> ( n counter -- )
+		[ LITr 04 ]
+		( >> )
+		&<static> ( n counter . frame -- )
+		INCr #18 SFT2 ;drool/buf ADD2 #00c8
+		( ) #00 STHr MUL2 ADD2 LDA2 STH2k !/>l
+
+	&<finish> ( n counter n -- )
+	POP [ LITr ff ] !/<static>
+
+@drool-rabbit/mix ( to-z from-z -- mixed* )
+	#00 SWP
+	( ) [ LIT2 00 &from-weight 00 ] MUL2 ROT #00 SWP
+	( ) [ LIT2 00 &to-weight 00 ] MUL2 ADD2 JMP2r
+
+@drool/sprite [8
+	0000 0000 0000 0000 0000 0010 0000 0000
+	0000 1038 1000 0000 0000 3838 3800 0000
+	0010 387c 3810 0000 0038 7c7c 7c38 0000
+	1038 7cfe 7c38 1000 107c 7cfe 7c7c 1000 ]
+	&frolic [ 387c fefe fe7c 3800 7cfe fefe fefe 7c00 ]
+
+(
+@|Buffers
+
+	@drool/resume &moves-buf $10 &occupied-buf $190 &buf $1 &buf+1 $4af
+	|drool/resume )
+
+~src/assets.tal
+
