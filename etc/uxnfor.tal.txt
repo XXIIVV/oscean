@@ -4,6 +4,7 @@
 |00 @System/vector $2 &expansion $2 &wst $1 &rst $1 &metadata $2 &r $2 &g $2 &b $2 &debug $1 &state $1
 |10 @Console/vector $2 &read $1 &pad $4 &type $1 &write $1 &error $1
 |a0 @File/vector $2 &success $1 &succ-lb $1 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
+|b0 @File2/vector $2 &success $2 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
 
 |000
 
@@ -27,7 +28,7 @@
 	( name ) "Uxnfor 0a
 	( desc ) "Uxntal 20 "Formatter 0a
 	( auth ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( date ) "23 20 "Dec 20 "2026 00 00
+	( date ) "26 20 "Dec 20 "2026 00 00
 
 %u8/mod ( a b -- a%b ) {
 	DIVk MUL SUB }
@@ -90,6 +91,7 @@
 @result/new ( -- )
 	;&buf ,&ptr STR2
 	#0000 ;&buf STA2
+	;dict/temp-path .File2/name DEO2
 	JMP2r
 
 @result/<push> ( c -- )
@@ -108,11 +110,35 @@
 @result/get-last-two ( -- c c )
 	,&ptr LDR2 #0002 SUB2 LDA2 JMP2r
 
+@result/get-length ( -- length* )
+	,&ptr LDR2 ;&buf SUB2 JMP2r
+
+@result/<flush> ( -- )
+	/get-length #0004 GTH2k ?{ POP2 POP2 JMP2r }
+	SUB2 DUP2 /<write>
+	;&buf ADD2 LDA2k ;&buf STA2
+	INC2 INC2 LDA2 ;&buf+2 STA2
+	;&buf+4 ,&ptr STR2
+	JMP2r
+
+@result/<write> ( length* -- )
+	.File2/length DEO2
+	;&buf .File2/write DEO2
+	JMP2r
+
 @result/<write-file> ( -- )
-	.err LDZ ?{
-		;src/buf .File/name DEO2
-		;&buf ;&ptr LDA2 OVR2 SUB2 .File/length DEO2
-		.File/write DEO2 }
+	/get-length /<write>
+	;src/buf .File/name DEO2
+	;dict/temp-path .File2/name DEO2
+	#4000 .File2/length DEO2
+	&>w
+		;&buf .File2/read DEO2
+		.File2/success DEI2 ORAk ?{ POP2 !/<drop> }
+		.File/length DEO2
+		;&buf .File/write DEO2 !/>w
+
+@result/<drop> ( -- )
+	[ LIT2 01 -File2/delete ] DEO
 	JMP2r
 
 (
@@ -131,11 +157,14 @@
 	result/new
 	&>s
 		;&c .File/read DEO2
-		.File/succ-lb DEI ?{ eval-scope !result/<write-file> }
+		.File/succ-lb DEI ?{
+			eval-scope .err LDZ ?/fail
+			!result/<write-file> }
 		.err LDZ ?/fail
 		[ LIT &c $1 ] walk-char !/>s
 
 	&fail ( -- )
+	result/<drop>
 	;dict/err str/<print>
 	;scope/buf str/<print-word>
 	#0a19 DEO
@@ -150,7 +179,7 @@
 		DUP [ LIT "( ] NEQ ?{
 			[ LIT2 01 _&mute ] STR !scope/<put> }
 		DUP [ LIT "@ ] NEQ OVR [ LIT "% ] NEQ AND ?scope/<put>
-		eval-scope !scope/<put> }
+		eval-scope result/<flush> !scope/<put> }
 	( | keep whitespace )
 	,&last LDR #20 NEQ ?{
 		DUP [ LIT ") ] NEQ ?{
@@ -504,6 +533,7 @@
 
 @dict/usage "usage: 20 "uxnfor.rom 20 "source.tal 0a 00
 	&err "!! 20 "Error: 20 "Scope 20 "too 20 "large: 20 00
+	&temp-path ".uxnfor 00
 	&deo "DEO 00
 	&sta "STA 00
 	&stz "STZ 00
@@ -516,5 +546,5 @@
 
 @scope/buf $1 &buf+1 $6000 &cap $2
 
-@result/buf
+@result/buf $2 &buf+2 $2 &buf+4
 

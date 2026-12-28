@@ -15,38 +15,38 @@
 |0007 @card/x
 |0008 @card/x+1
 |000c @card/x+5
-|00d7 @card/more
-|00d9 @card/more+2
-|00e5 @card/margin
-|00e8 @card/x2
 |0078 @card/center
-|00d9 @card/width-9
+|00e8 @card/ruled
 |0012 @card/line
-|0122 @card/tallest
-|0132 @history/bottom
-|0133 @history/bottom+1
-|012c @history/room
-|0139 @composer/y
-|013a @composer/y+1
 |004a @composer/height
-|00ee @tools/x
-|0136 @tools/y
-|013c @tools/y+2
-|0135 @tools/y-1
 |0012 @tools/pitch
-|00f0 @scrollbar/x
 |0010 @scrollbar/top
-|0118 @scrollbar/bottom
-|0120 @scrollbar/bottom+8
-|0126 @scrollbar/y2
-|012e @scrollbar/y2+8
-|0109 @scrollbar/travel
-|0084 @scrollbar/travel-half
 |01f3 @msg/cap
 |0040 @history/cap
 |0200 @history/stride
 |0070 @canvas/width
 |0024 @canvas/height
+|ffd7 @card/more
+|ffd9 @card/more+2 &width-9
+|ffe5 @card/margin
+|ffe8 @card/x2
+|ffee @tools/x
+|fff0 @scrollbar/x
+|fff1 @scrollbar/x+1
+|ff7f @scrollbar/travel
+|ff8e @scrollbar/bottom
+|ff96 @scrollbar/bottom+8
+|ff9c @scrollbar/y2
+|ff9f @card/tallest
+|ffa2 @history/room
+|ffa4 @scrollbar/y2+8
+|ffa8 @history/bottom
+|ffa9 @history/bottom+1
+|ffab @tools/y-1
+|ffac @tools/y
+|ffaf @composer/y
+|ffb0 @composer/y+1
+|ffb2 @tools/y+2
 
 |000
 
@@ -81,7 +81,7 @@
 	( name ) "Nanotalk 0a
 	( desc ) "Nanochat 20 "Doodles 0a
 	( auth ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( date ) "22 20 "Dec 20 "2026 00
+	( date ) "26 20 "Dec 20 "2026 00
 	( . ) 03
 	( - ) 83 =appicon
 	( - ) 56 =Varvara/version
@@ -121,10 +121,10 @@
 	( <> ) JSR2 POP2 BRK
 
 @mouse/<update-focus> ( -- )
-	.Mouse/x DEI2 ;scrollbar/x LTH2 ?{
-		.Mouse/y DEI2 ;tools/y LTH2 ?{ ;tools/on-mouse !/<set-focus> }
+	.Mouse/x DEI2 ;scrollbar/x window/get-x LTH2 ?{
+		.Mouse/y DEI2 ;tools/y window/get-y LTH2 ?{ ;tools/on-mouse !/<set-focus> }
 		;scrollbar/on-mouse !/<set-focus> }
-	.Mouse/y DEI2 ;composer/y LTH2 ?{ ;canvas/on-mouse !/<set-focus> }
+	.Mouse/y DEI2 ;composer/y window/get-y LTH2 ?{ ;canvas/on-mouse !/<set-focus> }
 	;history/on-mouse
 	( >> )
 
@@ -319,7 +319,7 @@
 
 @canvas/get-point ( -- x* y* )
 	.Mouse/x DEI2 ;card/x+1 SUB2 s16/half
-	( ) .Mouse/y DEI2 ;composer/y+1 SUB2 !s16/half
+	( ) .Mouse/y DEI2 ;composer/y+1 window/get-y SUB2 !s16/half
 
 @canvas/<stroke> ( -- )
 	/<save>
@@ -544,7 +544,7 @@
 	/get-max LTHk [ JMP SWP ] POP JMP2r
 
 @history/get-max ( -- back )
-	[ LITr 00 ] ;&room
+	[ LITr 00 ] ;&room window/get-y
 	&>lg
 		STHkr .&count LDZ NEQ ?{ POP2 POPr #00 JMP2r }
 		STHkr /get-height INC2 SUB2 OVR #80 LTH ?{
@@ -578,30 +578,28 @@
 
 @history/<draw> ( -- )
 	( | clear )
-	;scrollbar/x ;&bottom Screen/<set-pos>
+	;scrollbar/x window/get-x ;&bottom window/get-y Screen/<set-pos>
 	[ LIT2 b0 -Screen/pixel ] DEO
-	;&bottom+1 /get-last
+	;&bottom+1 window/get-y /get-last
 	&>l
 		DUP #80 LTH ?{ POP POP2 !scrollbar/<draw> }
 		STHk /get-height INC2 SUB2 DUP2 STHkr /<draw-card>
 		OVR #80 AND ?{ STHr #01 SUB !/>l }
 	POP2 POPr scrollbar/<draw>
 	( | draw fade )
-	[ LIT2 e2 -Screen/auto ] DEO
+	[ LIT2 01 -Screen/auto ] DEO
 	#0000 DUP2 Screen/<set-pos>
 	;fade-icn .Screen/addr DEO2
-	[ LIT2 00 -Screen/sprite ] DEOk #0078 #0000 Screen/<set-pos>
-	DEO
-	JMP2r
+	;scrollbar/x window/get-x #00 !rect/<draw-columns>
 
 @history/<draw-card> ( y* id -- )
 	STHk /get-height card/<set-box>
 	STHr /get-slot card/split ;card/name card/<draw> !card/<draw-ink>
 
 @history/<copy-at> ( y* -- )
-	DUP2 ;&bottom LTH2 ?{ POP2 JMP2r }
+	DUP2 ;&bottom window/get-y LTH2 ?{ POP2 JMP2r }
 	,&at STR2
-	;&bottom+1 /get-last
+	;&bottom+1 window/get-y /get-last
 	&>lc
 		DUP #80 LTH ?{ POP POP2 JMP2r }
 		STHk /get-height INC2 SUB2 [ LIT2 &at $2 ] OVR2 SUB2 POP #80 AND ?{ POP2 STHr !/<copy> }
@@ -623,7 +621,7 @@
 	.Mouse/state DEI ?{ BRK }
 	;mouse/on-trap .Mouse/vector DEO2
 	.Mouse/y DEI2 DUP2 ;&top LTH2 ?{
-		;&y2 LTH2 ?{ history/<next>
+		;&y2 window/get-y LTH2 ?{ history/<next>
 			BRK }
 		;&on-mouse-drag .Mouse/vector DEO2
 		/<drag>
@@ -639,31 +637,31 @@
 	BRK
 
 @scrollbar/<drag> ( -- )
-	;&bottom+8 .Mouse/y DEI2 SUB2 OVR #80 LTH ?{ DUP2 EOR2 }
-	;&travel LTH2k [ JMP SWP2 ] POP2
-	( ) #00 history/get-max MUL2 ;&travel-half ADD2 ;&travel DIV2 NIP !history/<scroll-to>
+	;&bottom+8 window/get-y .Mouse/y DEI2 SUB2 OVR #80 LTH ?{ DUP2 EOR2 }
+	;&travel window/get-y STH2k LTH2k [ JMP SWP2 ] POP2
+	( ) #00 history/get-max MUL2 STH2kr #01 SFT2 ADD2 STH2r DIV2 NIP !history/<scroll-to>
 
 @scrollbar/<draw> ( -- )
-	;&x #0000 Screen/<set-pos>
-	#01da ;&bg-icn #16 <draw-times-addr>
+	;&x window/get-x #0000 Screen/<set-pos>
+	#0100 ;tools/y-1 window/get-y #03 SFT2 NIP SUB ;&bg-icn #16 <draw-times-addr>
 	( | top )
 	#0000 .Screen/y DEO2
 	;&arrow-icn .Screen/addr DEO2
 	[ LIT2 01 -Screen/sprite ] DEOk DEO
 	( | bottom )
-	;&y2+8 .Screen/y DEO2
+	;&y2+8 window/get-y .Screen/y DEO2
 	;&arrow-icn .Screen/addr DEO2
 	[ LIT2 21 -Screen/sprite ] DEOk DEO
-	#00f1 ;tools/y-1 Screen/<set-pos>
+	;&x+1 window/get-x ;tools/y-1 window/get-y Screen/<set-pos>
 	[ LIT2 12 -Screen/auto ] DEO
 	;line/hor-icn .Screen/addr DEO2
 	[ LIT2 05 -Screen/sprite ] DEO
-	;&x .Screen/x DEO2
+	;&x window/get-x .Screen/x DEO2
 	[ LIT2 16 -Screen/auto ] DEO
 	( | middle )
 	#00 history/get-max ORAk ?{ POP2 JMP2r }
 	STH2
-	;&bottom [ LIT2 00 -history/scroll ] LDZ ;&travel MUL2
+	;&bottom window/get-y [ LIT2 00 -history/scroll ] LDZ ;&travel window/get-y MUL2
 	( ) STH2r DIV2 SUB2 .Screen/y DEO2
 	;&drag-chr .Screen/addr DEO2
 	[ LIT2 85 -Screen/sprite ] DEOk DEO
@@ -701,7 +699,7 @@
 	[ LIT2 &height $2 ] JMP2r
 
 @card/measure ( msg* -- height* )
-	#8000 ;&tallest /<set-box>
+	#8000 ;&tallest window/get-y ;&line DIV2k MUL2 NIP2 INC2 INC2 /<set-box>
 	/split ;&name /<draw-text>
 	.Screen/y DEI2 /get-y SUB2 #0011 ADD2 .ink/blank LDZ ?{
 		INC2 ;composer/height GTH2k [ JMP SWP2 ] POP2 }
@@ -724,7 +722,7 @@
 @card/next-char ( str* -- next* )
 	LDAk #20 EQU ?{ INC2 JMP2r }
 	( | wrap! )
-	INC2 /get-word-width DUP2 ;&width-9 GTH2 ?{ /is-within ?{ !/<feed> }
+	INC2 /get-word-width DUP2 ;&width-9 window/get-x GTH2 ?{ /is-within ?{ !/<feed> }
 		JMP2r }
 	POP2 JMP2r
 
@@ -737,7 +735,7 @@
 		ADD2r INC2 !/>g
 
 @card/is-within ( width* -- bool )
-	.Screen/x DEI2 ADD2 ;&margin LTH2 JMP2r
+	.Screen/x DEI2 ADD2 ;&margin window/get-x LTH2 JMP2r
 
 @card/<feed> ( -- )
 	;&x+5 .Screen/x DEO2
@@ -752,30 +750,34 @@
 		/<feed> }
 	.Screen/y DEI2 /get-y SUB2 /get-height LTH2 ?font/<draw>
 	POP [ LIT2 01 _&full ] STR
-	/get-y /get-height ADD2 ;&line SUB2 STH2k ;&more STH2r #0010 DUP2 #00 rect/<fill>
-	;&more+2 SWP2 Screen/<set-pos>
+	/get-y /get-height ADD2 ;&line SUB2 STH2k
+	( ) ;&more window/get-x STH2r #0010 DUP2 #00 rect/<fill>
+	;&more+2 window/get-x SWP2 Screen/<set-pos>
 	;dict/more !font/<draw-str>
 
 @card/<draw-box> ( -- )
 	/<draw-sides>
-	/get-y #05 /<draw-rule>
-	/get-y /get-height ADD2 #0001 SUB2 #05 /<draw-rule>
+	;&x2 window/get-x /get-y #05 /<draw-rule>
+	;&x2 window/get-x /get-y /get-height ADD2 #0001 SUB2 #05 /<draw-rule>
 	( | rules )
 	;&line
 	&>l
 		DUP2 /get-height #0002 SUB2 LTH2 ?{ POP2 JMP2r }
-		DUP2 /get-y ADD2 #0a /<draw-rule>
+		DUP2 /get-y ADD2 ;&ruled SWP2 #0a /<draw-rule>
 		;&line ADD2 !/>l
 
-@card/<draw-rule> ( y* color -- )
+@card/<draw-rule> ( right* y* color -- )
 	STH
+	,&rule-y STR2
 	[ LIT2 d2 -Screen/auto ] DEO
 	;line/hor-icn .Screen/addr DEO2
-	;&x+1 OVR2 Screen/<set-pos>
-	[ LITr -Screen/sprite ] DEOkr
-	;&center SWP2 Screen/<set-pos>
-	DEOr
-	JMP2r
+	[ LITr -Screen/sprite ]
+	&>x
+		;&center GTH2k [ JMP SWP2 ] POP2 ;canvas/width SUB2
+		( ) DUP2 [ LIT2 &rule-y $2 ] Screen/<set-pos>
+		DEOkr
+		DUP2 ;&x+1 GTH2 ?/>x
+	POP2 POP2r JMP2r
 
 @card/<draw-sides> ( -- )
 	;line/ver-icn .Screen/addr DEO2
@@ -793,7 +795,7 @@
 @card/<draw-pair> ( y* -- )
 	;&x OVR2 Screen/<set-pos>
 	[ LIT2r 05 -Screen/sprite ] DEOkr
-	;&x2 SWP2 Screen/<set-pos>
+	;&x2 window/get-x SWP2 Screen/<set-pos>
 	DEOr
 	JMP2r
 
@@ -867,9 +869,9 @@
 
 @composer/<draw> ( -- )
 	( | clear )
-	;scrollbar/x ;tools/y Screen/<set-pos>
+	;scrollbar/x window/get-x ;tools/y window/get-y Screen/<set-pos>
 	[ LIT2 90 -Screen/pixel ] DEO
-	;&y ;&height card/<set-box>
+	;&y window/get-y ;&height card/<set-box>
 	;input/buf ;username/buf card/<draw>
 	( | caret )
 	.Screen/x DEI2 INC2 .Screen/y DEI2 INC2 Screen/<set-pos>
@@ -886,7 +888,7 @@
 	#41 cursor/<update>
 	.Mouse/state DEI ?{ BRK }
 	;mouse/on-trap .Mouse/vector DEO2
-	.Mouse/y DEI2 ;&y SUB2 ;&pitch DIV2 NIP /<select>
+	.Mouse/y DEI2 ;&y window/get-y SUB2 ;&pitch DIV2 NIP /<select>
 	BRK
 
 @tools/<select> ( id -- )
@@ -904,7 +906,7 @@
 
 @tools/<draw-tool> ( row icon -- )
 	#00 SWP #60 SFT2 ;tool-icns ADD2 .Screen/addr DEO2
-	#00 SWP ;&pitch MUL2 ;&y+2 ADD2 ;&x SWP2 Screen/<set-pos>
+	#00 SWP ;&pitch MUL2 ;&y+2 window/get-y ADD2 ;&x window/get-x SWP2 Screen/<set-pos>
 	[ LIT2 15 -Screen/auto ] DEO
 	[ LIT2 81 -Screen/sprite ] DEOk DEO
 	JMP2r
@@ -967,11 +969,15 @@
 	[ LIT2 80 -Screen/pixel ] DEO
 	( | dotted line )
 	;line/dot-icn .Screen/addr DEO2
-	[ LIT2 e2 -Screen/auto ] DEO
-	#0000 ;tools/y-1 Screen/<set-pos>
-	[ LIT2 05 -Screen/sprite ] DEOk #0078 ;tools/y-1 Screen/<set-pos>
-	DEO
-	JMP2r
+	[ LIT2 01 -Screen/auto ] DEO
+	#0000 ;tools/y-1 /get-y Screen/<set-pos>
+	;scrollbar/x /get-x #05 !rect/<draw-columns>
+
+@window/get-x ( anchor* -- x* )
+	.Screen/width DEI2 ADD2 JMP2r
+
+@window/get-y ( anchor* -- y* )
+	.Screen/height DEI2 ADD2 JMP2r
 
 (
 @|Cursor )

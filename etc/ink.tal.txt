@@ -1,0 +1,1683 @@
+( 54K . Ink )
+
+|00 @System/vector $2 &expansion $2 &pad $2 &metadata $2 &r $2 &g $2 &b $2
+|10 @Console/vector $2 &read $1 &pad $4 &type $1
+|20 @Screen/vector $2 &width $2 &height $2 &auto $1 &pad $1 &x $2 &y $2 &addr $2 &pixel $1 &sprite $1
+|80 @Controller/vector $2 &button $1 &key $1
+|90 @Mouse/vector $2 &x $2 &y $2 &state $1
+|a0 @File/vector $2 &success $1 &success-lb $1 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
+
+(
+@|Consts )
+
+|0050 @Varvara/version
+|0280 @Screen/w
+|01e0 @Screen/h
+|00f0 @Unit
+|0e00 @page/length
+(
+@|Enums )
+
+|00 @Zones/none $1 &ink $1 &edge $1 &corner $1
+|00 @Modes/idle $1 &draw $1 &ink $1 &wire $1 &move $1 &pick $1
+|00 @Box/w $1 &h $1 &x $2 &y $2 &ink $2 &hand $2 &in $2 &drain $2 &fed $1 &red $1 &shown $2 &name $e &size
+|00 @Wire/from $4 &to $4 &was $1 &now $1 &red $2 &size
+|0600 @Live/runs $2 &end $2 &x $2 &y $2 &total $2
+|1400 @Pick/flag $1 &copy $2
+|1c00 @Snarf/page
+
+|000
+
+	@app/dirty $1
+	@hit/port $2 &side $1 &offset $1 &zone $1
+	@grab/port $2 &side $1 &offset $1 &x $2 &y $2 &moved $1
+	@draw/rect &rect-w $1 &rect-h $1 &rect-x $2 &rect-y $2 &rect-state $9 &rect-red $1 &rect-name $10
+
+|100
+
+@on-reset ( -> )
+	;meta #06 DEO2
+	;Screen/w .Screen/width DEO2
+	;Screen/h .Screen/height DEO2
+	;app/on-mouse .Mouse/vector DEO2
+	;app/on-button .Controller/vector DEO2
+	;page/on-console .Console/vector DEO2
+	theme/<load>
+	page/<reset>
+	BRK
+
+@meta 00
+	( name ) "Ink 0a
+	( desc ) "Programmable 20 "Ink 0a
+	( auth ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
+	( date ) "27 20 "Dec 20 "2026 00
+	( . ) 03
+	( - ) 56 =Varvara/version
+	( - ) 83 =appicon
+	( - ) a0 =manifest/dat
+
+@manifest/dat ( . )
+	_{ =dict/inkwell
+	( - ) 01 "n =page/<clear> =dict/new
+	( - ) 01 "o =page/<load> =dict/open
+	( - ) 01 "s =page/<save> =dict/save
+	( - ) 00 20 =net/<toggle> =dict/paused }
+	_{ =dict/edit
+	( - ) 01 "c =snarf/<copy> =dict/copy
+	( - ) 01 "x =snarf/<cut> =dict/cut
+	( - ) 01 "v =snarf/<paste> =dict/paste
+	( - ) 00 7f =sel/<erase> =dict/erase }
+	_{ =dict/select
+	( - ) 01 "a =sel/<all> =dict/all
+	( - ) 00 1b =sel/<drop> =dict/drop }
+	( ) 00
+
+%Screen/<set-pos> ( x* y* -- ) {
+	.Screen/y DEO2
+	.Screen/x DEO2 }
+
+%u16/min ( a* b* -- c* ) {
+	LTH2k [ JMP SWP2 ] POP2 }
+
+%u16/max ( a* b* -- c* ) {
+	GTH2k [ JMP SWP2 ] POP2 }
+
+%u16/diff ( a* b* -- c* ) {
+	GTH2k [ JMP SWP2 ] SUB2 }
+
+%u16/sort ( a* b* -- min* max* ) {
+	LTH2k [ JMP SWP2 ] }
+
+%u16/negate ( v* -- v* ) {
+	#0000 SWP2 SUB2 }
+
+%u16/clamp ( v* -- v* ) {
+	OVR #80 LTH ?{ DUP2 EOR2 } }
+
+%u16/snap ( v* -- v* ) {
+	#0008 ADD2 u16/clamp #44 SFT2 }
+
+%u16/snap4 ( v* -- steps* ) {
+	#0004 ADD2 u16/clamp #03 SFT2 }
+
+%box/get-w ( b* -- cells ) {
+	LDA }
+
+%box/get-h ( b* -- cells ) {
+	INC2 LDA }
+
+%box/get-x ( b* -- x* ) {
+	.Box/x ADD LDA2 }
+
+%box/get-y ( b* -- y* ) {
+	.Box/y ADD LDA2 }
+
+%box/get-ink ( b* -- ink* ) {
+	.Box/ink ADD LDA2 }
+
+%box/get-hand ( b* -- ink* ) {
+	.Box/hand ADD LDA2 }
+
+%box/is-red ( b* -- t ) {
+	.Box/red ADD LDA }
+
+%box/is-fed ( b* -- t ) {
+	.Box/fed ADD LDA }
+
+%box/get-capacity ( b* -- ink* ) {
+	LDA2 #00 SWP ROT #00 SWP MUL2 ;Unit MUL2 }
+
+%box/get-bottom ( b* -- y* ) {
+	DUP2 box/get-h #00 SWP #50 SFT2 SWP2 box/get-y ADD2 }
+
+%box/get-right ( b* -- x* ) {
+	DUP2 box/get-w #00 SWP #50 SFT2 SWP2 box/get-x ADD2 }
+
+%port/get-side ( p* -- side ) {
+	INC2 INC2 LDA }
+
+%port/read ( p* -- value* ) {
+	LDA2k SWP2 port/get-side box/read }
+
+%port/is-red ( p* -- t ) {
+	LDA2 box/is-red }
+
+%font/get-width ( str* -- px* ) {
+	DUP2 str/cap SWP2 SUB2 #30 SFT2 }
+
+%sel/is-picked ( b* -- t ) {
+	;Pick/flag ADD2 LDA }
+
+(
+@|App )
+
+@app/on-frame ( -> )
+	#0000 .Screen/vector DEO2
+	[ LIT2 00 -&dirty ] LDZ EQU ?{
+		[ LIT2 00 -&dirty ] STZ
+		scene/<draw> }
+	net/is-awake #00 EQU ?{ net/<run>
+		/<bind> }
+	BRK
+
+@app/on-button ( -> )
+	.Controller/button DEI2 DUP2 manifest/scan INC2k ORA ?{ POP2 name/<type>
+		BRK }
+	( * ) JSR2 POP2 BRK
+
+@app/on-mouse ( -> )
+	hit/<find>
+	overlay/<clear>
+	.Mouse/state DEI [ LIT &last $1 ]
+	( now last ) OVR ,&last STR
+	DUP ?{
+		OVR #00 EQU ?{ OVR /<press> } }
+	OVR ?{
+		DUP #00 EQU ?{ mode/<release> } }
+	POP2 mode/<drag>
+	cursor/<draw>
+	BRK
+
+@app/<press> ( state -- )
+	#01 GTH ?eraser/<use>
+	.hit/port LDZ2 .grab/port STZ2
+	.hit/side LDZ2 .grab/side STZ2
+	.Mouse/x DEI2 .grab/x STZ2
+	.Mouse/y DEI2 .grab/y STZ2
+	[ LIT2 00 -grab/moved ] STZ
+	[ LIT2 04 -Controller/button ] DEI AND ?{
+		sel/is-hit ?{
+			sel/<reset>
+			.hit/zone LDZ INC !mode/<set> }
+		.Modes/move !mode/<set> }
+	.Modes/pick !mode/<set>
+
+@app/<update> ( value* addr* -- )
+	STH2k LDA2 OVR2 EQU2 ?{ STH2r STA2 !/<reqdraw> }
+	POP2 POP2r JMP2r
+
+@app/<reqdraw> ( -- )
+	[ LIT2 01 -&dirty ] STZ !net/<wake>
+
+@app/<bind> ( -- )
+	;&on-frame .Screen/vector DEO2
+	JMP2r
+
+(
+@|Theme )
+
+@theme/<reset> ( -- )
+	#e06c #e0c4 #e0a2
+	( >> )
+
+@theme/<set> ( r* g* b* -- )
+	.System/b DEO2
+	.System/g DEO2
+	.System/r DEO2
+	JMP2r
+
+@theme/<load> ( -- )
+	;&path .File/name DEO2
+	#0002 .File/length DEO2
+	;&r .File/read DEO2
+	;&g .File/read DEO2
+	;&b .File/read DEO2
+	.File/success-lb DEI ?{ !/<reset> }
+	[ LIT2 &r $2 ] [ LIT2 &g $2 ] [ LIT2 &b $2 ] !/<set>
+
+	&path ".theme 00
+
+(
+@|Modes )
+
+@mode/<set> ( mode -- )
+	,&id STR !app/<reqdraw>
+
+@mode/<drag> ( -- )
+	/get-vectors LDA2
+	( <> ) JMP2
+
+@mode/<release> ( -- )
+	/get-vectors INC2 INC2 LDA2
+	( <> ) JSR2 #00 !/<set>
+
+@mode/get-id ( -- id )
+	,&id LDR JMP2r
+
+@mode/get-vectors ( -- addr* )
+	[ LIT2 00 &id $1 ] #20 SFT2 ;&lut ADD2 JMP2r
+
+	&lut [2
+	=hover/<drag> =hover/<release>
+	=draw/<drag> =draw/<release>
+	=ink/<drag> =ink/<release>
+	=wire/<drag> =wire/<release>
+	=move/<drag> =move/<release>
+	=sel/<drag> =sel/<release> ]
+
+@hover/<drag> ( -- )
+	[ LIT2 -Zones/edge -hit/zone ] LDZ EQU ?port/<draw-icon>
+	( >> )
+
+@hover/<release> ( -- )
+	JMP2r
+
+@draw/<drag> ( -- )
+	/is-valid ?/<draw-preview>
+	JMP2r
+
+@draw/<draw-preview> ( -- )
+	overlay/<mark>
+	/<measure>
+	;&rect [ LIT2 0a -&rect-red ] LDZ MUL #45 ADD ;glass/wall frame/<draw>
+	#41 ;font/color STA
+	;&rect box/get-bottom #0004 ADD2 .Screen/y DEO2
+	.&rect-x LDZ2 [ LIT2 00 -&rect-w ] LDZ #40 SFT2 ADD2 #000c SUB2
+	( x* ) [ LIT2 00 -&rect-w ] LDZ #09 GTH .&rect-h LDZ #09 GTH ADD #20 SFT SUB2
+	( ) .Screen/x DEO2
+	.&rect-w LDZ font/<draw-dec>
+	LIT "x font/<draw-char>
+	.&rect-h LDZ !font/<draw-dec>
+
+@draw/<release> ( -- )
+	/is-valid ?{ JMP2r }
+	/<measure>
+	;&rect ;Box/size ;boxes/end ;boxes table/<add> !app/<reqdraw>
+
+@draw/is-valid ( -- t )
+	.Mouse/x DEI2 .grab/x LDZ2 u16/diff
+	( ) .Mouse/y DEI2 .grab/y LDZ2 u16/diff ADD2 #0008 GTH2 JMP2r
+
+%draw/is-reversed ( from* to* -- t ) {
+	#0008 ADD2 GTH2 }
+
+@draw/<measure> ( -- )
+	.grab/x LDZ2 .Mouse/x DEI2 /get-span .&rect-w STZ
+	.&rect-x STZ2
+	.grab/y LDZ2 .Mouse/y DEI2 OVR2 OVR2 /is-reversed .&rect-red STZ
+	/get-span .&rect-h STZ
+	.&rect-y STZ2
+	JMP2r
+
+@draw/get-span ( from* to* -- pos* cells )
+	OVR2 OVR2 /is-reversed STH
+	SWP2 u16/snap
+	( to* pos* ) SWP2 OVR2 u16/diff #0010 ADD2 #05 SFT2 NIP
+	( pos* n ) DUP ?{ INC }
+	DUP #11 LTH ?{ POP #10 }
+	STHr ?{ JMP2r }
+	STHk #00 SWP #50 SFT2 SUB2 u16/clamp STHr JMP2r
+
+%ink/get-color ( red -- color ) {
+	#0a MUL #05 ADD }
+
+@ink/<drag> ( -- )
+	.grab/moved LDZ ?{
+		.Mouse/y DEI2 .grab/y LDZ2 u16/diff #0004 GTH2 ?{ JMP2r }
+		[ LIT2 01 -grab/moved ] STZ }
+	.grab/port LDZ2 STH2k box/get-bottom .Mouse/y DEI2 SUB2 u16/snap4
+	( steps* ) #00 STH2kr box/get-h #20 SFT u16/min
+	( rows* ) #003c MUL2 #00 STH2kr box/get-w MUL2 STH2r !box/<set-ink>
+
+@ink/<release> ( -- )
+	.grab/moved LDZ ?/<skip>
+	.grab/port LDZ2 STH2k box/get-hand ORA ?{
+		STH2kr box/get-capacity STH2r
+		( ) !box/<set-ink> }
+	#0000 STH2r !box/<set-ink>
+
+@ink/<skip> ( -- )
+	JMP2r
+
+%wire/is-self ( -- t ) {
+	.hit/port LDZ2 .grab/port LDZ2 EQU2 .hit/side LDZ .grab/side LDZ EQU AND }
+
+@wire/<drag> ( -- )
+	;grab/port DUP2 port/is-red ;arrow/is-ring STA
+	cable/<from>
+	.hit/zone LDZ ?{
+		.Mouse/x DEI2 .Mouse/y DEI2 cable/<to-point> !/<draw-preview> }
+	/is-self ?port/<draw-icon>
+	;hit/port DUP2 cable/<to>
+	;grab/port port/is-red ink/get-color #40 ORA arrow/<draw>
+	( >> )
+
+@wire/<draw-preview> ( -- )
+	overlay/<mark>
+	cable/<route> !cable/<preview>
+
+@wire/<release> ( -- )
+	.hit/zone LDZ ?{ JMP2r }
+	/is-self ?/<toggle>
+	.grab/port LDZ2 DUP2 ,&temp STR2
+	box/is-red ,&temp-red STR
+	.grab/side LDZ2 ,&temp+2 STR2
+	.hit/port LDZ2 ,&temp+4 STR2
+	.hit/side LDZ2 ,&temp+6 STR2
+	;&do-unique table/<each-wire>
+	;&temp ;Wire/size ;wires/end ;wires table/<add> !net/<touch>
+	&temp $2 &temp+2 $2 &temp+4 $2 &temp+6 $2 &temp-state $2 &temp-red $2
+
+@wire/<toggle> ( -- )
+	;&do-toggle table/<each-wire> !net/<touch>
+
+%wire/is-hit ( w* -- w* t ) {
+	DUP2 port/is-hit STH
+	DUP2 #0004 ADD2 port/is-hit STHr ORA }
+
+@wire/do-toggle ( w* -- w* )
+	/is-hit ?{ JMP2r }
+	DUP2 ;Wire/red ADD2 STH2k LDA #01 EOR STH2r STA
+	JMP2r
+
+@wire/do-unique ( w* -- w* )
+	DUP2 ;&temp #08 mem/is-equal ?/free
+	JMP2r
+
+@wire/free ( w* -- w* )
+	#0000 OVR2 STA2
+	JMP2r
+
+@wire/do-cut ( w* -- w* )
+	/is-hit ?/free
+	JMP2r
+
+@wire/do-detach ( w* -- w* )
+	LDA2k LDA2 ORA ?{ !/free }
+	DUP2 #0004 ADD2 LDA2 LDA2 ORA ?{ !/free }
+	JMP2r
+
+%wire/is-red ( w* -- t ) {
+	;Wire/red ADD2 LDA }
+
+@wire/do-flow ( w* -- w* )
+	DUP2 port/read OVR2 /is-red STH
+	OVR2 #0004 ADD2 LDA2 STHr !box/<pour>
+
+%wire/get-state ( w* -- was now ) {
+	;Wire/was ADD2 LDA2 }
+
+@wire/do-shift ( w* -- w* )
+	DUP2 port/read #0000 NEQ2 STH
+	DUP2 /get-state NIP STHr
+	( now new ) EQUk ?{ net/<wake> }
+	STH2
+	DUP2 ;Wire/was ADD2 STH2r SWP2 STA2
+	JMP2r
+
+%wire/get-ink ( w* -- color ) {
+	wire/is-red #10 SFT INC }
+
+@wire/do-route ( w* -- w* )
+	STH2k cable/<from>
+	STH2kr #0004 ADD2 cable/<to>
+	cable/<route>
+	;cable/nodes LDA2 #0100 SUB2 STH2kr ;Live/x ADD2 STA2
+	;cable/nodes+2 LDA2 #0100 SUB2 STH2kr ;Live/y ADD2 STA2
+	cable/<trace>
+	;run/begin LDA2 STH2kr ;Live/runs ADD2 STA2
+	;run/end LDA2 STH2kr ;Live/end ADD2 STA2
+	;run/total LDA2 STH2kr ;Live/total ADD2 STA2
+	STH2r JMP2r
+
+%wire/<set-start> ( w* dx* dy* -- w* ) {
+	STH2
+	OVR2 ;Live/x ADD2 LDA2 ADD2 .Screen/x DEO2
+	DUP2 ;Live/y ADD2 LDA2 STH2r ADD2 .Screen/y DEO2 }
+
+@wire/do-draw-wall ( w* -- w* )
+	DUP2 /get-ink ;run/old STA
+	#0001 #0000 /<draw-wall>
+	#ffff #0000 /<draw-wall>
+	#0000 INC2k /<draw-wall>
+	#0000 #ffff
+	( >> )
+
+@wire/<draw-wall> ( w* dx* dy* -- w* )
+	/<set-start>
+	#0000 !/<draw-runs>
+
+@wire/<draw-runs> ( w* steps* -- w* )
+	STH2
+	DUP2 ;Live/end ADD2 LDA2 OVR2 ;Live/runs ADD2 LDA2 STH2r !run/<draw>
+
+@wire/do-draw-core ( w* -- w* )
+	DUP2 /get-state DUP2 [ LIT2 &pass $2 ] EQU2 ?{ POP2 JMP2r }
+	( was now ) STH2
+	DUP2 /get-ink DUP STHr MUL ;run/new STA
+	STHr MUL ;run/old STA
+	#0000 DUP2 /<set-start>
+	( steps* ) DUP2 ;Live/total ADD2 LDA2 #00 net/get-phase INC MUL2 #000c DIV2
+	( ) !/<draw-runs>
+
+@wire/do-draw-head ( w* -- w* )
+	DUP2 /is-red ;arrow/is-ring STA
+	DUP2 #0004 ADD2 OVR2 /is-red ink/get-color !arrow/<draw>
+
+@move/<drag> ( -- )
+	[ LITr -grab/port ] LDZ2r .grab/moved LDZ ?{
+		.grab/x LDZ2 STH2kr box/get-x SUB2 .grab/x STZ2
+		.grab/y LDZ2 STH2kr box/get-y SUB2 .grab/y STZ2
+		#00 ;&did STA
+		[ LIT2 01 -grab/moved ] STZ }
+	.Mouse/x DEI2 .grab/x LDZ2 SUB2 STH2kr box/get-x /get-delta
+	( dx* ) .Mouse/y DEI2 .grab/y LDZ2 SUB2 STH2kr box/get-y /get-delta
+	( dx* dy* ) STH2r sel/is-picked ?{
+		.grab/port LDZ2 .Box/y ADD /<by>
+		.grab/port LDZ2 .Box/x ADD !/<by> }
+	;Screen/h .Box/y sel/<shift>
+	;Screen/w .Box/x !sel/<shift>
+
+@move/get-delta ( to* from* -- delta* )
+	SUB2k #0008 ADD2 #0010 LTH2 ?{
+		SWP2 u16/snap SWP2 SUB2 JMP2r }
+	POP2 DUP2 EOR2 JMP2r
+
+@move/<by> ( delta* pos* -- )
+	STH2k LDA2 ADD2 STH2r !app/<update>
+
+@move/<moved> ( -- )
+	[ LIT2 01 _&did ] STR !app/<reqdraw>
+
+@move/<release> ( -- )
+	[ LIT &did $1 ] ?hover/<release>
+	!sel/<reset>
+
+@eraser/<use> ( -- )
+	.hit/zone LDZ ?{ JMP2r }
+	sel/is-hit ?sel/<erase>
+	[ LIT2 -Zones/edge -hit/zone ] LDZ NEQ ?{ ;wire/do-cut table/<each-wire> !net/<touch> }
+	#0000 .hit/port LDZ2 STA2
+	( >> )
+
+@eraser/<detach> ( -- )
+	;wire/do-detach table/<each-wire> !net/<touch>
+
+(
+@|Selection )
+
+@sel/<drag> ( -- )
+	draw/is-valid ?{ JMP2r }
+	overlay/<mark>
+	/<measure>
+	.grab/x LDZ2 .grab/y LDZ2 /<draw-sides>
+	.Mouse/x DEI2 .Mouse/y DEI2
+	( >> )
+
+@sel/<draw-sides> ( x* y* -- )
+	,&left LDR2 SWP2 Screen/<set-pos>
+	,&right LDR2 ,&left LDR2 #01 /<draw-line>
+	,&top LDR2 Screen/<set-pos>
+	,&bottom LDR2 ,&top LDR2 #02
+	( >> )
+
+@sel/<draw-line> ( to* from* auto -- )
+	.Screen/auto DEO
+	&>l
+		[ LIT2 42 -Screen/pixel ] DEO
+		GTH2k STH
+		INC2 STHr ?/>l
+	POP2 POP2 JMP2r
+
+@sel/<release> ( -- )
+	draw/is-valid ?{ !/<toggle> }
+	/<measure>
+	;&do-within !table/<each-box>
+
+@sel/do-within ( b* -- b* )
+	DUP2 box/get-right [ LIT2 &left $2 ] LTH2 ?{
+		DUP2 box/get-x [ LIT2 &right $2 ] GTH2 ?{
+			DUP2 box/get-bottom [ LIT2 &top $2 ] LTH2 ?{
+				DUP2 box/get-y [ LIT2 &bottom $2 ] GTH2 ?{ !/do-pick } } } }
+	JMP2r
+
+@sel/<measure> ( -- )
+	.grab/x LDZ2 .Mouse/x DEI2 u16/sort ,&right STR2
+	,&left STR2
+	.grab/y LDZ2 .Mouse/y DEI2 u16/sort ,&bottom STR2
+	,&top STR2
+	JMP2r
+
+@sel/do-pick ( b* -- b* )
+	#01 !/do-set
+
+@sel/do-drop ( b* -- b* )
+	#00
+	( >> )
+
+@sel/do-set ( b* picked -- b* )
+	STH
+	DUP2 ;Pick/flag ADD2 STH2
+	STAr
+	JMP2r
+
+@sel/<toggle> ( -- )
+	.hit/zone LDZ ?{ JMP2r }
+	.hit/port LDZ2 DUP2 /is-picked #00 EQU /do-set POP2 JMP2r
+
+@sel/<all> ( -- )
+	;&do-pick table/<each-box> !app/<reqdraw>
+
+@sel/<drop> ( -- )
+	/<reset> !app/<reqdraw>
+
+@sel/<reset> ( -- )
+	;&do-drop !table/<each-box>
+
+@sel/<erase> ( -- )
+	;&do-erase table/<each-box> !eraser/<detach>
+
+@sel/do-erase ( b* -- b* )
+	DUP2 /is-picked ?{ JMP2r }
+	/do-drop #0000 OVR2 STA2
+	JMP2r
+
+@sel/is-hit ( -- t )
+	.hit/zone LDZ ?{ #00 JMP2r }
+	.hit/port LDZ2 /is-picked JMP2r
+
+@sel/<shift> ( delta* limit* field -- )
+	,&field STR
+	,&limit STR2
+	ORAk ?{ POP2 JMP2r }
+	,&delta STR2
+	[ LIT2 00 _&stuck ] STR
+	;&do-check table/<each-box>
+	[ LIT &stuck $1 ] ?{ ;&do-shift table/<each-box> !move/<moved> }
+	JMP2r
+
+@sel/do-check ( b* -- b* )
+	DUP2 /is-picked ?{ JMP2r }
+	/get-shifted [ LIT2 &limit $2 ] LTH2 ?{
+		[ LIT2 01 _&stuck ] STR }
+	JMP2r
+
+@sel/do-shift ( b* -- b* )
+	DUP2 /is-picked ?{ JMP2r }
+	/get-shifted OVR2 ,&field LDR ADD STA2
+	JMP2r
+
+@sel/get-shifted ( b* -- b* pos* )
+	DUP2 [ LIT &field $1 ] ADD LDA2 [ LIT2 &delta $2 ] ADD2 JMP2r
+
+(
+@|Snarf )
+
+@snarf/<cut> ( -- )
+	/<copy> !sel/<erase>
+
+@snarf/<copy> ( -- )
+	;&wipe .System/expansion DEO2
+	#ffff DUP2 ;&left STA2
+	;&top STA2
+	#0000 DUP2 ;&right STA2
+	;&bottom STA2
+	;&do-copy-box table/<each-box>
+	;&do-copy-wire table/<each-wire>
+	/<open>
+	;&boxes .File/write DEO2
+	JMP2r
+
+	&wipe [ 00 =page/length 0000 =snarf/boxes 00 ]
+
+@snarf/<open> ( -- )
+	;&path .File/name DEO2
+	#0e08 .File/length DEO2
+	JMP2r
+
+	&path ".snarf.ink 00
+
+@snarf/do-copy-box ( b* -- b* )
+	DUP2 sel/is-picked ?{ JMP2r }
+	DUP2k ;Snarf/page ADD2 ;Box/size mem/<copy>
+	DUP2 box/get-x ;&left LDA2 u16/min ;&left STA2
+	DUP2 box/get-y ;&top LDA2 u16/min ;&top STA2
+	DUP2 box/get-right ;&right LDA2 u16/max ;&right STA2
+	DUP2 box/get-bottom ;&bottom LDA2 u16/max ;&bottom STA2
+	JMP2r
+
+@snarf/do-copy-wire ( w* -- w* )
+	LDA2k sel/is-picked ?{ JMP2r }
+	DUP2 #0004 ADD2 LDA2 sel/is-picked ?{ JMP2r }
+	DUP2k ;Snarf/page ADD2 ;Wire/size !mem/<copy>
+
+%snarf/get-delta ( mouse* limit* end* start* -- delta* ) {
+	STH2k SUB2 SUB2 SWP2 u16/snap u16/min STH2r SUB2 }
+
+@snarf/<paste> ( -- )
+	/<open>
+	;&boxes .File/read DEO2
+	;&right LDA2 ORA ?{ JMP2r }
+	sel/<reset>
+	.Mouse/x DEI2 ;Screen/w ;&right LDA2 ;&left LDA2 /get-delta ,&dx STR2
+	.Mouse/y DEI2 #01d0 ;&bottom LDA2 ;&top LDA2 /get-delta ,&dy STR2
+	;&boxes-end ;&boxes ;Box/size ;&do-paste-box table/<each>
+	;&wires-end ;&wires ;Wire/size ;&do-paste-wire table/<each> !net/<touch>
+
+@snarf/do-paste-box ( s* -- s* )
+	;boxes/end ;boxes ;Box/size table/find-free
+	( s* <b>* ) OVR2 ;Snarf/page SUB2 ;Pick/copy ADD2 STA2k POP2 ORAk ?{ POP2 JMP2r }
+	OVR2 OVR2 ;Box/size mem/<copy>
+	[ LIT2 &dx $2 ] OVR2 .Box/x ADD STH2k LDA2 ADD2 STH2r STA2
+	[ LIT2 &dy $2 ] OVR2 .Box/y ADD STH2k LDA2 ADD2 STH2r STA2
+	sel/do-pick POP2 JMP2r
+
+%snarf/is-lost ( port* -- t ) {
+	STH2k LDA2 ;Pick/copy ADD2 LDA2 DUP2 STH2r STA2
+	ORA #00 EQU }
+
+@snarf/do-paste-wire ( s* -- s* )
+	DUP2 ;wire/temp ;Wire/size mem/<copy>
+	;wire/temp /is-lost ?{
+		;wire/temp+4 /is-lost ?{
+			;wire/temp ;Wire/size ;wires/end ;wires !table/<add> } }
+	JMP2r
+
+(
+@|Hit )
+
+@hit/<find> ( -- )
+	[ LIT2 00 -&zone ] STZ
+	;boxes/end
+	&>w
+		;Box/size SUB2 DUP2 /is-over ?/<set>
+		DUP2 ;boxes NEQ2 ?/>w
+	POP2 JMP2r
+
+@hit/is-over ( b* -- t )
+	LDA2k ORA ?{ POP2 #00 JMP2r }
+	DUP2 /get-across LTH2 STH
+	/get-down LTH2 STHr AND JMP2r
+
+@hit/get-across ( b* -- distance* length* )
+	STH2
+	.Mouse/x DEI2 STH2kr box/get-x SUB2 #0009 ADD2
+	( ) STH2kr box/get-right STH2r box/get-x SUB2 #0012 ADD2 JMP2r
+
+@hit/get-down ( b* -- distance* length* )
+	STH2
+	.Mouse/y DEI2 STH2kr box/get-y SUB2 #0009 ADD2
+	( ) STH2kr box/get-bottom STH2r box/get-y SUB2 #0012 ADD2 JMP2r
+
+@hit/<set> ( b* -- )
+	DUP2 .&port STZ2
+	DUP2 /get-across #00 /get-nearest ,&side-x STR
+	,&dx STR2
+	DUP2 /get-down #02 /get-nearest ,&side-y STR
+	,&dy STR2
+	[ LIT2 &dx $2 ] #000f LTH2 [ LIT2 &dy $2 ] #000f LTH2 INC ADD .&zone STZ
+	,&dx LDR2 ,&dy LDR2 LTH2 ?{
+		[ LIT &side-y $1 ] .&side STZ
+		DUP2 /get-across POP2 SWP2 box/get-w /get-offset .&offset STZ
+		JMP2r }
+	[ LIT &side-x $1 ] .&side STZ
+	DUP2 /get-down POP2 SWP2 box/get-h /get-offset .&offset STZ
+	JMP2r
+
+@hit/get-nearest ( distance* length* side -- distance* side )
+	STH
+	OVR2 SUB2 LTH2k ?{ NIP2 INCr STHr JMP2r }
+	POP2 STHr JMP2r
+
+@hit/get-offset ( distance* cells -- offset )
+	#20 SFT #01 SUB STH
+	#0005 SUB2 #03 SFT2 NIP DUP ?{ INC }
+	DUP STHkr GTH ?{ POPr JMP2r }
+	POP STHr JMP2r
+
+(
+@|Net )
+
+@net/<touch> ( -- )
+	[ LIT2 0b _&phase ] STR !app/<reqdraw>
+
+@net/<wake> ( -- )
+	[ LIT2 20 _&awake ] STR !app/<bind>
+
+@net/is-awake ( -- t )
+	[ LIT &awake $1 ] JMP2r
+
+@net/get-phase ( -- phase )
+	[ LIT &phase $1 ] JMP2r
+
+@net/<run> ( -- )
+	,&awake LDR #01 SUB ,&awake STR
+	/is-paused ?scene/<animate>
+	/get-phase INC DUP #0c LTH ?{ POP /<tick>
+		#00 }
+	,&phase STR !scene/<animate>
+
+@net/<toggle> ( -- )
+	/is-paused #00 EQU ,&paused STR !app/<reqdraw>
+
+@net/is-paused ( -- t )
+	[ LIT &paused $1 ] JMP2r
+
+@net/<tick> ( -- )
+	;box/do-clear table/<each-box>
+	;wire/do-flow table/<each-wire>
+	;box/do-settle table/<each-box>
+	;wire/do-shift !table/<each-wire>
+
+@net/<update> ( value* addr* -- )
+	STH2k LDA2 OVR2 EQU2 ?{ STH2r STA2 !/<wake> }
+	POP2 POP2r JMP2r
+
+(
+@|Page )
+
+@page/on-console ( -> )
+	.Console/type DEI DUP #02 NEQ ?{ .Console/read DEI /<push> }
+	#04 NEQ ?{ /<load> }
+	BRK
+
+@page/<push> ( c -- )
+	#00 [ LIT2 &ptr =&path ] DUP2 ;&path-end EQU2 ?{
+		INC2k ,&ptr STR2
+		STA2
+		JMP2r }
+	POP2 POP2 JMP2r
+
+@page/<reset> ( -- )
+	;&boxes ;boxes #0140 mem/<copy>
+	;&wires ;wires #006c mem/<copy> !net/<touch>
+
+@page/<clear> ( -- )
+	;&wipe .System/expansion DEO2 !net/<touch>
+
+	&wipe [ 00 =Snarf/page 0000 =boxes 00 ]
+
+@page/<load> ( -- )
+	/<clear>
+	/<open>
+	;boxes .File/read DEO2 !net/<touch>
+
+@page/<save> ( -- )
+	/<open>
+	;boxes .File/write DEO2
+	JMP2r
+
+@page/<open> ( -- )
+	;&path .File/name DEO2
+	;&length .File/length DEO2
+	JMP2r
+
+	&path "page.ink 00 &pad $37 &path-end $1
+
+(
+@|Name )
+
+@name/<type> ( button key -- )
+	SWP #01 AND ?/<skip>
+	DUP ?/<push-hit>
+	( >> )
+
+@name/<skip> ( key -- )
+	POP JMP2r
+
+@name/<push-hit> ( key -- )
+	.hit/zone LDZ ?{ POP JMP2r }
+	.hit/port LDZ2 /<push> !app/<reqdraw>
+
+@name/<push> ( c b* -- )
+	.Box/name ADD STH2
+	DUP #08 NEQ ?{ POP STH2r !/<pop> }
+	DUP #1f GTH ?{ POP POP2r JMP2r }
+	STH2kr str/cap
+	( c end* ) DUP2 STH2r SUB2 #000c GTH2 ?{
+		STH2k STA
+		INC2r #00 STH2r STA
+		JMP2r }
+	POP2 POP JMP2r
+
+@name/<pop> ( name* -- )
+	DUP2 str/cap EQU2k ?{
+		#0001 SUB2 STH2
+		#00 STH2r STA
+		POP2 JMP2r }
+	POP2 POP2 JMP2r
+
+@str/cap ( str* -- end* )
+	LDAk ?{ JMP2r }
+	INC2 !/cap
+
+@str/get-dec ( str* -- end* num )
+	[ LITr 00 ]
+	&>d
+		LDAk LIT "0 SUB DUP #09 GTH ?{
+			[ LITr 0a ] MULr STH
+			ADDr INC2 !/>d }
+	POP STHr DUP ?{ INC }
+	JMP2r
+
+(
+@|Box )
+
+@box/get-supply ( b* -- ink* )
+	DUP2 /is-fed ?{ /get-hand JMP2r }
+	.Box/in ADD LDA2 JMP2r
+
+%box/get-level ( b* -- level* ) {
+	STH2k box/get-ink #00 STH2r box/get-w DIV2 }
+
+%box/is-full ( b* -- t ) {
+	DUP2 box/get-ink SWP2 box/get-capacity EQU2 }
+
+@box/get-height ( b* ink* -- px* )
+	ORAk ?{ NIP2 JMP2r }
+	OVR2 /get-capacity OVR2 NEQ2 ?{
+		POP2 /get-h #00 SWP #50 SFT2 JMP2r }
+	STH2
+	DUP2 /get-h #00 SWP #50 SFT2 #0005 SUB2 SWP2 /get-w #00 SWP STH2r SWP2 DIV2
+	( max* level* ) DUP2 ADD2 #000e ADD2 #000f DIV2 u16/min
+	( ) DUP2 #0005 GTH2 ?{ POP2 #0005 }
+	JMP2r
+
+@box/read ( b* side -- value* )
+	DUP #01 GTH ?{ POP /get-level JMP2r }
+	#02 EQU ?{
+		DUP2 /get-ink ORA ?/get-span
+		DUP2 EOR2 JMP2r }
+	DUP2 /is-full ?/get-span
+	DUP2 EOR2 JMP2r
+
+@box/get-span ( b* -- value* )
+	/get-w #00 SWP ;Unit MUL2 JMP2r
+
+@box/<set-ink> ( ink* b* -- )
+	STH2
+	DUP2 STH2kr .Box/hand ADD net/<update>
+	STH2r .Box/ink ADD !net/<update>
+
+%box/<feed> ( b* -- ) {
+	.Box/fed ADD STH2
+	#01 STH2r STA }
+
+@box/<pour> ( ink* b* red -- )
+	STHk ?{ DUP2 /<feed> }
+	.Box/in ADD STHr #10 SFT ADD STH2k LDA2 u16/add STH2r STA2
+	JMP2r
+
+@box/do-clear ( b* -- b* )
+	#0000 OVR2 .Box/in ADD STA2
+	#0000 OVR2 .Box/drain ADD STA2
+	DUP2 .Box/fed ADD STH2
+	#00 STH2r STA
+	JMP2r
+
+@box/do-settle ( b* -- b* )
+	DUP2 /get-supply OVR2 .Box/drain ADD LDA2 GTH2k ?{ POP2 DUP2 }
+	SUB2 OVR2 /get-capacity u16/min
+	( ) OVR2 /is-fed ?{ OVR2 .Box/ink ADD !net/<update> }
+	OVR2 !/<set-ink>
+
+%box/get-name-x ( b* -- x* width* ) {
+	STH2k .Box/name ADD font/get-width
+	( ) #00 STH2kr box/get-w #40 SFT2 OVR2 #01 SFT2 SUB2 STH2r box/get-x ADD2 SWP2 }
+
+@box/do-draw ( b* -- b* )
+	DUP2k /get-ink /get-height OVR2 .Box/shown ADD LDA2
+	( target* shown* ) EQU2k ?{ net/<wake> }
+	u16/ease OVR2 .Box/shown ADD STA2
+	#00 ;line/color STA
+	DUP2k /get-h #00 SWP #50 SFT2 /<fill>
+	DUP2 /is-red ink/get-color ;line/color STA
+	DUP2k .Box/shown ADD LDA2 /<fill>
+	DUP2 /<draw-ticks>
+	DUP2 #00 ;glass/gap frame/<draw>
+	DUP2k /get-tint ;glass/wall frame/<draw>
+	DUP2 !/<draw-name>
+
+@box/get-tint ( b* -- color )
+	DUP2 sel/is-picked ?{ /is-red ink/get-color JMP2r }
+	POP2 #0a JMP2r
+
+@box/<fill> ( b* rows* -- )
+	ORAk ?{ POP2 POP2 JMP2r }
+	,&rows STR2
+	[ LIT2 32 -Screen/auto ] DEO
+	DUP2 /get-bottom #0008 SUB2 ,&bottom STR2
+	DUP2 /get-x SWP2 /get-w
+	( x* cells ) &>f
+		STH
+		DUP2 /<fill-cell>
+		#0020 ADD2 STHr #01 SUB DUP ?/>f
+	POP POP2 JMP2r
+
+@box/<fill-cell> ( x* -- )
+	[ LIT2 &bottom $2 ] Screen/<set-pos>
+	;tiles/ink .Screen/addr DEO2
+	;line/color LDA #20 ORA .Screen/sprite [ LIT2 &rows $2 ] #03 SFT2 NIP
+	( color port full ) &>fc
+		DUP ?{
+			POP ;tiles/ink+8 ,&rows LDR2 #0007 AND2 SUB2 .Screen/addr DEO2
+			DEO
+			JMP2r }
+		STH
+		DEOk STHr #01 SUB !/>fc
+
+%box/get-surface ( b* -- y* ) {
+	DUP2 box/get-bottom SWP2 .Box/shown ADD LDA2 SUB2 }
+
+@box/<draw-ticks> ( b* -- )
+	STH2
+	[ LIT2 00 -Screen/auto ] DEO
+	;glass/tick .Screen/addr DEO2
+	STH2kr /get-x INC2 INC2 .Screen/x DEO2
+	STH2kr /get-h
+	&>th
+		DUP #02 LTH ?{
+			#01 SUB #00 OVR #50 SFT2 STH2kr /get-y ADD2
+			( tick* ) DUP2 STH2kr /get-surface GTH2 #00 EQU ?{
+				DUP2 #0004 SUB2 .Screen/y DEO2
+				[ LIT2 00 -Screen/sprite ] DEO }
+			POP2 !/>th }
+	POP ;glass/tick+8 .Screen/addr DEO2
+	STH2kr /get-bottom #000a SUB2 .Screen/y DEO2
+	STH2kr /get-w
+	&>tw
+		DUP #02 LTH ?{
+			#01 SUB #00 OVR #50 SFT2 STH2kr /get-x ADD2 #0004 SUB2 .Screen/x DEO2
+			[ LIT2 00 -Screen/sprite ] DEO !/>tw }
+	POP POP2r JMP2r
+
+@box/<draw-name> ( b* -- )
+	#01 ;font/color STA
+	STH2k .Box/name ADD STH2kr /get-name-x POP2 .Screen/x DEO2
+	STH2kr /get-bottom #0004 ADD2 .Screen/y DEO2
+	( name* ) LDAk LIT "# EQU ?{ POP2r !font/<draw> }
+	INC2 str/get-dec STH2r /get-reading font/<draw-pad> !font/<draw>
+
+@box/get-reading ( scale b* -- value* )
+	/get-level ;Unit DIV2k STH2k MUL2 SUB2
+	( scale rest* | units* ) ROT #00 SWP STH2k MUL2 #0078 ADD2 ;Unit DIV2
+	( part* | units* scale* ) MUL2r STH2r ADD2 JMP2r
+
+(
+@|Port )
+
+@port/get-x ( p* -- x* )
+	LDA2k STH2
+	INC2 INC2 LDA2 SWP
+	( offset side ) DUP #02 LTH ?{
+		#38 SFT2 STH2r box/get-x ADD2 JMP2r }
+	NIP ?{ STH2r box/get-x JMP2r }
+	STH2r box/get-right INC2 JMP2r
+
+@port/get-y ( p* -- y* )
+	LDA2k STH2
+	INC2 INC2 LDA2 SWP
+	( offset side ) DUP #01 GTH ?{
+		#38 SFT2 STH2r box/get-y ADD2 JMP2r }
+	NIP #02 EQU ?{ STH2r box/get-bottom JMP2r }
+	STH2r box/get-y JMP2r
+
+@port/is-hit ( p* -- t )
+	LDA2k .hit/port LDZ2 EQU2 ?{ POP2 #00 JMP2r }
+	INC2 INC2 LDA2 .hit/offset LDZ SUB INC #03 LTH SWP .hit/side LDZ EQU AND JMP2r
+
+@port/<draw-icon> ( -- )
+	overlay/<mark>
+	[ LIT2 00 -Screen/auto ] DEO
+	[ LIT2 00 -hit/side ] LDZ #20 SFT ;&lut ADD2
+	( lut* ) LDA2k ;hit/port /get-x ADD2 .Screen/x DEO2
+	INC2 INC2 LDA2 ;hit/port /get-y ADD2 .Screen/y DEO2
+	;pen/dot .Screen/addr DEO2
+	[ LIT2 4a -Screen/sprite ] DEO
+	JMP2r
+
+	&lut [2
+	fff7 fffc
+	0000 fffc
+	fffc fff7
+	fffc 0000 ]
+
+(
+@|Table )
+
+@table/<measure> ( -- )
+	;Box/size ;boxes ;boxes/end /find-last ,&box-end STR2
+	;Wire/size ;wires ;wires/end /find-last ,&wire-end STR2
+	JMP2r
+
+@table/find-last ( stride* from* end* -- last* )
+	&>fl
+		STH2
+		OVR2 STH2r SWP2 SUB2 LDA2k ORA ?{ EQU2k ?{ !/>fl } }
+	NIP2 ADD2 JMP2r
+
+@table/<each-box> ( fn* -- )
+	STH2
+	[ LIT2 &box-end =boxes ] ;boxes ;Box/size STH2r !/<each>
+
+@table/<each-wire> ( fn* -- )
+	STH2
+	[ LIT2 &wire-end =wires ] ;wires ;Wire/size STH2r
+	( >> )
+
+@table/<each> ( to* from* stride* fn* -- )
+	SWP2 STH2
+	STH2
+	( to* from* | stride* fn* ) &>l
+		LDA2k ORA #00 EQU ?{
+			STH2kr
+			( item* <> item* ) JSR2 }
+		OVR2r STH2r ADD2 GTH2k ?/>l
+	POP2 POP2 POP2r POP2r JMP2r
+
+@table/find-free ( to* from* stride* -- <item>* )
+	STH2
+	&>lf
+		LDA2k ORA ?{ NIP2 POP2r JMP2r }
+		STH2kr ADD2 GTH2k ?/>lf
+	POP2 POP2 POP2r #0000 JMP2r
+
+@table/<add> ( item* stride* to* from* -- )
+	ROT2 STH2k /find-free ORAk ?{ POP2 POP2 POP2r JMP2r }
+	STH2r
+	( >> )
+
+@mem/<copy> ( src* dst* length* -- )
+	,&length STR2
+	,&dst STR2
+	,&src STR2
+	;&mmu .System/expansion DEO2
+	JMP2r
+
+	&mmu [
+	01 &length 0000 0000 &src 0000 0000 &dst 0000 ]
+
+@mem/is-equal ( a* b* length -- t )
+	STH
+	&>e
+		OVR2 LDA STH
+		LDAk STHr EQU ?{
+			POP2 POP2 POPr #00 JMP2r }
+		INC2 SWP2 INC2 SWP2 LITr 01 SUBr STHkr ?/>e
+	POP2 POP2 POPr #01 JMP2r
+
+(
+@|Numbers )
+
+@u16/add ( a* b* -- c* )
+	OVR2 ADD2 GTH2k ?{ NIP2 JMP2r }
+	POP2 POP2 #ffff JMP2r
+
+%s16/gth ( a* b* -- t ) {
+	#8000 EOR2 SWP2 #8000 EOR2 LTH2 }
+
+@u16/get-heading ( from* to* -- heading )
+	EQU2k ?{ GTH2 ?{ #01 JMP2r }
+		#11 JMP2r }
+	POP2 POP2 #00 JMP2r
+
+@u16/ease ( target* level* -- level* )
+	GTH2k ?{
+		SWP2 OVR2 SWP2 SUB2 INC2 #01 SFT2 SUB2 JMP2r }
+	SWP2 OVR2 SUB2 INC2 #01 SFT2 ADD2 JMP2r
+
+(
+@|Stdlib )
+
+@manifest/scan ( but key -- fn* )
+	ORAk ?{ POP2 #ffff JMP2r }
+	,&bk STR2
+	;&dat
+	&>cat
+		DUP2 LDAk #00 SWP INC ADD2 SWP2 #0003 ADD2
+		&>opt
+			LDA2k [ LIT2 &bk $2 ] NEQ2 ?{
+				NIP2 INC2 INC2 LDA2 JMP2r }
+			#0006 ADD2 GTH2k ?/>opt
+		POP2 INC2 LDAk ?/>cat
+	POP2 #ffff JMP2r
+
+(
+@|Drawing )
+
+@scene/<draw> ( -- )
+	#0000 DUP2 Screen/<set-pos>
+	[ LIT2 80 -Screen/pixel ] DEO
+	table/<measure>
+	run/<reset>
+	;wire/do-route table/<each-wire>
+	;wire/do-draw-wall table/<each-wire>
+	net/is-paused ?{ JMP2r }
+	#02 ;font/color STA
+	#0008 DUP2 Screen/<set-pos>
+	;dict/paused !font/<draw>
+
+%scene/<draw-cores> ( pass* -- ) {
+	;wire/pass STA2
+	;wire/do-draw-core table/<each-wire> }
+
+@scene/<animate> ( -- )
+	#0000 /<draw-cores>
+	#0100 /<draw-cores>
+	#0101 /<draw-cores>
+	#0001 /<draw-cores>
+	;wire/do-draw-head table/<each-wire>
+	;box/do-draw !table/<each-box>
+
+@overlay/<mark> ( -- )
+	[ LIT2 01 _&full ] STR
+	JMP2r
+
+@overlay/<clear> ( -- )
+	[ LIT2 00 &full $1 ] SWP ,&full STR
+	?{ !cursor/<erase> }
+	#0000 DUP2 Screen/<set-pos>
+	[ LIT2 c0 -Screen/pixel ] DEO
+	JMP2r
+
+@cursor/<erase> ( -- )
+	[ LIT2 11 -Screen/auto ] DEO
+	,&x LDR2 ,&y LDR2 Screen/<set-pos>
+	;tiles/ink .Screen/addr DEO2
+	[ LIT2 40 -Screen/sprite ] DEO
+	JMP2r
+
+@cursor/<draw> ( -- )
+	[ LIT2 15 -Screen/auto ] DEO
+	.Mouse/x DEI2 ,&x STR2
+	.Mouse/y DEI2 ,&y STR2
+	[ LIT2 &x $2 ] [ LIT2 &y $2 ] Screen/<set-pos>
+	;&sprite-icn .Screen/addr DEO2
+	mode/get-id .hit/zone LDZ ORA #00 NEQ #05 MUL #45 ADD .Screen/sprite DEO
+	JMP2r
+
+@font/<draw> ( str* -- )
+	&>w
+		LDAk DUP ?{ POP POP2 JMP2r }
+		/<draw-char>
+		INC2 !/>w
+
+@font/<draw-dec> ( num -- )
+	DUP #0a LTH ?{
+		DUP #0a DIV LIT "0 ADD /<draw-char> }
+	#0a DIVk MUL SUB LIT "0 ADD !/<draw-char>
+
+@font/<draw-pad> ( value* -- )
+	#0064 /<draw-place>
+	#000a /<draw-place>
+	#0001 /<draw-digit>
+	POP2 JMP2r
+
+@font/<draw-place> ( value* place* -- value* )
+	LTH2k ?{ !/<draw-digit> }
+	POP2 #20 !/<draw-char>
+
+@font/<draw-digit> ( value* place* -- value* )
+	DIV2k #000a DIV2k MUL2 SUB2 NIP LIT "0 ADD NIP NIP
+	( >> )
+
+@font/<draw-char> ( c -- )
+	[ LIT2 15 -Screen/auto ] DEO
+	#20 SUB #00 SWP #40 SFT2 ;&chr ADD2 .Screen/addr DEO2
+	[ LIT2 &color $1 -Screen/sprite ] DEO
+	JMP2r
+
+@frame/<draw> ( b* color set* -- )
+	,&set STR2
+	,&color STR
+	STH2k DUP2 box/get-x [ LIT &color $1 ] /<draw-side>
+	STH2kr DUP2 box/get-right INC2 [ LIT2 10 _&color ] LDR ORA /<draw-side>
+	,&color LDR ;line/color STA
+	STH2kr box/get-x STH2kr box/get-y INC2 INC2 [ LIT2 00 _&is-wall ] LDR SUB2
+	( ) STH2kr box/get-w #20 SFT ,&set LDR2 #0008 ADD2 line/<draw-hor>
+	STH2kr box/get-x #0006 ADD2 STH2kr box/get-bottom
+	( ) STH2r box/get-w #20 SFT #02 SUB [ LIT2 &set $2 ]
+	( ) #0008 ADD2 !line/<draw-hor>
+
+@frame/<draw-side> ( b* x* color -- )
+	;line/color STA
+	STH2
+	,&set LDR2 ;glass/wall EQU2 ,&is-wall STR
+	( b* | x* ) DUP2 box/get-y STH2kr /<draw-lip>
+	STH2kr OVR2 box/get-y [ LIT2 00 _&is-wall ] LDR #30 SFT ADD2
+	( b* x* y* | x* ) STH2
+	OVR2 box/get-h STH2r ROT #20 SFT #01 SUB
+	( ) [ LIT &is-wall $1 ] SUB ,&set LDR2 line/<draw-ver>
+	[ LIT2 16 -Screen/auto ] DEO
+	STH2r #0004 SUB2 .Screen/x DEO2
+	box/get-bottom #0008 SUB2 .Screen/y DEO2
+	,&set LDR2 #0010 ADD2 .Screen/addr DEO2
+	;line/color LDA .Screen/sprite DEOk DEO
+	JMP2r
+
+@frame/<draw-lip> ( y* x* -- )
+	[ LIT2 00 -Screen/auto ] DEO
+	;line/color LDA STHk #10 AND ?{ #0006 SUB2 }
+	#0001 SUB2 .Screen/x DEO2
+	.Screen/y DEO2
+	STHkr #10 AND #01 SFT #08 EOR #00 SWP ;glass/lip ADD2 .Screen/addr DEO2
+	STHr #10 EOR .Screen/sprite DEO
+	JMP2r
+
+@line/<draw-hor> ( x* y* length addr* -- )
+	.Screen/addr DEO2
+	STH
+	#0004 SUB2 Screen/<set-pos>
+	STHr #01 !/<draw>
+
+@line/<draw-ver> ( x* y* length addr* -- )
+	.Screen/addr DEO2
+	STH
+	SWP2 #0004 SUB2 SWP2 Screen/<set-pos>
+	STHr #02
+	( >> )
+
+@line/<draw> ( length auto -- )
+	.Screen/auto DEO
+	[ LITr 00 ] STH
+	SUBr [ LIT2 &color $1 -Screen/sprite ]
+	&>l
+		DEOk INCr STHkr ?/>l
+	POPr POP2 JMP2r
+
+(
+@|Cable )
+
+@cable/<from> ( p* -- )
+	STH2k LDA2 ,&box STR2
+	STH2kr port/get-side ;&side-from STA
+	STH2kr port/get-x #0001 ;&side-from LDA /extend-x ;&sx STA2
+	STH2r port/get-y #0001 ;&side-from LDA /extend-y ;&sy STA2
+	JMP2r
+
+@cable/<to> ( p* -- )
+	LDA2k [ LIT2 &box $2 ] EQU2 ;&is-loop STA
+	STH2k port/get-side ;&side-to STA
+	STH2kr port/get-x #0008 ;&side-to LDA /extend-x ;&ex STA2
+	STH2r port/get-y #0008 ;&side-to LDA /extend-y ;&ey STA2
+	JMP2r
+
+@cable/<to-point> ( x* y* -- )
+	#0100 ADD2 ;&ey STA2
+	#0100 ADD2 ;&ex STA2
+	;&side-from LDA #01 EOR ;&side-to STA
+	#00 ;&is-loop STA
+	JMP2r
+
+@cable/extend-y ( v* k* side -- v* )
+	#02 SUB
+	( >> )
+
+@cable/extend-x ( v* k* side -- v* )
+	STH
+	SWP2 #0100 ADD2 SWP2 STHr
+	( v* k* side ) DUP ?{ POP SUB2 JMP2r }
+	#01 NEQ ?{ ADD2 #0001 SUB2 JMP2r }
+	POP2 JMP2r
+
+(
+@|Route )
+
+@cable/<route> ( -- )
+	/<normalize>
+	#0018 ;&cap STA2
+	;&nodes ;&last STA2
+	;&sx LDA2 ;&sy LDA2 /<push>
+	/<bend>
+	;&ex LDA2 ;&ey LDA2 !/<push>
+
+@cable/<normalize> ( -- )
+	;&side-from LDA #01 GTH DUP ;&is-swap STA
+	?{ !/<reflect> }
+	;&sx LDA2 ;&sy LDA2 ;&sx STA2
+	;&sy STA2
+	;&ex LDA2 ;&ey LDA2 ;&ex STA2
+	;&ey STA2
+	;&side-from LDA2 #0202 EOR2 ;&side-from STA2
+	( >> )
+
+@cable/<reflect> ( -- )
+	;&side-from LDA #00 EQU ,&is-flip-x STR
+	;&sx LDA2 /flip-x ;&sx STA2
+	;&ex LDA2 /flip-x ;&ex STA2
+	;&side-to LDA DUP #01 GTH ?{
+		DUP ,&is-flip-x LDR EOR ;&side-to STA }
+	#03 EQU ,&is-flip-y STR
+	;&sy LDA2 /flip-y ;&sy STA2
+	;&ey LDA2 /flip-y ;&ey STA2
+	JMP2r
+
+@cable/flip-x ( v* -- v* )
+	[ LIT &is-flip-x $1 ] !/flip
+
+@cable/flip-y ( v* -- v* )
+	[ LIT &is-flip-y $1 ]
+	( >> )
+
+@cable/flip ( v* flag -- v* )
+	?{ JMP2r }
+	#0800 SWP2 SUB2 JMP2r
+
+@cable/<push> ( x* y* -- )
+	/flip-y SWP2 /flip-x SWP2 [ LIT &is-swap $1 ] #00 EQU ?{ SWP2 }
+	SWP2 .Screen/width DEI2 /<append>
+	.Screen/height DEI2
+	( >> )
+
+@cable/<append> ( v* length* -- )
+	#00fd ADD2 u16/min #0102 u16/max [ LIT2 &last =&nodes ] INC2k INC2 ,&last STR2
+	STA2
+	JMP2r
+
+@cable/<bend> ( -- )
+	;&side-to LDA DUP ?{ POP !/<bend-ahead> }
+	#01 NEQ ?{ !/<bend-back> }
+	;&is-loop LDA ?/<bend-loop>
+	;&ex LDA2 ;&sx LDA2 #0006 ADD2 GTH2
+	( ) ;&ey LDA2 ;&sy LDA2 #0007 ADD2 GTH2 AND ?/<bend-once>
+	;&sx LDA2 #001c ADD2 ;&ey LDA2 #001c SUB2 !/<bend-over>
+
+@cable/<bend-once> ( -- )
+	;&ex LDA2 ;&sy LDA2 !/<push>
+
+@cable/<bend-over> ( x* y* -- )
+	OVR2 ;&sy LDA2 /<push>
+	STH2k /<push>
+	;&ex LDA2 STH2r !/<push>
+
+@cable/<bend-loop> ( -- )
+	;&sx LDA2 ;&ex LDA2 u16/diff ;&sy LDA2 ;&ey LDA2 u16/diff u16/max
+	( ) #0010 u16/max DUP2 ;&cap STA2
+	DUP2 ADD2
+	( size* ) ;&ex LDA2 OVR2 ADD2 SWP2 ;&sy LDA2 SWP2 SUB2 !/<bend-over>
+
+@cable/<bend-back> ( -- )
+	;&sx LDA2 ;&ex LDA2 u16/max #001c ADD2 DUP2 ;&sy LDA2 /<push>
+	;&ey LDA2 !/<push>
+
+@cable/<bend-ahead> ( -- )
+	;&ex LDA2 ;&sx LDA2 #0006 ADD2 GTH2 ?{ !/<bend-around> }
+	;&sy LDA2 ;&ey LDA2 NEQ2 ?{ JMP2r }
+	;&sx LDA2 ;&ex LDA2 ADD2 #01 SFT2 DUP2 ;&sy LDA2 /<push>
+	;&ey LDA2 !/<push>
+
+@cable/<bend-around> ( -- )
+	;&sx LDA2 #001c ADD2 ;&sy LDA2 ;&ey LDA2 u16/min #0030 SUB2
+	( ) OVR2 ;&sy LDA2 /<push>
+	STH2k /<push>
+	;&ex LDA2 #001c SUB2 DUP2 STH2r /<push>
+	;&ey LDA2 !/<push>
+
+%cable/get-length ( node* other* -- length* ) {
+	OVR2 LDA2 OVR2 LDA2 u16/diff STH2
+	INC2 INC2 LDA2 SWP2 INC2 INC2 LDA2 u16/diff STH2r ADD2 }
+
+@cable/<trace> ( -- )
+	run/<begin>
+	#0000 ,&turned STR2
+	;&nodes
+	&>t
+		,&node STR2
+		,&node LDR2 #0004 ADD2 ,&next STR2
+		[ LIT2 &node $2 ] [ LIT2 &next $2 ] /get-step ,&step STR
+		,&node LDR2 ,&next LDR2 /get-length [ LIT2 &turned $2 ] SUB2
+		( length* ) ,&next LDR2 #0004 ADD2 ;&last LDA2 NEQ2 ?{
+			( ) ,&step LDR !run/<emit> }
+		,&next LDR2 ,&node LDR2 /get-span
+		( ) ,&next LDR2 DUP2 #0004 ADD2 /get-span u16/min
+		( ) ;&cap LDA2 u16/min DUP2 ,&turned STR2
+		( length* radius* ) SUB2 ,&step LDR run/<emit>
+		,&turned LDR2 [ LIT &step $1 ] ,&next LDR2 DUP2 #0004 ADD2 /get-step
+		( radius* before after ) run/<emit-arc>
+		,&next LDR2 !/>t
+
+@cable/get-step ( from* to* -- step )
+	OVR2 LDA2 OVR2 LDA2 u16/get-heading STH
+	INC2 INC2 LDA2 SWP2 INC2 INC2 LDA2 SWP2 u16/get-heading #10 SFT STHr ORA JMP2r
+
+@cable/get-span ( node* other* -- length* )
+	OVR2 OVR2 /get-length STH2
+	DUP2 ;&nodes EQU2 STH
+	#0004 ADD2 ;&last LDA2 EQU2 STHr ORA NIP NIP STH2r ROT ?{ #01 SFT2 }
+	JMP2r
+
+@cable/<preview> ( -- )
+	/<trace>
+	;grab/port port/is-red #10 SFT #41 ADD ;run/old STA
+	#0000 DUP2 /<preview-line>
+	#0001 #0000 /<preview-line>
+	#ffff #0000 /<preview-line>
+	#0000 INC2k /<preview-line>
+	#0000 #ffff /<preview-line>
+	;run/begin LDA2 ;run/end STA2
+	JMP2r
+
+@cable/<preview-line> ( dx* dy* -- )
+	;&nodes+2 LDA2 #0100 SUB2 ADD2 .Screen/y DEO2
+	;&nodes LDA2 #0100 SUB2 ADD2 .Screen/x DEO2
+	;run/end LDA2 ;run/begin LDA2 #0000 !run/<draw>
+
+(
+@|Run )
+
+@run/<reset> ( -- )
+	;&pool ;&end STA2
+	JMP2r
+
+@run/<begin> ( -- )
+	;&end LDA2 ;&begin STA2
+	#0000 ;&total STA2
+	JMP2r
+
+@run/<emit> ( count* step -- )
+	,&emit-step STR
+	DUP2 ;&total LDA2 ADD2 ;&total STA2
+	&>e
+		ORAk ?{ POP2 JMP2r }
+		DUP2 #00ff u16/min STH2k SUB2 [ LIT &emit-step $1 ] STHr POPr /<append> !/>e
+
+@run/<append> ( step count -- )
+	;&end LDA2 DUP2 ;&pool-end LTH2 ?{ POP2 POP2 JMP2r }
+	INC2k INC2 ;&end STA2
+	STA2
+	JMP2r
+
+@run/<emit-arc> ( radius* before after -- )
+	,&after STR
+	,&before STR
+	DUP2 u16/negate ,&x STR2
+	#0000 ,&y STR2
+	DUP2 ADD2 u16/negate INC2 INC2 ,&err STR2
+	&>a
+		,&x LDR2 ORA ?{ JMP2r }
+		[ LIT2 00 _&step ] STR
+		[ LIT2 &err $2 ] DUP2 [ LIT2 &y $2 ] s16/gth ?{
+			,&y LDR2 INC2 DUP2 ,&y STR2
+			/<grow>
+			[ LIT &before $1 ] ,&step STR }
+		( err* ) [ LIT2 &x $2 ] s16/gth ,&err LDR2 ,&y LDR2 s16/gth
+		( ) ORA #00 EQU ?{
+			,&x LDR2 INC2 DUP2 ,&x STR2
+			/<grow>
+			[ LIT &after $1 ] #0001 ROT /<emit> }
+		[ LIT &step $1 ] DUP ?{ POP !/>a }
+	#0001 ROT /<emit> !/>a
+
+@run/<grow> ( v* -- )
+	INC2k ADD2 ,&err LDR2 ADD2 ,&err STR2
+	JMP2r
+
+@run/<draw> ( to* from* steps* -- )
+	,&steps STR2
+	&>d
+		LDA2k SWP DUP .Screen/auto DEO
+		#30 AND ,&flip STR
+		#00 SWP DUP2 [ LIT2 &steps $2 ] u16/min
+		( count* n* ) DUP2 ,&steps LDR2 SWP2 SUB2 ,&steps STR2
+		DUP [ LIT &new $1 ] /<draw-run>
+		SUB2 NIP [ LIT &old $1 ] /<draw-run>
+		INC2 INC2 GTH2k ?/>d
+	POP2 POP2 JMP2r
+
+@run/<draw-run> ( count color -- )
+	[ LIT &flip $1 ] ORA .Screen/pixel ROT DUP ?{ POP POP2 JMP2r }
+	[ LITr 00 ] STH
+	SUBr
+	&>r
+		DEOk INCr STHkr ?/>r
+	POPr POP2 JMP2r
+
+(
+@|Tip )
+
+@arrow/<draw> ( p* color -- )
+	STH
+	[ LIT2 16 -Screen/auto ] DEO
+	STH2k port/get-side #06 MUL #00 SWP ;&lut ADD2
+	( lut* ) LDA2k STH2kr port/get-x ADD2 .Screen/x DEO2
+	INC2 INC2 LDA2k STH2r port/get-y ADD2 .Screen/y DEO2
+	INC2 INC2 LDA2 [ LIT &is-ring $1 ] #60 SFT ADD
+	( ) #00 SWP ;&chr ADD2 .Screen/addr DEO2
+	STHr ORA .Screen/sprite DEOk DEO
+	JMP2r
+
+	&lut [4
+	fff1 fff9 00 00
+	0007 fff9 10 00
+	fff9 fff1 00 20
+	fff9 0007 20 20 ]
+
+(
+@|Assets )
+
+@dict/inkwell "Ink 00
+	&new "New 00
+	&open "Open 00
+	&save "Save 00
+	&paused "Paused 00
+	&edit "Edit 00
+	&copy "Copy 00
+	&cut "Cut 00
+	&paste "Paste 00
+	&erase "Erase 00
+	&select "Select 00
+	&all "All 00
+	&drop "Unselect 00
+
+@appicon [8
+	0000 3f20 2030 2020 0000 001f 1f0f 1f1f
+	0000 ff00 0000 0000 0000 00ff ffff ffff
+	0000 fe06 0408 0810 0000 00f8 f8f0 f0e0
+	2020 302f 2f2f 2f3f 1f1f 0f1f 1f1f 1f0f
+	0000 00ff ffff ffff ffff ffff ffff ffff
+	1010 10d0 d0d0 d0d0 e0e0 e0e0 e0e0 e0e0
+	2f2f 2f27 100f 0000 1f1f 1f1f 0f00 0000
+	ffff ffff 00ff 0000 ffff ffff ff00 0000
+	d0d0 d090 20c0 0000 e0e0 e0e0 c000 0000 ]
+
+@cursor/sprite-icn [ 80c0 e0f0 f8fc feff f8d8 8c0c 0606 0000 ]
+
+@tiles/ink [ ffff ffff ffff ffff ]
+	&ink+8 [ 0000 0000 0000 0000 ]
+
+@pen/dot [ 001c 2241 4141 221c ]
+
+@glass/wall [
+	0808 0808 0808 0808 0000 00ff 0000 0000 0808 0404 0201 0000 0000 0000 0000 c03f
+	0000 0000 0000 0000 0000 0000 0000 0000 ]
+	&gap [
+	0c0c 0c0c 0c0c 0c0c 0000 ffff 0000 0000 0c0c 0e0e 0f0f 0f0f 0000 0000 00c0 ffff
+	0000 0000 0000 0000 0000 0000 0000 0000 ]
+	&lip [ fc0c 1020 4040 8080 8080 8080 8080 8080 ]
+	&tick [ 0000 0000 e000 0000 ]
+	&tick+8 [ 0000 0000 0008 0808 ]
+
+@arrow/chr [
+	0000 0000 0000 0101 0000 0000 6070 f8fc 0100 0000 0000 0000 f870 6000 0000 0000
+	0000 0000 0000 0003 0000 0000 0000 0080 030f 0f07 0301 0000 80e0 e0c0 8000 0000
+	0000 0000 0000 0000 0000 0000 0070 f8d8 0000 0000 0000 0000 f870 0000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000 0307 0607 0300 0000 80c0 c0c0 8000 0000 ]
+
+@page/boxes [
+	0101 0060 0028 00f0 00f0 0000 0000 0000 0020 7465 6100 0000 0000 0000 0000 0000
+	0101 0060 0070 00f0 00f0 0000 0000 0000 0020 7269 6365 0000 0000 0000 0000 0000
+	0101 0060 00b8 00f0 00f0 0000 0000 0000 0020 7361 6c74 0000 0000 0000 0000 0000
+	0101 0060 0100 0000 0000 0000 0000 0000 0000 726f 7065 0000 0000 0000 0000 0000
+	0101 0060 0148 0000 0000 0000 0000 0000 0000 736f 6170 0000 0000 0000 0000 0000
+	0501 00e0 00b8 0000 0000 0000 0000 0000 0000 6c69 7374 0000 0000 0000 0000 0000
+	0101 01d0 0048 0000 0000 0000 0000 0000 0000 616c 6c20 646f 6e65 0000 0000 0000
+	0101 01d0 00b8 0000 0000 0000 0000 0000 0000 7072 6f67 7265 7373 0000 0000 0000
+	0101 0190 0130 0000 0000 0000 0000 0001 0000 0000 0000 0000 0000 0000 0000 0000
+	0101 01f0 0130 00f0 00f0 0000 0000 0000 0020 6c65 6674 0000 0000 0000 0000 0000 ]
+	&wires [
+	8000 0102 80a0 0002 0000 0000 8020 0102 80a0 0002 0000 0000 8040 0102 80a0 0002
+	0000 0000 8060 0102 80a0 0002 0000 0000 8080 0102 80a0 0002 0000 0000 80a0 020a
+	80c0 0002 0000 0000 80a0 0102 80e0 0002 0000 0000 80a0 0103 8100 0202 0000 0000
+	8100 0102 8120 0002 0000 0100 ] &end
+
+@font/chr [
+	0000 0000 0000 0000 0000 0000 0000 0000 0000 1010 1020 2020 2000 4040 0000 0000
+	0000 0050 5000 0000 0000 0000 0000 0000 0000 0024 24fc 4848 fc90 9000 0000 0000
+	0000 083c 4a50 5030 2828 48f0 4000 0000 0000 1129 2a14 0810 2854 9488 0000 0000
+	0000 1824 2428 3052 9488 8876 0000 0000 0000 0040 4000 0000 0000 0000 0000 0000
+	0004 0808 1010 2020 2020 2010 1000 0000 0020 2010 1010 1010 2020 4040 8000 0000
+	0000 0024 187e 1824 0000 0000 0000 0000 0000 0000 0010 107c 1010 0000 0000 0000
+	0000 0000 0000 0000 0000 0020 2040 0000 0000 0000 0000 007c 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 0040 0000 0000 0001 0102 0404 0810 2020 4080 8000 0000
+	0000 1824 4444 8484 8888 9060 0000 0000 0000 0818 2810 1010 1020 2070 0000 0000
+	0000 1c22 0204 0810 2040 80f8 0000 0000 0000 1c22 0204 1804 0404 8870 0000 0000
+	0000 0408 0810 2848 fc10 1010 0000 0000 0000 3e20 2078 4404 0404 8870 0000 0000
+	0000 0c10 2040 58e4 8484 8870 0000 0000 0000 3e02 0408 1010 2020 4040 0000 0000
+	0000 1c22 4244 3844 8484 8870 0000 0000 0000 1c22 4242 463c 0408 1060 0000 0000
+	0000 0000 0000 4000 0000 0040 0000 0000 0000 0000 0000 2000 0000 0020 2040 0000
+	0000 0000 0008 1020 4020 1008 0000 0000 0000 0000 0000 007c 0000 7c00 0000 0000
+	0000 0000 0040 2010 0810 2040 0000 0000 0000 003c 4242 0408 1010 0010 0000 0000
+	0000 0000 1e21 4e52 524f 201c 0000 0000 0000 0c0c 1414 2424 7c44 8484 0000 0000
+	0000 1e11 1122 3c22 2242 4478 0000 0000 0000 0e11 2020 4040 4040 4438 0000 0000
+	0000 3c22 2242 4242 4484 88f0 0000 0000 0000 1f10 1020 3c20 2040 407c 0000 0000
+	0000 1f10 1020 3c20 2040 4040 0000 0000 0000 0e11 2020 404e 4244 443c 0000 0000
+	0000 2121 2142 7e42 4284 8484 0000 0000 0000 1f04 0408 0808 0810 107c 0000 0000
+	0000 0702 0204 0404 0488 8870 0000 0000 0000 2122 2448 7050 4888 8484 0000 0000
+	0000 1010 1020 2020 2040 407c 0000 0000 0000 2121 3356 5a5a 4284 8484 0000 0000
+	0000 2121 3152 524a 4a8c 8484 0000 0000 0000 0e11 2121 4141 4242 4438 0000 0000
+	0000 1e11 1121 223c 2040 4040 0000 0000 0000 0e11 2121 4141 4252 5438 0600 0000
+	0000 1e11 1122 3c30 2848 4444 0000 0000 0000 1e21 2020 1008 0404 8478 0000 0000
+	0000 7f08 0810 1010 1020 2020 0000 0000 0000 2121 4142 4242 8284 8478 0000 0000
+	0000 2121 2222 2424 2828 3030 0000 0000 0000 2121 2122 2a5a 6a6c 4444 0000 0000
+	0000 2121 1214 1818 2848 8484 0000 0000 0000 2121 1212 1408 0810 1010 0000 0000
+	0000 3f01 0204 0810 2040 80fc 0000 0000 001e 1010 1020 2020 2040 4040 7800 0000
+	0040 4040 2020 2010 1010 0808 0800 0000 0078 0808 0810 1010 1020 2020 e000 0000
+	0000 0020 5000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 00f8 0000 0000
+	0000 0040 2000 0000 0000 0000 0000 0000 0000 0000 001e 2222 4444 4c32 0000 0000
+	0000 3010 102c 3222 2244 4438 0000 0000 0000 0000 001c 2220 4040 4438 0000 0000
+	0000 0101 011e 2222 4244 4c32 0000 0000 0000 0000 001c 2224 7840 4438 0000 0000
+	0000 0304 0808 3e08 1010 1010 2020 4000 0000 0000 001e 2222 4444 4c34 0848 7000
+	0000 3010 102e 3222 2244 4446 0000 0000 0000 0404 000c 1808 0810 121c 0000 0000
+	0000 0404 000c 1808 0808 1010 1020 c000 0000 1010 102e 3222 3c48 4442 0000 0000
+	0000 0c04 0408 0808 0810 1418 0000 0000 0000 0000 00b7 4949 4992 9293 0000 0000
+	0000 0000 006e 3222 2244 4446 0000 0000 0000 0000 001c 2222 4244 4438 0000 0000
+	0000 0000 002c 7222 2244 4478 4080 8000 0000 0000 001a 2622 4244 4c34 0808 0800
+	0000 0000 0016 3a10 1020 2020 0000 0000 0000 0000 001c 2220 1804 4438 0000 0000
+	0000 0008 083e 0810 1010 2418 0000 0000 0000 0000 0062 2222 4244 4c32 0000 0000
+	0000 0000 0062 2222 2224 2830 0000 0000 0000 0000 0061 2141 495a 6644 0000 0000
+	0000 0000 0031 120c 0818 2446 0000 0000 0000 0000 0062 2222 4444 4c34 0848 7000
+	0000 0000 001d 2204 0810 2052 0c00 0000 0006 0808 0810 6010 1020 2020 1800 0000
+	0000 1010 1020 2020 2040 4040 0000 0000 0030 0808 0810 100c 1020 2020 c000 0000
+	0000 0032 4c00 0000 0000 0000 0000 0000 ]
+
+(
+@|Memory )
+
+|8000 @boxes $800 &end
+
+@wires $600 &end
+
+@routes $600
+
+@picks $800
+
+@snarf/boxes $800 &boxes-end &wires $600 &wires-end
+
+@snarf/left $2 &right $2 &top $2 &bottom $2
+
+@run/pool $5400 &pool-end &end $2 &begin $2 &total $2
+
+@cable/sx $2 &sy $2 &ex $2 &ey $2 &side-from $1 &side-to $1 &is-loop $1
+	( ) &cap $2
+	( ) &nodes $2 &nodes+2 $1e
+

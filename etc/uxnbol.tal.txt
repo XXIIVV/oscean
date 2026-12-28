@@ -1,0 +1,438 @@
+( 54K . Uxnbol
+| To Chipwitz )
+
+|00 @System/vector $2 &expansion $2 &wst $1 &rst $1 &metadata $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|20 @Screen/vector $2 &width $2 &height $2 &auto $1 &pad $1 &x $2 &y $2 &addr $2 &pixel $1 &sprite $1
+|80 @Controller/vector $2 &button $1 &key $1
+|0190 @Screen/w
+|00f0 @Screen/h
+|0158 @Screen/edge
+
+|000
+
+	@flow/count $4
+	@pen/color $1
+
+|100
+
+@on-reset ( -> )
+	#f0a3 DUP2 .System/r DEO2
+	DUP2 .System/g DEO2
+	.System/b DEO2
+	;Screen/w .Screen/width DEO2
+	;Screen/h .Screen/height DEO2
+	;sel/on-button .Controller/vector DEO2
+	( >> )
+
+@sel/on-change ( -> )
+	page/<clear>
+	[ LIT2 &at 01 &at+1 00 ] /<draw-header>
+	page/<draw>
+	/<draw-cursor>
+	BRK
+
+|140
+
+@sel/<draw-header> ( addr* -- )
+	SWPk byte/<draw>
+	byte/<draw>
+	#0030 .Screen/x DEO2
+	LDAk byte/<draw>
+	#33 SFT2 .Screen/addr DEO2
+	#0048 .Screen/x DEO2
+	[ LIT2 05 -Screen/sprite ] DEO
+	JMP2r
+
+@sel/<draw-cursor> ( -- )
+	;&at+1 LDA #0000 card/<set-pos>
+	POP [ LIT2 41 -Screen/auto ] DEO
+	;&icn .Screen/addr DEO2
+	[ LIT2 00 -Screen/sprite ] DEOk DEOk DEO
+	JMP2r
+
+|180
+
+@sel/on-button ( -> )
+	.Controller/key DEI DUP ?/on-key
+	POP .Controller/button DEI DUP #f0 AND ?{ POP BRK }
+	( A+B+up ) DUP #13 NEQ ?{ POP !program }
+	DUP #01 AND ?/nudge
+	!/move
+
+@sel/get-dir ( button -- dir* )
+	#04 SFT DUP #01 SFT SWP #03 SFT SUB #03 AND #10 SFT #00 SWP JMP2r
+
+|1c0
+
+@sel/on-key ( key -> )
+	DUP #0d NEQ ?{ POP !program }
+	LIT "0 SUB DUP #0a LTH ?/type
+	#27 SUB DUP #0a SUB #06 LTH ?/type
+	POP BRK
+
+@sel/type ( digit -> )
+	;&at LDA2 STH2k LDA #40 SFT ORA STH2r STA !/on-change
+
+|200
+
+@sel/move ( button -> )
+	STHk /get-dir STHr #02 AND #20 SFT ADD ;&steps ADD2 LDA2
+	( ) ;&at LDA2 ADD2 ;&at STA2 !/on-change
+
+@sel/nudge ( button -> )
+	/get-dir ;&nudges ADD2 LDA2
+	( add mask ) ;&at LDA2 STH2k LDA ROT OVR ADD OVR EOR ROT AND EOR
+	( ) STH2r STA !/on-change
+
+|240
+
+@page/<clear> ( -- )
+	#0000 DUP2 .Screen/x DEO2
+	.Screen/y DEO2
+	[ LIT2 80 -Screen/pixel ] DEO
+	[ LIT2 01 -pen/color ] STZ
+	#0008 .Screen/x DEO2
+	#0010 .Screen/y DEO2
+	JMP2r
+
+@page/<draw> ( -- )
+	[ LIT2 05 -pen/color ] STZ
+	#00 /<draw-cells>
+	[ LIT2 00 -pen/color ] STZ
+	#00 /<draw-cells>
+	#01 !/<draw-cells>
+
+|280
+
+@page/<draw-cells> ( cards -- )
+	,&cards STR
+	;sel/at LDA #00 [ LIT2 00 _&left ] STR
+	&>l
+		LDAk [ LIT &left $1 ] STHk opc/get-left ,&left STR
+		DUP ;sel/at+1 LDA EOR #c0 AND ?{
+			DUP2 ,&left LDR STHkr /<draw-cell> }
+		POPr INC DUP ?/>l
+	POP2 JMP2r
+
+@page/<draw-cell> ( addr* after before -- )
+	[ LIT &cards $1 ] ?card/<draw>
+	NIP !flow/<draw-jump>
+
+|2c0
+
+@card/<draw> ( addr* after before -- )
+	STH2
+	#0000 /<set-pos>
+	[ LIT2 45 -Screen/auto ] DEO
+	LDAk STHkr ORA ?{
+		DUP2 ;sel/at LDA2 EQU2 ?{
+			;&empty .Screen/addr DEO2
+			[ LIT2 05 -Screen/sprite ] DEOk DEOk DEO
+			POP2 POP2r JMP2r } }
+	STH2kr /<draw-frame>
+	STHr ?/value
+	LDAk #00 EQU ?/value
+	DUP2 STHr flow/<draw-next> !opc/<draw>
+
+|300
+
+@card/value ( addr* . after -- )
+	POPr #0304 /<set-pos>
+	LDA !byte/<draw-large>
+
+@card/<draw-frame> ( after before -- )
+	STH2
+	;&join STHr ?{ POP2 ;&frame }
+	( ) .Screen/addr DEO2
+	[ LIT2 05 -Screen/sprite ] DEOk DEOk
+	( ) ;&join STHr ?{ POP2 ;&cap }
+	( ) .Screen/addr DEO2
+	DEO
+	JMP2r
+
+|340
+
+@card/<set-pos> ( cell x y -- cell )
+	STH2
+	DUP /get-y #00 STHr ADD2 .Screen/y DEO2
+	DUP /get-x #00 STHr ADD2 .Screen/x DEO2
+	JMP2r
+
+@card/get-x ( cell -- x* )
+	#0f AND #0018 ROT #00 SWP MUL2 #0008 ADD2 JMP2r
+
+@card/get-y ( cell -- y* )
+	#30 AND #00 SWP DUP2 #10 SFT2 ADD2 #0020 ADD2 JMP2r
+
+|380
+
+@opc/<draw> ( addr* -- )
+	DUP2 /<draw-icon>
+	LDAk #1f AND ?/<draw-modes>
+	LDAk #80 AND ?{ !flow/<draw-label> }
+	POP2 JMP2r
+
+@opc/<draw-modes> ( addr* -- )
+	#031a card/<set-pos>
+	[ LIT2 05 -Screen/auto ] DEO
+	;badge/icn .Screen/addr DEO2
+	LDAk #20 AND #05 SFT .Screen/sprite DEO
+	LDA #07 SFT .Screen/sprite DEO
+	JMP2r
+
+|3c0
+
+@opc/<draw-icon> ( addr* -- )
+	#0304 card/<set-pos>
+	LDA DUP #9f AND ?{
+		#05 SFT #00 SWP ;&immediates ADD2 LDA }
+	DUP #1f AND #00 SWP #50 SFT2 ;&icn ADD2 .Screen/addr DEO2
+	[ LIT2 16 -Screen/auto ] DEO
+	#40 AND #04 SFT DUP #00 EQU ORA .Screen/sprite DEOk DEO
+	JMP2r
+
+|400
+
+@opc/get-left ( op left -- left )
+	DUP #00 EQU ?{ NIP #01 SUB JMP2r }
+	POP DUP #1f AND #00 EQU ?{ DUP EOR JMP2r }
+	#05 SFT #00 SWP ;&lengths ADD2 LDA JMP2r
+
+|440
+
+@flow/<draw-next> ( addr* after -- )
+	STH
+	LDAk #1f AND #0c NEQ ?{ POP2 POPr JMP2r }
+	LDAk #40 NEQ ?{ POP2 POPr JMP2r }
+	NIP STHr OVR ADD EORk #40 AND ?{
+		#1519 card/<set-pos>
+		[ LIT2 05 -Screen/auto ] DEO
+		;arrow/icn .Screen/addr DEO2
+		[ LIT2 05 -Screen/sprite ] DEO }
+	POP2 JMP2r
+
+|480
+
+@flow/<draw-jump> ( addr* before -- )
+	STH
+	LDAk #9f AND STHr ORA #00 EQU ?{ POP2 JMP2r }
+	LDAk ?{ POP2 JMP2r }
+	.pen/color LDZ ?{
+		DUP2 ;sel/at LDA2 EQU2 ?{ POP2 JMP2r } }
+	/get-target ?{ NIP ROT POP !/<draw-line> }
+	POP2 NIP !/<draw-exit>
+
+|4c0
+
+@flow/<draw-exit> ( cell -- )
+	[ LIT2 00 -Screen/auto ] DEO
+	#0424 card/<set-pos>
+	DUP #01 /get-gap .Screen/y pen/<draw>
+	;Screen/edge .Screen/x pen/<draw>
+	.pen/color LDZ ?{ POP JMP2r }
+	#30 AND #04 SFT .&count ADD LDZk INC #80 ORA SWP STZ
+	JMP2r
+
+|500
+
+@flow/<draw-label> ( addr* -- )
+	DUP2 ;sel/at LDA2 EQU2 #03 MUL INC .pen/color STZ
+	/get-target ?{ POP2 POP2 JMP2r }
+	STH2
+	NIP /<draw-tip>
+	STHr STHr byte/<draw> !byte/<draw>
+
+@flow/get-count ( cell -- count flag )
+	#30 AND #04 SFT .&count ADD LDZk STHk #7f AND DUP #01 SUB ROT STZ
+	( ) STHr JMP2r
+
+|540
+
+@flow/<draw-tip> ( cell -- )
+	DUP card/get-y #0028 ADD2 .Screen/y DEO2
+	/get-count STH
+	#0180 ROT #28 MUL #00 SWP SUB2 .Screen/x DEO2
+	[ LIT2 01 -Screen/auto ] DEO
+	;arrow/tip STHr #7f GTH ?{ POP2 ;card/join+8 }
+	( ) .Screen/addr DEO2
+	[ LIT2 01 -Screen/sprite ] DEO
+	JMP2r
+
+|580
+
+@flow/<draw-line> ( from to -- )
+	[ LIT2 00 -Screen/auto ] DEO
+	DUP2 #f0f0 AND2 GTHk #00 EQU STH
+	LTH #00 EQU ROT STHr SWP2 /<draw-target> !/<draw-source>
+
+@flow/get-side ( cell right -- x* )
+	#07 MUL #04 ADD SWP card/get-x ROT #00 SWP ADD2 JMP2r
+
+@flow/get-gap ( cell bottom -- y* )
+	#30 MUL SWP card/get-y ROT #00 SWP ADD2 #0008 SUB2 JMP2r
+
+|5c0
+
+@flow/<draw-target> ( cell bottom -- )
+	DUP2 /get-side .Screen/x DEO2
+	DUP2 /<draw-head>
+	/get-gap .Screen/y DEO2
+	JMP2r
+
+@flow/<draw-head> ( cell bottom -- )
+	.pen/color LDZ ?{ POP2 JMP2r }
+	STH
+	card/get-y STHkr #28 MUL #00 SWP ADD2 #0006 SUB2 .Screen/y DEO2
+	;arrow/head .Screen/addr DEO2
+	STHr #50 SFT .pen/color LDZ ORA .Screen/sprite DEO
+	JMP2r
+
+|600
+
+@flow/<draw-source> ( cell bottom -- )
+	DUP2 /get-gap DUP2 .Screen/y DEI2 EQU2 ?{
+		#0000 .Screen/x pen/<draw>
+		DUP2 .Screen/y pen/<draw> }
+	POP2 DUP2 #00 EQU /get-side .Screen/x pen/<draw>
+	SWP card/get-y ROT #28 MUL #00 SWP ADD2 #0004 SUB2 .Screen/y !pen/<draw>
+
+|640
+
+@flow/get-target ( addr* -- addr* target* far )
+	INC2k LDA2 OVR2 ADD2 #0003 ADD2 EOR2k #ffc0 AND2 ORA JMP2r
+
+@pen/<draw> ( to* port -- )
+	STH
+	;arrow/nib .&color LDZ ?{ POP2 ;arrow/core }
+	( ) .Screen/addr DEO2
+	&>w
+		.&color LDZ .Screen/sprite DEO
+		STHkr DEI2 EQU2k ?{
+			GTH2k #00 SWP DUP2 ADD2 #0001 SUB2 ADD2 STHkr DEO2 !/>w }
+	POP2 POP2 POPr JMP2r
+
+|680
+
+@byte/<draw> ( byte -- )
+	[ LIT2 01 -Screen/auto ] DEO
+	DUP #f0 AND #01 SFT #00 SWP ;hex/icn ADD2 .Screen/addr DEO2
+	.pen/color LDZ .Screen/sprite DEO
+	#0f AND #30 SFT #00 SWP ;hex/icn ADD2 .Screen/addr DEO2
+	.pen/color LDZ .Screen/sprite DEO
+	JMP2r
+
+|6c0
+
+@byte/<draw-large> ( byte -- )
+	[ LIT2 16 -Screen/auto ] DEO
+	DUP #04 SFT #00 SWP #50 SFT2 ;hex/large ADD2 .Screen/addr DEO2
+	[ LIT2 05 -Screen/sprite ] DEOk DEO
+	#0f AND #00 SWP #50 SFT2 ;hex/large ADD2 .Screen/addr DEO2
+	[ LIT2 05 -Screen/sprite ] DEOk DEO
+	JMP2r
+
+|780
+
+@sel/icn [ aa55 aa55 aa55 aa55 ]
+
+@sel/steps [ fff0 0010 ffff 0001 ffc0 0040 ff00 0100 ]
+
+@sel/nudges [ 10f0 f0f0 ff0f 010f ]
+
+@opc/lengths [ 0002 0202 0102 0102 ]
+
+@opc/immediates [ 000d 0c0e ]
+
+|800
+
+@opc/icn [
+	0000 3f20 2020 2020 0000 fcfc fcfc fcfc 3f3f 3f3f 3f3f 0000 0404 0404 04fc 0000
+	0000 1f3f 3030 3031 0000 f8fc 0c0c 0c8c 3130 3030 3f1f 0000 8c0c 0c0c fcf8 0000
+	0000 3038 1c0e 0703 0000 0c0c 0c0c 0c8c 0100 0000 0000 0000 ccec 7c3c 1c0c 0000
+	0000 3038 1c0e 073f 0000 0c0c 0c0c 0cfc 3f00 0000 0000 0000 fcec 7c3c 1c0c 0000
+	0000 3030 3030 3030 0000 0c0c 0c0c 0c0c 3030 3030 3f1f 0000 0c0c 0c0c fcf8 0000
+	0000 3030 3030 303f 0000 0c0c 0c0c 0cfc 3f30 3030 3f1f 0000 fc0c 0c0c fcf8 0000
+	0000 373f 3030 3030 0000 f8fc 0c0c 0c0c 3030 3030 3030 0000 0c0c 0c0c 0c0c 0000
+	0000 373f 3030 303f 0000 f8fc 0c0c 0cfc 3f30 3030 3030 0000 fc0c 0c0c 0c0c 0000 ]
+	( ) [
+	0000 3f3f 3030 3030 0000 fcfc 0c0c 0c0c 3030 3030 3f3f 0000 0c0c 0c0c fcfc 0000
+	0000 3030 3030 303f 0000 0000 0000 00fc 3f30 3030 3030 0000 fc00 0000 0000 0000
+	0000 3f3f 3030 3030 0000 fcfc 0000 0000 3030 3030 3030 0000 0000 0000 0000 0000
+	0000 3030 3030 3030 0000 0000 0000 0000 3030 3030 3f3f 0000 0000 0000 fcfc 0000
+	0000 303c 0f03 0000 0000 0000 00c0 f03c 0000 030f 3c30 0000 3cf0 c000 0000 0000
+	0000 303c 0f03 003f 0000 0000 00c0 f0fc 3f30 3030 3030 0000 fc00 0000 0000 0000
+	0000 303c 3f33 3030 0000 0000 00c0 f03c 3030 3030 3030 0000 0c00 0000 0000 0000
+	0000 0000 0000 003f 0000 0c0c 0c0c 0cfc 3f30 3030 3030 0000 fc00 0000 0000 0000 ]
+	( ) [
+	0000 3038 1c0e 0703 0000 0c1c 3870 e0c0 0101 0101 0101 0000 8080 8080 8080 0000
+	0000 0101 0101 0101 0000 8080 8080 8080 0307 0e1c 3830 0000 c0e0 7038 1c0c 0000
+	0000 3f3f 1c0e 0703 0000 fcfc 0000 0080 0101 0101 0101 0000 8080 8080 8080 0000
+	0000 0101 0101 0101 0000 8080 8080 8080 0100 0000 3f3f 0000 c0e0 7038 fcfc 0000
+	0000 3038 1c0e 073f 0000 0c1c 3870 e0fc 3f01 0101 0101 0000 fc80 8080 8080 0000
+	0000 0101 0101 013f 0000 8080 8080 80fc 3f07 0e1c 3830 0000 fce0 7038 1c0c 0000
+	0000 3030 1818 0c0c 0000 0c0c 1818 3030 0606 0303 0101 0000 6060 c0c0 8080 0000
+	0000 0101 0303 0606 0000 8080 c0c0 6060 0c0c 1818 3030 0000 3030 1818 0c0c 0000 ]
+	( ) [
+	0000 0101 0101 013f 0000 8080 8080 80fc 3f01 0101 0101 0000 fc80 8080 8080 0000
+	0000 0000 0000 003f 0000 0000 0000 00fc 3f00 0000 0000 0000 fc00 0000 0000 0000
+	0000 3038 1c0e 0703 0000 0c1c 3870 e0c0 0307 0e1c 3830 0000 c0e0 7038 1c0c 0000
+	0000 0000 0000 0001 0000 0c1c 3870 e0c0 0307 0e1c 3830 0000 8000 0000 0000 0000
+	0000 0101 0101 0101 0000 8080 8080 8080 0101 0101 3f3f 0000 8080 8080 fcfc 0000
+	0000 3f3f 0101 013f 0000 fcfc 8080 80fc 3f01 0101 3f3f 0000 fc80 8080 fcfc 0000
+	0000 3f3f 0101 0101 0000 fcfc 8080 8080 0101 0101 3f3f 0000 8080 8080 fcfc 0000
+	0000 303c 0f03 003f 0000 0000 00c0 f03c 3c0f 0300 0000 0000 fc00 c0f0 3c0c 0000 ]
+
+@badge/icn [ 0000 006c 6c6c 4824 0000 000c 1c18 2040 ]
+
+@arrow/icn [ 00c0 e0f8 f8e0 c000 0000 0000 0000 0000 ]
+	&head [ 7e7e 7e7e 7e7e 3c18 ]
+	&nib [ 003c 7e7e 7e7e 3c00 ]
+	&core [ 0000 0018 1800 0000 ]
+	&tip [ 00e8 f4e8 f4e8 f400 ]
+
+@card/frame [
+	0000 7e7f 6060 6060 6060 6060 6060 6060 6060 6060 6060 6060 6060 6060 2020 6060
+	6060 6060 7f7f 0000 0000 7fff 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 0000 ffff 0000 ]
+	&cap [
+	0000 f8f8 1818 1818 1818 1818 1010 1818 1818 1818 1818 1818 1818 1818 1818 1818
+	1818 1818 f898 0000 ]
+	&join [ 0000 ffff 0000 0000 ]
+	&join+8 [
+	0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 ffff 0000
+	0000 ffff 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 ffff 0000 ]
+
+@card/empty [
+	0000 4400 0000 4000 0000 4000 0000 4000 0000 4000 0040 0000 0040 0000 0040 0000
+	0040 0000 0044 0000 0000 4800 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 0000 0048 0000 0000 8800 0000 0800 0000 0800 0000 0800
+	0000 0800 0008 0000 0008 0000 0008 0000 0008 0000 0088 0000 ]
+
+@hex/icn [
+	7cc6 c6c6 c6c6 7c00 1878 1818 1818 7e00 7cc6 061c 70c0 fe00 7cc6 063c 06c6 7c00
+	0c1c 3c6c fe0c 0c00 fec0 fc06 06c6 7c00 7cc0 fcc6 c6c6 7c00 fe06 0c18 3030 3000
+	7cc6 c67c c6c6 7c00 7cc6 c67e 0606 7c00 007c 067e c6c6 7e00 c0c0 fcc6 c6c6 fc00
+	007c c6c0 c0c6 7c00 0606 7ec6 c6c6 7e00 007c c6fe c0c6 7c00 3c60 fc60 6060 6000 ]
+
+@hex/large [
+	0000 1f3f 3030 3030 0000 f8fc 0c0c 0c0c 3030 3030 3f1f 0000 0c0c 0c0c fcf8 0000
+	0000 0101 0101 0101 0000 8080 8080 8080 0101 0101 0101 0000 8080 8080 8080 0000
+	0000 3f3f 0000 001f 0000 f8fc 0c0c 0cfc 3f30 3030 3f3f 0000 f800 0000 fcfc 0000
+	0000 1f3f 3000 0001 0000 f8fc 0c0c 0cf8 0100 0030 3f1f 0000 f80c 0c0c fcf8 0000
+	0000 3030 3030 303f 0000 0c0c 0c0c 0cfc 1f00 0000 0000 0000 fc0c 0c0c 0c0c 0000
+	0000 3f3f 3030 303f 0000 fcfc 0000 00f8 1f00 0030 3f1f 0000 fc0c 0c0c fcf8 0000
+	0000 1f3f 3030 303f 0000 f8fc 0c00 00f8 3f30 3030 3f1f 0000 fc0c 0c0c fcf8 0000
+	0000 3f3f 0000 0000 0000 fcfc 0c0c 1818 0000 0000 0000 0000 3030 6060 c0c0 0000 ]
+	( ) [
+	0000 1f3f 3030 301f 0000 f8fc 0c0c 0cf8 1f30 3030 3f1f 0000 f80c 0c0c fcf8 0000
+	0000 1f3f 3030 303f 0000 f8fc 0c0c 0cfc 1f00 0030 3f1f 0000 fc0c 0c0c fcf8 0000
+	0000 1f3f 3000 001f 0000 f8fc 0c0c 0cfc 3f30 3030 3f1f 0000 fc0c 0c0c fcec 0000
+	0000 3f3f 3030 303f 0000 f8fc 0c0c 0cf8 3f30 3030 3f3f 0000 f80c 0c0c fcf8 0000
+	0000 1f3f 3030 3030 0000 f8fc 0c00 0000 3030 3030 3f1f 0000 0000 000c fcf8 0000
+	0000 3f3f 3030 3030 0000 f8fc 0c0c 0c0c 3030 3030 3f3f 0000 0c0c 0c0c fcf8 0000
+	0000 1f3f 3030 303f 0000 f8fc 0c0c 0cfc 3f30 3030 3f1f 0000 f800 000c fcf8 0000
+	0000 1f3f 3030 303f 0000 fcfc 0000 0080 3f30 3030 3030 0000 8000 0000 0000 0000 ]
+|1000 @program ( -> )
+	BRK
+
