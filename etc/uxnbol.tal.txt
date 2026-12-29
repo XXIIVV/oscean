@@ -43,13 +43,6 @@
 	[ LIT2 05 -Screen/sprite ] DEO
 	JMP2r
 
-@sel/<draw-cursor> ( -- )
-	;&at+1 LDA #0000 card/<set-pos>
-	POP [ LIT2 41 -Screen/auto ] DEO
-	;&icn .Screen/addr DEO2
-	[ LIT2 00 -Screen/sprite ] DEOk DEOk DEO
-	JMP2r
-
 |180
 
 @sel/on-button ( -> )
@@ -59,9 +52,6 @@
 	DUP #01 AND ?/nudge
 	!/move
 
-@sel/get-dir ( button -- dir* )
-	#04 SFT DUP #01 SFT SWP #03 SFT SUB #03 AND #10 SFT #00 SWP JMP2r
-
 |1c0
 
 @sel/on-key ( key -> )
@@ -70,21 +60,39 @@
 	#27 SUB DUP #0a SUB #06 LTH ?/type
 	POP BRK
 
+|1f0
+
 @sel/type ( digit -> )
 	;&at LDA2 STH2k LDA #40 SFT ORA STH2r STA !/on-change
 
 |200
 
+@sel/get-dir ( button -- dir* )
+	#04 SFT DUP #01 SFT SWP #03 SFT SUB #03 AND #10 SFT #00 SWP JMP2r
+
+|220
+
 @sel/move ( button -> )
 	STHk /get-dir STHr #02 AND #20 SFT ADD ;&steps ADD2 LDA2
 	( ) ;&at LDA2 ADD2 ;&at STA2 !/on-change
+
+|240
 
 @sel/nudge ( button -> )
 	/get-dir ;&nudges ADD2 LDA2
 	( add mask ) ;&at LDA2 STH2k LDA ROT OVR ADD OVR EOR ROT AND EOR
 	( ) STH2r STA !/on-change
 
-|240
+|260
+
+@sel/<draw-cursor> ( -- )
+	;&at+1 LDA #0000 card/<set-pos>
+	POP [ LIT2 41 -Screen/auto ] DEO
+	;&icn .Screen/addr DEO2
+	[ LIT2 00 -Screen/sprite ] DEOk DEOk DEO
+	JMP2r
+
+|280
 
 @page/<clear> ( -- )
 	#0000 DUP2 .Screen/x DEO2
@@ -95,6 +103,8 @@
 	#0010 .Screen/y DEO2
 	JMP2r
 
+|2a0
+
 @page/<draw> ( -- )
 	[ LIT2 05 -pen/color ] STZ
 	#00 /<draw-cells>
@@ -102,7 +112,7 @@
 	#00 /<draw-cells>
 	#01 !/<draw-cells>
 
-|280
+|2c0
 
 @page/<draw-cells> ( cards -- )
 	,&cards STR
@@ -114,11 +124,25 @@
 		POPr INC DUP ?/>l
 	POP2 JMP2r
 
+|300
+
 @page/<draw-cell> ( addr* after before -- )
 	[ LIT &cards $1 ] ?card/<draw>
 	NIP !flow/<draw-jump>
 
-|2c0
+|310
+
+@card/<draw-frame> ( after before -- )
+	STH2
+	;&join STHr ?{ POP2 ;&frame }
+	( ) .Screen/addr DEO2
+	[ LIT2 05 -Screen/sprite ] DEOk DEOk
+	( ) ;&join STHr ?{ POP2 ;&cap }
+	( ) .Screen/addr DEO2
+	DEO
+	JMP2r
+
+|340
 
 @card/<draw> ( addr* after before -- )
 	STH2
@@ -134,23 +158,7 @@
 	LDAk #00 EQU ?/value
 	DUP2 STHr flow/<draw-next> !opc/<draw>
 
-|300
-
-@card/value ( addr* . after -- )
-	POPr #0304 /<set-pos>
-	LDA !byte/<draw-large>
-
-@card/<draw-frame> ( after before -- )
-	STH2
-	;&join STHr ?{ POP2 ;&frame }
-	( ) .Screen/addr DEO2
-	[ LIT2 05 -Screen/sprite ] DEOk DEOk
-	( ) ;&join STHr ?{ POP2 ;&cap }
-	( ) .Screen/addr DEO2
-	DEO
-	JMP2r
-
-|340
+|380
 
 @card/<set-pos> ( cell x y -- cell )
 	STH2
@@ -158,19 +166,23 @@
 	DUP /get-x #00 STHr ADD2 .Screen/x DEO2
 	JMP2r
 
+|3a0
+
 @card/get-x ( cell -- x* )
 	#0f AND #0018 ROT #00 SWP MUL2 #0008 ADD2 JMP2r
+
+|3b0
 
 @card/get-y ( cell -- y* )
 	#30 AND #00 SWP DUP2 #10 SFT2 ADD2 #0020 ADD2 JMP2r
 
-|380
+|3c0
 
-@opc/<draw> ( addr* -- )
-	DUP2 /<draw-icon>
-	LDAk #1f AND ?/<draw-modes>
-	LDAk #80 AND ?{ !flow/<draw-label> }
-	POP2 JMP2r
+@card/value ( addr* . after -- )
+	POPr #0304 /<set-pos>
+	LDA !byte/<draw-large>
+
+|3d0
 
 @opc/<draw-modes> ( addr* -- )
 	#031a card/<set-pos>
@@ -180,7 +192,7 @@
 	LDA #07 SFT .Screen/sprite DEO
 	JMP2r
 
-|3c0
+|400
 
 @opc/<draw-icon> ( addr* -- )
 	#0304 card/<set-pos>
@@ -191,14 +203,24 @@
 	#40 AND #04 SFT DUP #00 EQU ORA .Screen/sprite DEOk DEO
 	JMP2r
 
-|400
+|440
+
+@opc/<draw> ( addr* -- )
+	DUP2 /<draw-icon>
+	LDAk #1f AND ?/<draw-modes>
+	LDAk #80 AND ?{ !flow/<draw-label> }
+	POP2 JMP2r
+
+|460
 
 @opc/get-left ( op left -- left )
-	DUP #00 EQU ?{ NIP #01 SUB JMP2r }
-	POP DUP #1f AND #00 EQU ?{ DUP EOR JMP2r }
-	#05 SFT #00 SWP ;&lengths ADD2 LDA JMP2r
+	DUP ?{
+		POP DUP #1f AND ?{
+			#05 SFT #00 SWP ;&lengths ADD2 LDA JMP2r }
+		DUP EOR JMP2r }
+	NIP #01 SUB JMP2r
 
-|440
+|480
 
 @flow/<draw-next> ( addr* after -- )
 	STH
@@ -211,7 +233,7 @@
 		[ LIT2 05 -Screen/sprite ] DEO }
 	POP2 JMP2r
 
-|480
+|4c0
 
 @flow/<draw-jump> ( addr* before -- )
 	STH
@@ -222,7 +244,7 @@
 	/get-target ?{ NIP ROT POP !/<draw-line> }
 	POP2 NIP !/<draw-exit>
 
-|4c0
+|500
 
 @flow/<draw-exit> ( cell -- )
 	[ LIT2 00 -Screen/auto ] DEO
@@ -233,7 +255,7 @@
 	#30 AND #04 SFT .&count ADD LDZk INC #80 ORA SWP STZ
 	JMP2r
 
-|500
+|540
 
 @flow/<draw-label> ( addr* -- )
 	DUP2 ;sel/at LDA2 EQU2 #03 MUL INC .pen/color STZ
@@ -242,11 +264,12 @@
 	NIP /<draw-tip>
 	STHr STHr byte/<draw> !byte/<draw>
 
-@flow/get-count ( cell -- count flag )
-	#30 AND #04 SFT .&count ADD LDZk STHk #7f AND DUP #01 SUB ROT STZ
-	( ) STHr JMP2r
+|570
 
-|540
+@flow/get-target ( addr* -- addr* target* far )
+	INC2k LDA2 OVR2 ADD2 #0003 ADD2 EOR2k #ffc0 AND2 ORA JMP2r
+
+|580
 
 @flow/<draw-tip> ( cell -- )
 	DUP card/get-y #0028 ADD2 .Screen/y DEO2
@@ -258,26 +281,33 @@
 	[ LIT2 01 -Screen/sprite ] DEO
 	JMP2r
 
-|580
+|5c0
+
+@flow/get-count ( cell -- count flag )
+	#30 AND #04 SFT .&count ADD LDZk STHk #7f AND DUP #01 SUB ROT STZ
+	( ) STHr JMP2r
+
+|5e0
 
 @flow/<draw-line> ( from to -- )
 	[ LIT2 00 -Screen/auto ] DEO
 	DUP2 #f0f0 AND2 GTHk #00 EQU STH
 	LTH #00 EQU ROT STHr SWP2 /<draw-target> !/<draw-source>
 
-@flow/get-side ( cell right -- x* )
-	#07 MUL #04 ADD SWP card/get-x ROT #00 SWP ADD2 JMP2r
-
-@flow/get-gap ( cell bottom -- y* )
-	#30 MUL SWP card/get-y ROT #00 SWP ADD2 #0008 SUB2 JMP2r
-
-|5c0
+|600
 
 @flow/<draw-target> ( cell bottom -- )
 	DUP2 /get-side .Screen/x DEO2
 	DUP2 /<draw-head>
 	/get-gap .Screen/y DEO2
 	JMP2r
+
+|620
+
+@flow/get-gap ( cell bottom -- y* )
+	#30 MUL #08 SUB SWP card/get-y ROT ADD JMP2r
+
+|640
 
 @flow/<draw-head> ( cell bottom -- )
 	.pen/color LDZ ?{ POP2 JMP2r }
@@ -287,7 +317,12 @@
 	STHr #50 SFT .pen/color LDZ ORA .Screen/sprite DEO
 	JMP2r
 
-|600
+|670
+
+@flow/get-side ( cell right -- x* )
+	#07 MUL #04 ADD SWP card/get-x ROT #00 SWP ADD2 JMP2r
+
+|680
 
 @flow/<draw-source> ( cell bottom -- )
 	DUP2 /get-gap DUP2 .Screen/y DEI2 EQU2 ?{
@@ -296,10 +331,7 @@
 	POP2 DUP2 #00 EQU /get-side .Screen/x pen/<draw>
 	SWP card/get-y ROT #28 MUL #00 SWP ADD2 #0004 SUB2 .Screen/y !pen/<draw>
 
-|640
-
-@flow/get-target ( addr* -- addr* target* far )
-	INC2k LDA2 OVR2 ADD2 #0003 ADD2 EOR2k #ffc0 AND2 ORA JMP2r
+|6c0
 
 @pen/<draw> ( to* port -- )
 	STH
@@ -311,7 +343,7 @@
 			GTH2k #00 SWP DUP2 ADD2 #0001 SUB2 ADD2 STHkr DEO2 !/>w }
 	POP2 POP2 POPr JMP2r
 
-|680
+|700
 
 @byte/<draw> ( byte -- )
 	[ LIT2 01 -Screen/auto ] DEO
@@ -321,7 +353,7 @@
 	.pen/color LDZ .Screen/sprite DEO
 	JMP2r
 
-|6c0
+|740
 
 @byte/<draw-large> ( byte -- )
 	[ LIT2 16 -Screen/auto ] DEO
