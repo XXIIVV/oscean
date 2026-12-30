@@ -29,9 +29,7 @@
 	( | size )
 	#0270 .Screen/width DEO2
 	#0180 .Screen/height DEO2
-	( | Init variables )
-	.Screen/width DEI2 LIT "W variables/<set>
-	.Screen/height DEI2 LIT "H variables/<set>
+	variables/<clear>
 	theme/<load>
 	random/<init>
 	<clear-screen>
@@ -57,7 +55,7 @@
 	&body "Sunflower 20 "Basic 0a
 	( ) "A 20 "BASIC 20 "interpreter 0a
 	( ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( ) "15 20 "Jun 20 "2026 $1
+	( ) "30 20 "Dec 20 "2026 $1
 	( . ) 02
 	( - ) 56 =Varvara/version
 	( - ) 83 =appicon
@@ -70,7 +68,7 @@
 	&>lf
 		LDA2k LDA2 STH2kr str/seg ?{
 			INC2 INC2 GTH2k ?/>lf
-		POP2 POP2 POP2r #0000 JMP2r }
+		POP2 POP2 POP2 STH2r #0000 JMP2r }
 	POP2r NIP2 LDA2 !prg/next-instr
 
 @cmds/<draw-all> ( -- )
@@ -88,7 +86,7 @@
 
 @cmds/<draw> ( str* -- )
 	LDAk ?{ POP2 !/<draw-all> }
-	/find ORAk ?{ ;dict/command !font/<draw-error> }
+	/find ORAk ?{ POP2 ;dict/command !font/<draw-error> }
 	( draw one ) NIP2 #0002 SUB2 LDA2 font/<draw-str>
 	font/<draw-lb> !font/<draw-cursor>
 
@@ -108,13 +106,15 @@
 	&>w
 		walk-blank LDAk math/find ORAk ?{ POP2 STH2r JMP2r }
 		STH2
-		INC2 walk-number STH2r STH2r ROT2 ROT2 JSR2 STH2 !/>w
+		INC2 walk-number STH2r STH2r ROT2 ROT2
+		( a* b* <> c* ) JSR2 STH2 !/>w
 
 @walk-number ( str* -- str* num* )
 	walk-blank LDAk [ LIT "$ ] EQU ?walk-hex
 	LDAk chr/isuc ?walk-var
 	LDAk chr/isdc ?walk-dec
-	( advance ) INC2 #0000
+	( advance ) LDAk #00 EQU ?{ INC2 }
+	#0000
 	( ! ) OVR2 ;dict/number !font/<draw-error>
 
 @walk-var ( str* -- str* val* )
@@ -133,19 +133,23 @@
 @walk-hex ( str* -- str* val* )
 	( walk $ ) INC2 [ LIT2r 0000 ]
 	&>wh
-		LITr 40 SFT2r LITr 00 LDAk chr/hex STH
-		ADD2r INC2 LDAk chr/hex INC ?/>wh
-	STH2r JMP2r
+		LDAk #20 ORA chr/hex INCk ?{ POP STH2r JMP2r }
+		LITr 40 SFT2r LITr 00 STH
+		ADD2r INC2 !/>wh
 
 (
 @|Compiler )
 
 @prg/<clear> ( -- )
 	;&mem #4000 mem/<clear>
-	dict/<clear> !variables/<clear>
+	dict/<clear>
+	( >> )
+
+@prg/<reset> ( -- )
+	gosub/<clear> !variables/<clear>
 
 @prg/get-line ( id* -- line* )
-	#20 SFT2 ;&mem ADD2 JMP2r
+	#1000 LTH2k [ JMP SWP2 ] POP2 #20 SFT2 ;&mem ADD2 JMP2r
 
 @prg/<compile> ( str* -- )
 	walk-number /get-line DUP2 ;&cap LTH2 ?{
@@ -174,7 +178,8 @@
 			POP2 POP2 POP2r
 			( ! ) ;dict/infinite ;dict/loop !font/<draw-error> }
 		( body* ) INC2k INC2 LDA2
-		( body* fn* ) OVR2 LDA2 JSR2 &continue GTH2k ?/>l
+		( body* fn* ) OVR2 LDA2
+		( addr* str* <> addr* ) JSR2 &continue GTH2k ?/>l
 	POP2 POP2 POP2r JMP2r
 
 @prg/<save> ( name* -- )
@@ -190,7 +195,7 @@
 @prg/<make> ( name* -- )
 	#00 ;on-reset/made STA
 	.input/buf ;input/ptr STA
-	variables/<clear>
+	/<reset>
 	.File/name DEO2
 	;dict/ptr LDA2 #0100 SUB2 .File/length DEO2
 	#0100 .File/write DEO2
@@ -201,7 +206,7 @@
 	DUP2 ;&mem SUB2 #02 SFT2 !font/<draw-line>
 
 @prg/<draw-free> ( -- )
-	#0000 ;dict/ptr LDA2 SUB2 font/<draw-dec>
+	;dict/cap ;dict/ptr LDA2 SUB2 font/<draw-dec>
 	;dict/bytes-free font/<draw-str> !font/<draw-cursor>
 
 @prg/<draw> ( -- )
@@ -258,8 +263,8 @@
 
 @run =dict/run =dict/help-run
 	( | body )
-	POP2 variables/<clear>
-	;prg/mem !prg/<eval>
+	POP2 POP2 prg/<reset>
+	;prg/mem JMP2r
 
 @list =dict/list =dict/help-list
 	( | body )
@@ -267,13 +272,13 @@
 	POP2 prg/<draw>
 	font/<draw-cursor> !prg/next-instr
 
-	&single ( str* -- )
+	&single ( addr* str* -- addr* )
 	walk-expr STH2
 	walk-blank LDAk ?/range
 	POP2 STH2r prg/get-line prg/<draw-line>
 	font/<draw-cursor> !prg/next-instr
 
-	&range ( str* . from* -- )
+	&range ( addr* str* . from* -- addr* )
 	walk-expr prg/get-line INC2 NIP2 STH2r prg/get-line prg/<draw-range>
 	font/<draw-cursor> !prg/next-instr
 
@@ -296,7 +301,7 @@
 
 @if =dict/if =dict/help-if
 	( | body )
-	walk-expr ORA ?str/<eval>
+	walk-expr ORA ?str/eval
 	POP2 !prg/next-instr
 
 @goto =dict/goto =dict/help-goto
@@ -312,8 +317,7 @@
 
 @gosub =dict/gosub =dict/help-gosub
 	( | body )
-	SWP2 prg/next-instr /<push>
-	walk-expr NIP2 !prg/get-line
+	walk-expr NIP2 prg/get-line SWP2 prg/next-instr !/push
 
 @return =dict/return =dict/help-return
 	( | body )
@@ -323,10 +327,11 @@
 	( | body )
 	[ LIT2 01 _&lb ] STR
 	&>w
-		walk-blank /<print-segment>
-		LDAk ?/>w
-	POP2 [ LIT2 00 &lb $1 ] EQU ?prg/next-instr
-	font/<draw-break> !prg/next-instr
+		walk-blank LDAk ?{
+			POP2 [ LIT2 00 &lb $1 ] EQU ?prg/next-instr
+			font/<draw-break> !prg/next-instr }
+		[ LIT2 01 _&lb ] STR
+		/<print-segment> !/>w
 
 	&<print-segment> ( str* -- str* )
 	LDAk LIT "; NEQ ?{
@@ -339,11 +344,12 @@
 @input =dict/input =dict/help-input
 	( | body )
 	&>w
-		walk-blank LDAk chr/islc ?{ LDAk bind/<push> }
-		INC2 LDAk ?/>w
-	POP2
-	( replace addr* ) bind/<interrupt>
-	;halt JMP2r
+		walk-blank LDAk ?{
+			POP2
+			( replace addr* ) bind/<interrupt>
+			;halt JMP2r }
+		LDAk chr/islc ?{ LDAk bind/<push> }
+		INC2 !/>w
 
 @load =dict/load =dict/help-load
 	( | body )
@@ -431,6 +437,9 @@
 
 @dict/push-str ( str* -- ptr* )
 	LDAk ?{ POP2 #fffe JMP2r }
+	,&ptr LDR2 ;&cap #0040 SUB2 LTH2 ?{
+		POP2 #fffe
+		( ! ) ;dict/overflow ;dict/line !font/<draw-error> }
 	[ LIT2r =dict/ptr ] LDA2r
 	&>w
 		LDAk DUP #1f GTH ?{
@@ -440,20 +449,21 @@
 		INC2 !/>w
 
 @dict/<push> ( byte -- )
-	[ LIT2 &ptr =&mem ] DUP2 ;&cap NEQ2 ?{
-		POP2
-		( ! ) ;dict/overflow ;dict/line !font/<draw-error> }
-	INC2k ,&ptr STR2
+	[ LIT2 &ptr =&mem ] INC2k ,&ptr STR2
 	STA
 	JMP2r
 
 @dict/<clear> ( -- )
-	;&mem ,&ptr LDR2 OVR2 SUB2 !mem/<clear>
+	;&mem ,&ptr LDR2 OVR2 SUB2 OVR2 ,&ptr STR2 !mem/<clear>
 
-@gosub/<push> ( line* -- )
+@gosub/<clear> ( -- )
+	;&mem ,&ptr STR2
+	JMP2r
+
+@gosub/push ( line* ret* -- line* )
 	[ LIT2 &ptr =&mem ]
 	( OF ) DUP2 ;&cap NEQ2 ?{
-		POP2
+		POP2 POP2 POP2 ;halt
 		( ! ) ;dict/overflow ;dict/gosub !font/<draw-error> }
 	INC2k INC2 ,&ptr STR2
 	STA2
@@ -516,15 +526,16 @@
 	.bind/addr LDZ ?/<bind>
 	;&buf LDAk #20 LTH ?{
 		LDAk chr/isdc ?prg/<compile>
-		DUP2 history/<set> !str/<eval> }
+		DUP2 history/<set>
+		;halt SWP2 str/eval !prg/<eval> }
 	POP2 JMP2r
 
 @input/<bind> ( -- )
 	;&buf
 	&>wb
-		walk-blank walk-expr bind/assoc ?{ POP2 !bind/<resume> }
-		LDAk ?/>wb
-	POP2 JMP2r
+		walk-blank LDAk ?{ POP2 JMP2r }
+		walk-expr bind/assoc ?/>wb
+	POP2 !bind/<resume>
 
 @input/parse ( c -- )
 	POP font/<draw-break>
@@ -538,7 +549,7 @@
 
 @input/<push> ( char -- )
 	[ LIT2 00 &ptr -&buf ]
-	( cap ) DUP .&cap NEQ ?{ POP2 JMP2r }
+	( cap ) DUP .&cap NEQ ?{ POP2 POP JMP2r }
 	INCk ,&ptr STR
 	STZ2
 	JMP2r
@@ -565,7 +576,9 @@
 	JMP2r
 
 @variables/<clear> ( -- )
-	;&buf #0034 !mem/<clear>
+	;&buf #0034 mem/<clear>
+	.Screen/width DEI2 LIT "W /<set>
+	.Screen/height DEI2 LIT "H !/<set>
 
 @variables/get ( uc -- value* )
 	DUP LIT "R NEQ ?{ POP !random/generate }
@@ -591,7 +604,7 @@
 
 @bind/<push> ( var -- )
 	[ LIT &ptr -&buf ] DUP .&cap NEQ ?{
-		POP
+		POP2
 		( ! ) ;dict/overflow ;dict/line !font/<draw-error> }
 	INCk ,&ptr STR
 	STZ
@@ -617,7 +630,7 @@
 	[ LIT2 01 -Screen/auto ] DEO
 	#0000 .Mouse/vector DEO2
 	;input/on-control .Controller/vector DEO2
-	;src/on-console .Console/vector DEO2
+	;input/on-console .Console/vector DEO2
 	.&addr LDZ2 #0000 .&addr STZ2
 	[ LIT2 -&buf -&buf ] ,&ptr STR
 	,&queue STR !prg/<eval>
@@ -675,11 +688,11 @@
 @pict/read-byte ( a b -- byte )
 	chr/hex SWP chr/hex #40 SFT ORA JMP2r
 
-@pict/read-depth ( str* -- length* mask* )
+@pict/read-depth ( str* -- mask* length* )
 	str/cap #0004 SUB2 LDA2 [ LIT2 "ch ] EQU2 ?/2bit
 	#0000 #0008 JMP2r
 
-	&2bit ( str* -- length* mask* )
+	&2bit ( -- mask* length* )
 	#8000 #0010 JMP2r
 
 (
@@ -755,9 +768,10 @@
 
 @font/<draw-quote> ( str* -- str* )
 	&>wdq
+		LDAk ?{ JMP2r }
 		LDAk [ LIT "" ] EQU ?{
 			LDAk /<draw-char>
-			INC2 LDAk ?/>wdq }
+			INC2 !/>wdq }
 	INC2 JMP2r
 
 @font/<draw-str> ( str* -- )
@@ -786,7 +800,7 @@
 	#000a /<parse>
 	NIP #30 ADD !/<draw-char>
 
-@font/<parse> ( a* b* -- )
+@font/<parse> ( a* b* -- r* )
 	DIV2k DUPk [ LIT &z $1 ] EQU ?{
 		DUP #30 ADD /<draw-char>
 		[ LIT2 ff _&z ] STR }
@@ -866,7 +880,7 @@
 		DEO2k .File/success-lb DEI ?{ POP POP2 JMP2r }
 		[ LIT &b $1 ] input/<listen> !/>s
 
-@file/exists ( -- t )
+@file/exists ( str* -- t )
 	.File/name DEO2
 	#0001 .File/length DEO2
 	;&b .File/read DEO2
@@ -877,9 +891,9 @@
 	;src/buf /exists ?{
 		( ! ) ;src/buf ;dict/file !font/<draw-error> }
 	prg/<clear>
-	dict/<clear>
 	input/<clear>
 	;src/buf /<inject>
+	[ LIT2 00 -input/buf ] LDZ EQU ?{ #0a input/<listen> }
 	prg/<draw-free> !font/<draw-ready>
 
 @file/<save-line> ( line* id* -- )
@@ -904,14 +918,12 @@
 		INC2 !/>w
 
 @file/<save-dec> ( short* -- )
-	[ LIT2r ff00 ]
-	&>read
-		#000a DIV2k STH2k MUL2 SUB2 STH2r INCr ORAk ?/>read
-	POP2
-	&>write
-		NIP #30 ADD /<save-byte>
-		OVRr ADDr STHkr ?/>write
-	POP2r JMP2r
+	#000a DIV2k STH2k MUL2 SUB2 STH2r ORAk ?{ POP2 !/<save-digit> }
+	/<save-dec>
+	( >> )
+
+@file/<save-digit> ( digit* -- )
+	NIP #30 ADD !/<save-byte>
 
 (
 @|Utils )
@@ -934,11 +946,11 @@
 	LDAk ?{ INC2 JMP2r }
 	INC2 !/cap
 
-@str/<eval> ( str* -- )
+@str/eval ( addr* str* -- addr* )
 	cmds/find ORAk ?{
-		NIP2
+		POP2 NIP2 ;halt SWP2
 		( ! ) ;dict/command !font/<draw-error> }
-	JMP2
+	( addr* str* <> addr* ) JMP2
 
 @str/seg ( a* b* -- bool )
 	STH2
@@ -1106,7 +1118,7 @@
 
 @pict/mem $10
 
-@prg/mem $4000 &cap
+@prg/mem $4000 &cap $2
 
 @dict/mem
 |eff8 @dict/cap
