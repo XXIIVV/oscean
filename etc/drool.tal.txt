@@ -57,18 +57,19 @@
 	#000f .System/b DEO2
 	;&sprite .Screen/addr DEO2
 	[ LIT2 00 -Screen/auto ] DEO
+	;&wipe .System/expansion DEO2
 	[ LIT2r =&buf ]
 	( | )
 	#0f05
 	&>x
 		#0f05
 		&>y
-			ROTk SWP STH2kr STA2
+			ROTk SWP DUP2 STH2kr STA2
+			#01 /<set>
 			POP INC2r INC2r INC GTHk ?/>y
 		POP2 INC GTHk ?/>x
 	POP2 POP2r
 	( | setup )
-	drool/<init>
 	#00 ;&fa STA
 	;&on-frame-dawn .Screen/vector DEO2
 	;&on-button .Controller/vector DEO2
@@ -88,38 +89,22 @@
 		INC GTHk ?/>loop-sunset
 	POP2 POPr JMP2r
 
-%drool/get-addr ( x y -- addr* ) {
-	#00 SWP #0014 MUL2 ROT #00 SWP ADD2 ;&occupied-buf ADD2 }
-
-%drool/<set> ( x y value -- ) {
+@drool/<set> ( x y value -- )
 	STH
 	/get-addr STH2
-	STAr }
+	STAr JMP2r
 
 %drool/get ( x y -- value ) {
-	/get-addr LDA }
+	drool/get-addr LDA }
 
-@drool/<init> ( -- )
-	#1400
-	&>y2
-		#1400
-		&>x2
-			ROTk #00 /<set>
-			POP INC GTHk ?/>x2
-		POP2 INC GTHk ?/>y2
-	POP2
-	( | )
-	;drool/buf DUP2 #00c8 ADD2 SWP2
-	&>li
-		LDA2k #01 /<set>
-		INC2 INC2 GTH2k ?/>li
-	POP2 POP2 JMP2r
+@drool/get-addr ( x y -- addr* )
+	#00 SWP #0014 MUL2 ROT #00 SWP ADD2 ;&occupied-buf ADD2 JMP2r
 
 @drool/check-move ( possible* new-x new-y . addr* -- possible'* . addr* )
 	DUP2 /get ?{
 		OVR2r [ LIT2r 00c8 ] SUB2r
 		&>l
-			;drool/buf+1 STH2kr GTH2 ?/history-okay
+			;&buf+1 STH2kr GTH2 ?/history-okay
 			DUP2 STH2kr LDA2 EQU2 ?/history-clash
 			[ LIT2r 00c8 ] SUB2r !/>l
 		&history-okay POP2r OVR2 STA2
