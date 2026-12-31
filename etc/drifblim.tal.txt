@@ -29,7 +29,7 @@
 	( name ) "Drifblim 0a
 	( desc ) "Uxntal(54K) 20 "Assembler 0a
 	( auth ) "By 20 "Devine 20 "Lu 20 "Linvega 0a
-	( date ) "29 20 "Dec 20 "2026 0a0a
+	( date ) "31 20 "Dec 20 "2026 0a0a
 	&usage "Usage: 20 "in.tal 20 "out.rom 0a 00
 	( . ) 01
 	( - ) 56 =Varvara/version
@@ -101,7 +101,6 @@
 
 @lambda/<reset> ( -- )
 	;&mem ;&+ptr STA2
-	#0000 ;&+count STA2
 	JMP2r
 
 @macros/<reset> ( -- )
@@ -244,6 +243,7 @@
 		( ! ) ;dict/open ;dict/Macro info/<error-token> }
 	,&+mode LDR2 ;macros/walk NEQ2 ?{
 		( ! ) ;dict/open ;dict/Macro info/<error-token> }
+	lambda/<validate>
 	error/get ?{
 		refs/<resolve-all>
 		error/get ?{ syms/<print-unused>
@@ -409,7 +409,7 @@
 	POP2 JMP2r
 
 	&lambda ( t* -- )
-	POP2 !lambda/pop
+	POP2 !lambda/<pop>
 
 	&coment ( t* -- )
 	!comment/<bind>
@@ -502,33 +502,36 @@
 (
 @|Lambda )
 
-@lambda/make-name ( token* -- name* )
-	POP2 [ LIT2 &+count $2 ] INC2k ,&+count STR2
-	DUP2 [ LIT2 &+ptr =&mem ] INC2k INC2 ,&+ptr STR2
-	DUP2 ;&memend LTH2 ?{
-		POP2 ;&mem
-		( ! ) ;dict/Symbol info/<error-exceeded> }
-	STA2
+@lambda/<push> ( type* -- )
+	( addr* ) rom/get-head /<push-short>
+	( symbol* ) ;&sym /<push-short>
+	( type-fn* ) /<push-short>
+	( scope* ) ;refs/scope LDA2 /<push-short>
+	( line* ) ;token/line LDA2
 	( >> )
 
-@lambda/name ( id* -- str* )
-	u8/ascii ,&id2 STR2
-	u8/ascii ,&id1 STR2
-	;&sym JMP2r
-
-@lambda/pop ( -- )
-	,&+ptr LDR2
-	( | check underflow )
-	DUP2 ;&mem NEQ2 ?{
-		POP2
-		( ! ) ;dict/invalid !info/<error-token-sym> }
-	#0002 SUB2 LDA2k /name syms/<new>
-	,&+ptr STR2
+@lambda/<push-short> ( value* -- )
+	[ LIT2 &+ptr =&mem ] INC2k INC2 ,&+ptr STR2
+	DUP2 ;&memend LTH2 ?{
+		POP2 ;&mem
+		( ! ) ;dict/Lambda info/<error-exceeded> }
+	STA2
 	JMP2r
 
-	&sym cebb
-	&id1 "..
-	&id2 ".. 00
+@lambda/<pop> ( -- )
+	,&+ptr LDR2 ;&mem NEQ2 ?{
+		( ! ) ;dict/invalid ;dict/Lambda !info/<error-token> }
+	,&+ptr LDR2 #000a SUB2 DUP2 ,&+ptr STR2
+	rom/get-head DUP2 ,&sym STR2
+	SWP2 refs/<resolve> !rom/<set-head>
+
+@lambda/<validate> ( -- )
+	,&+ptr LDR2 ;&mem NEQ2k ?{ POP2 POP2 JMP2r }
+	POP2 #000a SUB2 ;info/ref STA2
+	( ! ) ;dict/open !info/<error-resolution>
+
+	&sym $2 -SymType/declared 02 =&name
+	&name "{ 00
 
 (
 @|Name )
@@ -549,7 +552,6 @@
 	;dict/duplicate ;dict/Name !info/<error-token>
 
 @name/unpack ( name* -- name* )
-	LDAk [ LIT "{ ] EQU ?lambda/make-name
 	LDAk [ LIT "/ ] EQU ?scope/make-name
 	LDAk [ LIT "& ] EQU ?scope/make-name
 	JMP2r
@@ -663,6 +665,7 @@
 @|References )
 
 @refs/get-type ( token* type* -- addr* )
+	OVR2 LDA LIT "{ NEQ ?{ lambda/<push> POP2 #ffff JMP2r }
 	,&type STR2
 	name/unpack syms/find-alloc syms/is-declared ?{
 		DUP2 rom/get-head
@@ -700,10 +703,13 @@
 	,&+ptr LDR2 ;&mem
 	&>l
 		GTH2k ?{ POP2 POP2 JMP2r }
-		DUP2 ;info/ref STA2
-		DUP2k #0004 ADD2 LDA2
-		( ref* <> ) JSR2
-		( ) #000a ADD2 !/>l
+		DUP2 /<resolve>
+		#000a ADD2 !/>l
+
+@refs/<resolve> ( ref* -- )
+	DUP2 ;info/ref STA2
+	DUP2 #0004 ADD2 LDA2
+	( ref* <> ) JMP2
 
 @refs/resolve-sym ( ref* -- ref* sym/addr* )
 	LDA2k rom/<set-head>
@@ -735,7 +741,6 @@
 	( ! ) ;dict/too-far !info/<error-resolution>
 
 @refs/<record-scope> ( sym* -- )
-	DUP2 #0004 ADD2 LDA2 LDA2 #cebb NEQ2 ?{ POP2 JMP2r }
 	;&scope STA2
 	JMP2r
 
@@ -796,13 +801,6 @@
 		LDAk DUP ?{ POP POP2 POP2r JMP2r }
 		STH2kr
 		( byte <> ) JSR2 INC2 !/>w
-
-@u8/ascii ( u8 -- h l )
-	DUP #04 SFT /hexc SWP
-	( >> )
-
-@u8/hexc ( hex -- char )
-	#0f AND DUP #09 GTH #27 MUL ADD LIT "0 ADD JMP2r
 
 @chex ( addr* -- addr* <val> )
 	LDAk
@@ -932,6 +930,7 @@
 	&Reference "Reference 00
 	&Symbols "Symbols 00
 	&Symbol "Symbol 00
+	&Lambda "Lambda 00
 	&Macros "Macros 00
 	&Macro "Macro 00
 	&Name "Name 00
@@ -956,13 +955,13 @@
 	$200 &memend
 
 @dict/mem ( str\0, str\0, str\0, .. )
-	$3800 &memend
+	$4800 &memend
 
 @refs/mem ( addr*, symbol*, type-fn*, scope*, line* )
 	$3800 &memend
 
 @syms/mem ( addr*, SymType, len, dict*, ?\0 )
-	$3800 &memend
+	$2800 &memend
 
 @rom/mem ( zeropage )
 	$100
