@@ -10,51 +10,27 @@
 (
 @|Consts )
 
-|0100 @window/width
-|018a @window/height
-|0007 @card/x
-|0008 @card/x+1
-|000c @card/x+5
-|0078 @card/center
-|00e8 @card/ruled
-|0012 @card/line
-|004a @composer/height
+|0100 @window/width $8a &height
+|0024 @canvas/height $4c &width $70 &pixels
+|0040 @history/cap $1c0 &stride
+|0007 @card/x $1 &x+1 $4 &x+5 $6 &line
 |0012 @tools/pitch
-|0010 @scrollbar/top
+|004a @composer/height
 |01f3 @msg/cap
-|0040 @history/cap
-|0200 @history/stride
-|0070 @canvas/width
-|0024 @canvas/height
-|ffd7 @card/more
-|ffd9 @card/more+2 &width-9
-|ffe5 @card/margin
-|ffe8 @card/x2
-|ffee @tools/x
-|fff0 @scrollbar/x
-|fff1 @scrollbar/x+1
-|ff7f @scrollbar/travel
-|ff8e @scrollbar/bottom
-|ff96 @scrollbar/bottom+8
-|ff9c @scrollbar/y2
-|ff9f @card/tallest
-|ffa2 @history/room
-|ffa4 @scrollbar/y2+8
-|ffa8 @history/bottom
-|ffa9 @history/bottom+1
-|ffab @tools/y-1
-|ffac @tools/y
-|ffaf @composer/y
-|ffb0 @composer/y+1
-|ffb2 @tools/y+2
+|ff7f @scrollbar/travel $f &bottom $8 &bottom+8 $6 &y2 $8 &y2+8 $4c &x
+|ff9f @card/tallest $38 &more $2 &more+2 $7 &width $5 &margin $3 &x2
+|ffa2 @history/room $6 &bottom $1 &bottom+1
+|ffab @tools/y-1 $1 &y $6 &y+2 $3c &x
+|ffaf @composer/y $1 &y+1
 
 |000
 
 	@brush/tool $1 &size $1 &erase $1
 	@net/live $1 &busy $1 &sending $1 &stale $1
 	@history/start $1 &count $1 &scroll $1
+	@card/y $2 &height $2
 	@ink/blank $1
-	@username/buf $10 &cap $1
+	@username/buf $11
 
 |100
 
@@ -70,11 +46,11 @@
 	window/<draw>
 	;on-frame .Screen/vector DEO2
 	;on-button .Controller/vector DEO2
-	mouse/<update-focus>
+	;mouse/on-move .Mouse/vector DEO2
 	( | connect )
 	.Console/type DEI ?{ ;dict/connect net/<connect>
 		BRK }
-	;src/on-console .Console/vector DEO2
+	;net/on-args .Console/vector DEO2
 	BRK
 
 @meta $1
@@ -110,8 +86,8 @@
 @|Vectors )
 
 @on-frame ( -> )
-	history/<try-draw>
-	composer/<try-draw>
+	history/<draw>
+	composer/<draw>
 	net/<tick>
 	BRK
 
@@ -120,69 +96,78 @@
 		BRK }
 	( <> ) JSR2 POP2 BRK
 
-@mouse/<update-focus> ( -- )
-	.Mouse/x DEI2 ;scrollbar/x window/get-x LTH2 ?{
-		.Mouse/y DEI2 ;tools/y window/get-y LTH2 ?{ ;tools/on-mouse !/<set-focus> }
-		;scrollbar/on-mouse !/<set-focus> }
-	.Mouse/y DEI2 ;composer/y window/get-y LTH2 ?{ ;canvas/on-mouse !/<set-focus> }
-	;history/on-mouse
-	( >> )
+@mouse/on-move ( -> )
+	#41 cursor/<draw>
+	history/<wheel>
+	.Mouse/state DEI ?{ BRK }
+	;&idle /<trap>
+	/get-zone
+	( <> ) JSR2 BRK
 
-@mouse/<set-focus> ( vector* -- )
-	.Mouse/vector DEO2
+@mouse/on-drag ( -> )
+	#42 cursor/<draw>
+	.Mouse/state DEI ?{
+		;&on-move .Mouse/vector DEO2
+		#41 cursor/<draw>
+		BRK }
+	[ LIT2 &fn $2 ]
+	( <> ) JSR2 BRK
+
+@mouse/<trap> ( fn* -- )
+	,&fn STR2
+	;&on-drag .Mouse/vector DEO2
+	&idle ( -- )
 	JMP2r
 
-@mouse/on-trap ( -> )
-	#42 cursor/<update-trap>
-	.Mouse/state DEI ?{ #41 cursor/<update> }
-	BRK
+@mouse/get-zone ( -- fn* )
+	.Mouse/x DEI2 ;scrollbar/x window/get-x LTH2 ?{
+		;tools/<press> ;scrollbar/<press> .Mouse/y DEI2 ;tools/y window/get-y
+		( ) LTH2 [ JMP SWP2 ] NIP2 JMP2r }
+	;canvas/<press> ;history/<press> .Mouse/y DEI2 ;composer/y window/get-y
+	( ) LTH2 [ JMP SWP2 ] NIP2 JMP2r
 
 (
 @|Net )
 
-@src/on-console ( -> )
+@net/on-args ( -> )
 	[ LIT2 04 -Console/type ] DEI NEQ ?{
 		#0a /<push>
-		;&connect net/<connect>
+		;&command /<connect>
 		BRK }
 	.Console/read DEI DUP #0a NEQ ?{ POP #20 }
 	/<push>
 	BRK
-
-@src/<push> ( c -- )
-	#00 [ LIT2 &ptr =&buf ] DUP2 ;&cap LTH2 ?{ POP2 POP2 JMP2r }
-	INC2k ,&ptr STR2
-	STA2
-	JMP2r
 
 @net/<connect> ( cmd* -- )
 	.Console/addr DEO2
 	;&on-console .Console/vector DEO2
 	[ LIT2 03 -Console/mode ] DEO
 	[ LIT2 01 -Console/exec ] DEO
-	[ LIT2 01 -net/live ] STZ
-	[ LIT2 01 -net/stale ] STZ
-	LIT "- ;&last STA !composer/<reqdraw>
+	[ LIT2 01 -&live ] STZ
+	LIT "- ;&last STA
+	composer/<reqdraw> !/<refetch>
 
 @net/on-console ( -> )
 	[ LIT2 01 -Console/type ] DEI EQU ?{ /<hangup>
 		BRK }
 	.Console/read DEI DUP #0a EQU ?{ /<push>
 		BRK }
-	POP [ LIT2 &handler =&on-ignore ]
+	POP [ LIT2 00 -&busy ] STZ
+	[ LIT2 &handler =history/<reqdraw> ]
 	( <> ) JSR2 BRK
 
 @net/<hangup> ( -- )
-	[ LIT2 00 -net/live ] STZ
+	[ LIT2 00 -&live ] STZ
 	history/<reqdraw> !composer/<reqdraw>
 
 @net/<push> ( c -- )
-	#00 [ LIT2 &ptr =&line ] DUP2 [ LIT2 &end =&line ] LTH2 ?{ POP2 POP2 JMP2r }
+	#00 [ LIT2 &ptr =&line ] DUP2 [ LIT2 &end =&last ] LTH2 ?{ POP2 POP2 JMP2r }
 	INC2k ,&ptr STR2
 	STA2
 	JMP2r
 
 @net/<expect> ( buf* handler* -- )
+	[ LIT2 01 -&busy ] STZ
 	,&handler STR2
 	DUP2 ,&ptr STR2
 	DUP2 #01fd ADD2 ,&end STR2
@@ -201,23 +186,22 @@
 	JMP2r
 
 @net/<send> ( -- )
-	[ LIT2 00 -net/sending ] STZ
-	[ LIT2 01 -net/busy ] STZ
-	;&line ;&on-sent /<expect>
+	[ LIT2 00 -&sending ] STZ
+	;&line ;&<refetch> /<expect>
 	;msg/buf str/<print>
 	history/<latest> !composer/<clear>
 
 @net/<fetch> ( -- )
-	[ LIT2 00 -net/stale ] STZ
-	[ LIT2 01 -net/busy ] STZ
+	[ LIT2 00 -&stale ] STZ
 	;&line ;&on-count /<expect>
-	;&last LDA LIT "- NEQ ?{ history/<reset>
+	;&last LDA LIT "- NEQ ?{
+		#0000 .history/start STZ2
+		[ LIT2 00 -history/scroll ] STZ
 		;dict/last !str/<print> }
 	;dict/skip !/<query>
 
 @net/<poll> ( -- )
 	;&last LDA LIT "- EQU ?/<fetch>
-	[ LIT2 01 -net/busy ] STZ
 	;&line ;&on-poll /<expect>
 	;dict/poll
 	( >> )
@@ -233,19 +217,13 @@
 	[ LIT2 80 -System/state ] DEO
 	JMP2r
 
-@net/on-ignore ( -- )
-	JMP2r
-
 @net/on-poll ( -- )
-	[ LIT2 00 -net/busy ] STZ
 	;&line LDA2 LIT2 "0 00 NEQ2 ?{ JMP2r }
 	;&line LDA LIT "- NEQ ?{ LIT "- ;&last STA }
-	[ LIT2 01 -net/stale ] STZ
-	JMP2r
+	( >> )
 
-@net/on-sent ( -- )
-	[ LIT2 00 -net/busy ] STZ
-	[ LIT2 01 -net/stale ] STZ
+@net/<refetch> ( -- )
+	[ LIT2 01 -&stale ] STZ
 	JMP2r
 
 @net/on-count ( -- )
@@ -254,18 +232,12 @@
 	( >> )
 
 @net/<next> ( -- )
-	[ LIT2 &left $2 ] ORAk ?{ POP2 ;&last ;&on-last !/<expect> }
+	[ LIT2 &left $2 ] ORAk ?{ POP2 ;&last ;history/<reqdraw> !/<expect> }
 	#0001 SUB2 ,&left STR2
 	history/get-free ;&on-message !/<expect>
 
 @net/on-message ( -- )
 	history/<push> !/<next>
-
-@net/on-last ( -- )
-	[ LIT2 00 -net/busy ] STZ !history/<reqdraw>
-
-(
-@|Message )
 
 @msg/<build> ( -- )
 	;&buf ,&ptr STR2
@@ -292,50 +264,23 @@
 	STA2
 	JMP2r
 
-@msg/get-room ( -- bytes* )
-	;&end ,&ptr LDR2 SUB2 JMP2r
-
 @msg/is-over ( -- bool )
-	/get-room POP #80 AND JMP2r
+	;&end ,&ptr LDR2 LTH2 JMP2r
 
 (
 @|Canvas )
 
-@canvas/on-mouse ( -> )
-	#41 cursor/<update>
-	.Mouse/state DEI ?{ BRK }
+@canvas/<press> ( -- )
 	.brush/tool LDZ .Mouse/state DEI #01 GTH ORA .brush/erase STZ
-	/get-point line/<move>
-	;&on-mouse-drag .Mouse/vector DEO2
-	/<stroke>
-	BRK
-
-@canvas/on-mouse-drag ( -> )
-	#42 cursor/<update-trap>
-	.Mouse/state DEI ?{ #41 cursor/<update>
-		BRK }
-	/<stroke>
-	BRK
-
-@canvas/get-point ( -- x* y* )
-	.Mouse/x DEI2 ;card/x+1 SUB2 s16/half
-	( ) .Mouse/y DEI2 ;composer/y+1 window/get-y SUB2 !s16/half
+	/get-point ;line/y STA2
+	;line/x STA2
+	;&<stroke> mouse/<trap>
+	( >> )
 
 @canvas/<stroke> ( -- )
-	/<save>
-	/get-point line/<draw> !/<commit>
-
-@canvas/<clear> ( -- )
-	;&wipe .System/expansion DEO2
-	JMP2r
-
-@canvas/<save> ( -- )
 	;&keep .System/expansion DEO2
-	JMP2r
-
-@canvas/<commit> ( -- )
-	composer/<reqdraw>
-	msg/<build>
+	/get-point line/<draw>
+	composer/<refresh>
 	msg/is-over ?{ JMP2r }
 	;&undo .System/expansion DEO2 !msg/<build>
 
@@ -343,6 +288,10 @@
 	&keep [ 01 02a0 0000 =&buf 0000 =&bak ]
 	&undo [ 01 02a0 0000 =&bak 0000 =&buf ]
 	&copy [ 01 02a0 0000 =ink/buf 0000 =&buf ]
+
+@canvas/get-point ( -- x* y* )
+	.Mouse/x DEI2 ;card/x+1 SUB2 s16/half
+	( ) .Mouse/y DEI2 ;composer/y+1 window/get-y SUB2 !s16/half
 
 @canvas/<trim> ( -- )
 	;&bufend
@@ -362,10 +311,11 @@
 	JMP2r
 
 @canvas/<dab> ( x* y* -- )
-	brush/get-size ,&size STR
-	/get-offset SUB2 ,&y STR2
-	/get-offset SUB2 ,&x STR2
-	,&size LDR
+	.brush/size LDZ [ LIT2 00 -brush/erase ] LDZ EQU ?{ #03 MUL }
+	STHk ,&size STR
+	#00 STHkr #01 SFT SUB2 ,&y STR2
+	#00 STHkr #01 SFT SUB2 ,&x STR2
+	STHr
 	&>y
 		#01 SUB [ LIT &size $1 ]
 		&>x
@@ -375,37 +325,28 @@
 		POP DUP ?/>y
 	POP JMP2r
 
-@canvas/get-offset ( -- half* )
-	#00 brush/get-size #01 SFT JMP2r
-
 @canvas/<encode> ( -- )
 	;&buf ink/is-empty #00 EQU ?{ JMP2r }
 	;dict/open msg/<push-str>
-	[ LIT2 00 _&dash ] STR
 	;&bufend ;&buf
 	&>r
-		[ LIT2 00 _&gap ] STR
+		;msg/ptr LDA2 ,&mark STR2
 		DUP2 ;&width ADD2 SWP2
 		&>c
-			/next-run /<push-run>
+			/next-run OVR STH
+			/<push-run>
+			STHr #00 EQU ?{ ;msg/ptr LDA2 ,&mark STR2 }
 			GTH2k ?/>c
-		POP2 ,&dash LDR INC ,&dash STR
+		POP2 [ LIT2 &mark $2 ] ;msg/ptr STA2
+		LIT "- msg/<push>
 		GTH2k ?/>r
-	POP2 POP2 LIT ") !msg/<push>
+	POP2 POP2 ;msg/ptr LDA2
+	&>e
+		#0001 SUB2 LDAk LIT "- EQU ?/>e
+	INC2 ;msg/ptr STA2
+	LIT ") !msg/<push>
 
 @canvas/<push-run> ( value count -- )
-	OVR ?{ ,&gap STR
-		POP JMP2r }
-	[ LIT &dash $1 ]
-	&>w
-		DUP ?{
-			POP [ LIT2 00 _&dash ] STR
-			[ LIT2 00 &gap $1 ] /<push-repeat>
-			[ LIT2 00 _&gap ] STR !/<push-repeat> }
-		LIT "- msg/<push>
-		#01 SUB !/>w
-
-@canvas/<push-repeat> ( value count -- )
 	DUP #04 LTH ?{
 		LIT "! msg/<push>
 		msg/<push-dec>
@@ -482,41 +423,35 @@
 	POP2 [ LIT2 01 _&run ] STR
 	INC2 !/>wd
 
-@ink/<draw> ( buf* x* y* -- )
-	,&y STR2
-	#00e0 ADD2 ,&right STR2
-	[ LIT2 15 -Screen/auto ] DEO
-	DUP2 #02a0 ADD2 SWP2
-	&>r
-		[ LIT2 &y $2 ] DUP2 .Screen/y DEO2
-		#000c ADD2 ,&y STR2
-		DUP2 ;canvas/width ADD2 SWP2
-		&>c
-			LDA2k ORA #00 EQU ?{
-				[ LIT2 &right $2 ] STH2
-				SUB2k DUP2 ADD2 STH2
-				SUB2r LDA2k SWP STH2kr /<draw-column>
-				INC2r INC2r STH2r /<draw-column> }
-			INC2 INC2 GTH2k ?/>c
-		POP2 GTH2k ?/>r
+@ink/<draw> ( buf* -- )
+	DUP2 #02a0 ADD2
+	&>d
+		#0001 SUB2 LDAk #00 EQU ?{
+			LDAk #00 SWP #40 SFT2 ;&tiles ADD2 STH2
+			SWP2k SUB2 ;canvas/width DIV2k STH2k MUL2 SUB2
+			( x ) DUP2 ADD2 ;card/x+1 ADD2
+			( y ) STH2r #000c MUL2 .card/y LDZ2 INC2 ADD2 STH2r #15 sprite/<set>
+			[ LIT2 05 -Screen/sprite ] DEO }
+		LTH2k ?/>d
 	POP2 POP2 JMP2r
-
-@ink/<draw-column> ( sixel x* -- )
-	.Screen/x DEO2
-	#00 SWP #40 SFT2 ;&tiles ADD2 .Screen/addr DEO2
-	[ LIT2 05 -Screen/sprite ] DEO
-	JMP2r
 
 (
 @|History )
 
-@history/on-mouse ( -> )
-	#41 cursor/<update>
-	/<wheel>
-	.Mouse/state DEI ?{ BRK }
-	;mouse/on-trap .Mouse/vector DEO2
-	.Mouse/y DEI2 /<copy-at>
-	BRK
+@history/<press> ( -- )
+	.Mouse/y DEI2 DUP2 ;&bottom window/get-y LTH2 ?{ POP2 JMP2r }
+	,&at STR2
+	;&bottom+1 window/get-y /get-last
+	&>lc
+		DUP #80 LTH ?{ POP POP2 JMP2r }
+		STHk /get-height INC2 SUB2 [ LIT2 &at $2 ] OVR2 SUB2 POP #80 AND ?{ POP2 STHr !/<copy> }
+		STHr #01 SUB !/>lc
+
+@history/<copy> ( id -- )
+	DUP #80 LTH ?{ POP JMP2r }
+	/get-slot card/measure POP2
+	( ) .ink/blank LDZ ?{ ;canvas/copy .System/expansion DEO2 !canvas/<trim> }
+	JMP2r
 
 @history/<wheel> ( -- )
 	.Mouse/scrolly DEI2 ORAk ?{ POP2 JMP2r }
@@ -534,21 +469,31 @@
 	( >> )
 
 @history/<scroll-to> ( back -- )
-	/clamp DUP .&scroll LDZ NEQ ?{ POP JMP2r }
+	/get-max LTHk [ JMP SWP ] POP DUP .&scroll LDZ NEQ ?{ POP JMP2r }
 	.&scroll STZ
 	( >> )
 
 @history/<reqdraw> ( -- )
-	[ LIT2 00 _&reqdraw ] STR
+	[ LIT2 00 _&idle ] STR
 	JMP2r
 
-@history/<try-draw> ( -- )
-	[ LIT &reqdraw 00 ] ?{
-		[ LIT2 01 _&reqdraw ] STR !/<draw> }
-	JMP2r
-
-@history/clamp ( back -- back )
-	/get-max LTHk [ JMP SWP ] POP JMP2r
+@history/<draw> ( -- )
+	[ LIT &idle 00 ] #00 EQU ?{ JMP2r }
+	[ LIT2 01 _&idle ] STR
+	( | clear )
+	;scrollbar/x window/get-x ;&bottom window/get-y Screen/<set-pos>
+	[ LIT2 b0 -Screen/pixel ] DEO
+	;&bottom+1 window/get-y /get-last
+	&>l
+		DUP #80 LTH ?{ POP POP2 !scrollbar/<draw> }
+		STHk /get-height INC2 SUB2 DUP2 STHkr /get-height card/<set-box>
+		STHkr /get-slot card/split ;card/name card/<draw>
+		.ink/blank LDZ ?{ ;ink/buf ink/<draw> }
+		OVR #80 AND ?{ STHr #01 SUB !/>l }
+	POP2 POPr scrollbar/<draw>
+	( | draw fade )
+	#0000 DUP2 ;fade-icn #01 sprite/<set>
+	;scrollbar/x window/get-x [ LIT2 00 -Screen/x ] !sprite/<span>
 
 @history/get-max ( -- back )
 	[ LITr 00 ] ;&room window/get-y
@@ -558,16 +503,10 @@
 			POP2 .&count LDZ STHr SUB JMP2r }
 		INCr !/>lg
 
-@history/<reset> ( -- )
-	#0000 .&start STZ2
-	[ LIT2 00 -&scroll ] STZ
-	JMP2r
-
 @history/<push> ( -- )
 	/get-free DUP2 card/measure SWP2 #01fe ADD2 STA2
 	[ LIT2 -&start -&count ] LDZ .&cap LTH ADD LDZk INC SWP STZ
-	.&scroll LDZk ?{ POP JMP2r }
-	LDZk INC /clamp SWP STZ
+	.&scroll LDZ ?/<prev>
 	JMP2r
 
 @history/get-free ( -- msg* )
@@ -583,64 +522,14 @@
 @history/get-last ( -- id )
 	.&count LDZ #01 SUB .&scroll LDZ SUB JMP2r
 
-@history/<draw> ( -- )
-	( | clear )
-	;scrollbar/x window/get-x ;&bottom window/get-y Screen/<set-pos>
-	[ LIT2 b0 -Screen/pixel ] DEO
-	;&bottom+1 window/get-y /get-last
-	&>l
-		DUP #80 LTH ?{ POP POP2 !scrollbar/<draw> }
-		STHk /get-height INC2 SUB2 DUP2 STHkr /<draw-card>
-		OVR #80 AND ?{ STHr #01 SUB !/>l }
-	POP2 POPr scrollbar/<draw>
-	( | draw fade )
-	[ LIT2 01 -Screen/auto ] DEO
-	#0000 DUP2 Screen/<set-pos>
-	;fade-icn .Screen/addr DEO2
-	;scrollbar/x window/get-x #00 !rect/<draw-columns>
-
-@history/<draw-card> ( y* id -- )
-	STHk /get-height card/<set-box>
-	STHr /get-slot card/split ;card/name card/<draw> !card/<draw-ink>
-
-@history/<copy-at> ( y* -- )
-	DUP2 ;&bottom window/get-y LTH2 ?{ POP2 JMP2r }
-	,&at STR2
-	;&bottom+1 window/get-y /get-last
-	&>lc
-		DUP #80 LTH ?{ POP POP2 JMP2r }
-		STHk /get-height INC2 SUB2 [ LIT2 &at $2 ] OVR2 SUB2 POP #80 AND ?{ POP2 STHr !/<copy> }
-		STHr #01 SUB !/>lc
-
-@history/<copy> ( id -- )
-	DUP #80 LTH ?{ POP JMP2r }
-	/get-slot card/measure POP2
-	( ) .ink/blank LDZ ?{ ;canvas/copy .System/expansion DEO2 !canvas/<trim> }
-	JMP2r
-
 (
 @|Scrollbar )
 
-@scrollbar/on-mouse ( -> )
-	#41 cursor/<update>
-	history/<wheel>
-	.Mouse/state DEI ?{ BRK }
-	;mouse/on-trap .Mouse/vector DEO2
-	.Mouse/y DEI2 DUP2 ;&top LTH2 ?{
-		;&y2 window/get-y LTH2 ?{ history/<next>
-			BRK }
-		;&on-mouse-drag .Mouse/vector DEO2
-		/<drag>
-		BRK }
-	POP2 history/<prev>
-	BRK
-
-@scrollbar/on-mouse-drag ( -> )
-	#42 cursor/<update-trap>
-	.Mouse/state DEI ?{ #41 cursor/<update>
-		BRK }
-	/<drag>
-	BRK
+@scrollbar/<press> ( -- )
+	.Mouse/y DEI2 #0010 LTH2 ?history/<prev>
+	.Mouse/y DEI2 ;&y2 window/get-y LTH2 ?{ !history/<next> }
+	;&<drag> mouse/<trap>
+	( >> )
 
 @scrollbar/<drag> ( -- )
 	;&bottom+8 window/get-y .Mouse/y DEI2 SUB2 OVR #80 LTH ?{ DUP2 EOR2 }
@@ -648,28 +537,21 @@
 	( ) #00 history/get-max MUL2 STH2kr #01 SFT2 ADD2 STH2r DIV2 NIP !history/<scroll-to>
 
 @scrollbar/<draw> ( -- )
-	;&x window/get-x #0000 Screen/<set-pos>
-	#0100 ;tools/y-1 window/get-y #03 SFT2 NIP SUB ;&bg-icn #16 <draw-times-addr>
-	( | top )
-	#0000 .Screen/y DEO2
-	;&arrow-icn .Screen/addr DEO2
+	;&x window/get-x STH2k #0000 ;&bg-icn #02 sprite/<set>
+	;tools/y-1 window/get-y [ LIT2 01 -Screen/y ] sprite/<span>
+	STH2kr #0008 ADD2 #0000 ;&bg-icn+8 #02 sprite/<set>
+	;tools/y-1 window/get-y [ LIT2 01 -Screen/y ] sprite/<span>
+	STH2kr #0000 ;&arrow-icn #16 sprite/<set>
 	[ LIT2 01 -Screen/sprite ] DEOk DEO
-	( | bottom )
-	;&y2+8 window/get-y .Screen/y DEO2
-	;&arrow-icn .Screen/addr DEO2
+	STH2kr ;&y2+8 window/get-y ;&arrow-icn #16 sprite/<set>
 	[ LIT2 21 -Screen/sprite ] DEOk DEO
-	;&x+1 window/get-x ;tools/y-1 window/get-y Screen/<set-pos>
-	[ LIT2 12 -Screen/auto ] DEO
-	;line/hor-icn .Screen/addr DEO2
+	STH2kr INC2 ;tools/y-1 window/get-y ;line/hor-icn #12 sprite/<set>
 	[ LIT2 05 -Screen/sprite ] DEO
-	;&x window/get-x .Screen/x DEO2
-	[ LIT2 16 -Screen/auto ] DEO
-	( | middle )
-	#00 history/get-max ORAk ?{ POP2 JMP2r }
-	STH2
+	( | handle )
+	#00 history/get-max ORAk ?{ POP2 POP2r JMP2r }
+	STH2r SWP2 STH2
 	;&bottom window/get-y [ LIT2 00 -history/scroll ] LDZ ;&travel window/get-y MUL2
-	( ) STH2r DIV2 SUB2 .Screen/y DEO2
-	;&drag-chr .Screen/addr DEO2
+	( ) STH2r DIV2 SUB2 ;&drag-chr #16 sprite/<set>
 	[ LIT2 85 -Screen/sprite ] DEOk DEO
 	JMP2r
 
@@ -677,37 +559,27 @@
 @|Card )
 
 @card/split ( msg* -- text* )
-	[ LIT2 00 _&name ] STR
-	DUP2 [ LITr 11 ]
+	DUP2 [ LIT2r =&name ]
 	&>w
-		LDAk ?{ POP2 POPr JMP2r }
 		LDA2k LIT2 ": 20 NEQ2 ?{
-			POPr STH2k SWP2 ;&name ,&dst STR2
-			&>c
-				GTH2k ?{
-					POP2 POP2 INC2r INC2r STH2r JMP2r }
-				LDAk #00 [ LIT2 &dst $2 ] INC2k ,&dst STR2
-				STA2
-				INC2 !/>c }
-		INC2 [ LITr 01 ] SUBr STHkr ?/>w
-	POP2 POPr JMP2r
-	&name $12
+			NIP2 INC2 INC2 #00 STH2r STA
+			JMP2r }
+		LDAk #00 STH2kr STA2
+		LDAk #00 EQU ?{
+			INC2 INC2r STH2kr ;&cap NEQ2 ?/>w }
+	POP2 POP2r [ LIT2 00 _&name ] STR
+	JMP2r
+	&name $11 &cap $1
 
 @card/<set-box> ( y* height* -- )
-	,&height STR2
-	,&y STR2
+	.&height STZ2
+	.&y STZ2
 	JMP2r
-
-@card/get-y ( -- y* )
-	[ LIT2 &y $2 ] JMP2r
-
-@card/get-height ( -- height* )
-	[ LIT2 &height $2 ] JMP2r
 
 @card/measure ( msg* -- height* )
 	#8000 ;&tallest window/get-y ;&line DIV2k MUL2 NIP2 INC2 INC2 /<set-box>
 	/split ;&name /<draw-text>
-	.Screen/y DEI2 /get-y SUB2 #0011 ADD2 .ink/blank LDZ ?{
+	.Screen/y DEI2 .&y LDZ2 SUB2 #0011 ADD2 .ink/blank LDZ ?{
 		INC2 ;composer/height GTH2k [ JMP SWP2 ] POP2 }
 	JMP2r
 
@@ -728,7 +600,7 @@
 @card/next-char ( str* -- next* )
 	LDAk #20 EQU ?{ INC2 JMP2r }
 	( | wrap! )
-	INC2 /get-word-width DUP2 ;&width-9 window/get-x GTH2 ?{ /is-within ?{ !/<feed> }
+	INC2 /get-word-width DUP2 ;&more+2 window/get-x GTH2 ?{ /is-within ?{ !/<feed> }
 		JMP2r }
 	POP2 JMP2r
 
@@ -754,91 +626,57 @@
 	DUP font/get-width /is-within ?{
 		DUP #20 NEQ ?{ POP JMP2r }
 		/<feed> }
-	.Screen/y DEI2 /get-y SUB2 /get-height LTH2 ?font/<draw>
+	.Screen/y DEI2 .&y LDZ2 SUB2 .&height LDZ2 LTH2 ?font/<draw>
 	POP [ LIT2 01 _&full ] STR
-	/get-y /get-height ADD2 ;&line SUB2 STH2k
-	( ) ;&more window/get-x STH2r #0010 DUP2 #00 rect/<fill>
+	.&y LDZ2 .&height LDZ2 ADD2 ;&line SUB2 STH2k
+	( ) ;&more window/get-x STH2r #0010 #00 rect/<fill>
 	;&more+2 window/get-x SWP2 Screen/<set-pos>
 	;dict/more !font/<draw-str>
 
 @card/<draw-box> ( -- )
-	/<draw-sides>
-	;&x2 window/get-x /get-y #05 /<draw-rule>
-	;&x2 window/get-x /get-y /get-height ADD2 #0001 SUB2 #05 /<draw-rule>
-	( | rules )
+	;&x /<draw-side>
+	;&x2 window/get-x /<draw-side>
+	;&width window/get-x .&y LDZ2 #05 /<draw-rule>
+	;&width window/get-x .&y LDZ2 .&height LDZ2 ADD2 #0001 SUB2 #05 /<draw-rule>
 	;&line
 	&>l
-		DUP2 /get-height #0002 SUB2 LTH2 ?{ POP2 JMP2r }
-		DUP2 /get-y ADD2 ;&ruled SWP2 #0a /<draw-rule>
+		DUP2 .&height LDZ2 #0002 SUB2 LTH2 ?{ POP2 JMP2r }
+		;canvas/pixels OVR2 .&y LDZ2 ADD2 #0a /<draw-rule>
 		;&line ADD2 !/>l
 
-@card/<draw-rule> ( right* y* color -- )
+@card/<draw-rule> ( width* y* color -- )
 	STH
-	,&rule-y STR2
-	[ LIT2 d2 -Screen/auto ] DEO
-	;line/hor-icn .Screen/addr DEO2
-	[ LITr -Screen/sprite ]
-	&>x
-		;&center GTH2k [ JMP SWP2 ] POP2 ;canvas/width SUB2
-		( ) DUP2 [ LIT2 &rule-y $2 ] Screen/<set-pos>
-		DEOkr
-		DUP2 ;&x+1 GTH2 ?/>x
-	POP2 POP2r JMP2r
+	;&x+1 SWP2 ;line/hor-icn #01 sprite/<set>
+	STHr .Screen/x !sprite/<span>
 
-@card/<draw-sides> ( -- )
-	;line/ver-icn .Screen/addr DEO2
-	/get-height #0002 SUB2 /get-y INC2
-	&>s
-		OVR2 #0080 GTH2 ?{
-			STH2
-			DUP2 rect/get-auto .Screen/auto DEO
-			STH2kr /<draw-pair>
-			#0007 AND2 STH2r ADD2 !/<draw-pair> }
-		[ LIT2 f1 -Screen/auto ] DEO
-		DUP2 /<draw-pair>
-		#0080 ADD2 SWP2 #0080 SUB2 SWP2 !/>s
-
-@card/<draw-pair> ( y* -- )
-	;&x OVR2 Screen/<set-pos>
-	[ LIT2r 05 -Screen/sprite ] DEOkr
-	;&x2 window/get-x SWP2 Screen/<set-pos>
-	DEOr
-	JMP2r
+@card/<draw-side> ( x* -- )
+	.&y LDZ2 INC2 ;line/ver-icn #02 sprite/<set>
+	.&height LDZ2 #0002 SUB2 [ LIT2 05 -Screen/y ] !sprite/<span>
 
 @card/<draw-tab> ( name* -- )
 	LDAk ?{ POP2 !/<set-pen> }
-	DUP2 ;username/buf str/cmp .net/live LDZ AND /get-tab-color ,&paper STR
-	DUP2 font/get-str-width #0008 ADD2 ,&w STR2
-	;&x+1 /get-y INC2 ,&w LDR2 #0011 [ LIT &paper $1 ] rect/<fill>
-	( | underline )
-	;&x+1 /get-y ;&line ADD2 Screen/<set-pos>
-	[ LIT2 01 -Screen/auto ] DEO
-	;line/hor-icn .Screen/addr DEO2
-	,&w LDR2 #0001 SUB2 #05 rect/<draw-columns>
-	( | edge )
-	;&x [ LIT2 &w $2 ] ADD2 /get-y INC2 Screen/<set-pos>
-	[ LIT2 25 -Screen/auto ] DEO
-	;&edge-icn .Screen/addr DEO2
+	DUP2 ;username/buf str/is-prefix ,&own STR
+	;username/buf OVR2 str/is-prefix [ LIT2 &own $1 -net/live ] LDZ
+	( ) AND AND #03 SWP SUB ,&paper STR
+	DUP2 /<set-pen>
+	font/<draw-str>
+	.Screen/x DEI2 #0004 SUB2 ,&w STR2
+	;&x+1 .&y LDZ2 INC2 ,&w LDR2 ,&paper LDR rect/<fill>
+	;&x+1 .&y LDZ2 INC2 INC2 ,&w LDR2 [ LIT &paper $1 ] rect/<fill>
+	( | outline )
+	;&x+1 .&y LDZ2 ;&line ADD2 ;line/hor-icn #01 sprite/<set>
+	,&w LDR2 #0001 SUB2 [ LIT2 05 -Screen/x ] sprite/<span>
+	;&x [ LIT2 &w $2 ] ADD2 .&y LDZ2 INC2 ;&edge-icn #25 sprite/<set>
 	[ LIT2 05 -Screen/sprite ] DEO
 	/<set-pen>
 	font/<draw-str>
 	.Screen/x DEI2k #0008 ADD2 ROT DEO2
 	JMP2r
 
-@card/get-tab-color ( own -- color )
-	#03 SWP SUB JMP2r
-
 @card/<set-pen> ( -- )
 	;&x+5 .Screen/x DEO2
-	/get-y INC2 INC2 .Screen/y DEO2
+	.&y LDZ2 INC2 INC2 .Screen/y DEO2
 	JMP2r
-
-@card/<draw-ink> ( -- )
-	.ink/blank LDZ ?{ ;ink/buf !/<draw-canvas> }
-	JMP2r
-
-@card/<draw-canvas> ( buf* -- )
-	;&x+1 /get-y INC2 !ink/<draw>
 
 (
 @|Composer )
@@ -848,16 +686,25 @@
 	( >> )
 
 @composer/<reqdraw> ( -- )
-	[ LIT2 00 _&reqdraw ] STR
+	[ LIT2 00 _&idle ] STR
 	JMP2r
 
-@composer/<try-draw> ( -- )
-	[ LIT &reqdraw 00 ] ?{
-		[ LIT2 01 _&reqdraw ] STR !/<draw> }
-	JMP2r
+@composer/<draw> ( -- )
+	[ LIT &idle 00 ] #00 EQU ?{ JMP2r }
+	[ LIT2 01 _&idle ] STR
+	( | clear )
+	;scrollbar/x window/get-x ;tools/y window/get-y Screen/<set-pos>
+	[ LIT2 90 -Screen/pixel ] DEO
+	;&y window/get-y ;&height card/<set-box>
+	;input/buf ;username/buf card/<draw>
+	( | caret )
+	.Screen/x DEI2 INC2 .Screen/y DEI2 INC2 ;&caret-icn #15 sprite/<set>
+	[ LIT2 05 -Screen/sprite ] DEO
+	.ink/blank LDZ ?{ ;ink/buf ink/<draw> }
+	;canvas/buf ink/<draw> !tools/<draw>
 
 @composer/<clear> ( -- )
-	canvas/<clear>
+	;canvas/wipe .System/expansion DEO2
 	input/<reset> !/<refresh>
 
 @composer/<enter> ( -- )
@@ -872,142 +719,6 @@
 	msg/is-over #00 EQU ?{ JMP2r }
 	[ LIT2 01 -net/sending ] STZ
 	JMP2r
-
-@composer/<draw> ( -- )
-	( | clear )
-	;scrollbar/x window/get-x ;tools/y window/get-y Screen/<set-pos>
-	[ LIT2 90 -Screen/pixel ] DEO
-	;&y window/get-y ;&height card/<set-box>
-	;input/buf ;username/buf card/<draw>
-	( | caret )
-	.Screen/x DEI2 INC2 .Screen/y DEI2 INC2 Screen/<set-pos>
-	[ LIT2 15 -Screen/auto ] DEO
-	;&caret-icn .Screen/addr DEO2
-	[ LIT2 05 -Screen/sprite ] DEO
-	card/<draw-ink>
-	;canvas/buf card/<draw-canvas> !tools/<draw>
-
-(
-@|Tools )
-
-@tools/on-mouse ( -> )
-	#41 cursor/<update>
-	.Mouse/state DEI ?{ BRK }
-	;mouse/on-trap .Mouse/vector DEO2
-	.Mouse/y DEI2 ;&y window/get-y SUB2 ;&pitch DIV2 NIP /<select>
-	BRK
-
-@tools/<select> ( id -- )
-	DUP #02 LTH ?brush/<set-tool>
-	DUP #02 NEQ ?{ POP !brush/<toggle-size> }
-	#03 EQU ?composer/<clear>
-	JMP2r
-
-@tools/<draw> ( -- )
-	#00 [ LIT2 00 -brush/tool ] LDZ EQU /<draw-tool>
-	#0102 .brush/tool LDZ ADD /<draw-tool>
-	( size ) #02 [ LIT2 06 -brush/size ] LDZ SUB /<draw-tool>
-	( clear ) #0306
-	( >> )
-
-@tools/<draw-tool> ( row icon -- )
-	#00 SWP #60 SFT2 ;tool-icns ADD2 .Screen/addr DEO2
-	#00 SWP ;&pitch MUL2 ;&y+2 window/get-y ADD2 ;&x window/get-x SWP2 Screen/<set-pos>
-	[ LIT2 15 -Screen/auto ] DEO
-	[ LIT2 81 -Screen/sprite ] DEOk DEO
-	JMP2r
-
-(
-@|Brush )
-
-@brush/<toggle-tool> ( -- )
-	[ LIT2 00 -&tool ] LDZ EQU
-	( >> )
-
-@brush/<set-tool> ( tool -- )
-	.&tool STZ !composer/<reqdraw>
-
-@brush/<toggle-size> ( -- )
-	.&size LDZk #03 SWP SUB SWP STZ !composer/<reqdraw>
-
-@brush/get-size ( -- size )
-	.&size LDZ .&erase LDZ ?{ JMP2r }
-	#03 MUL JMP2r
-
-@s16/half ( v* -- half* )
-	( signed ) #8000 ADD2 #01 SFT2 #4000 SUB2 JMP2r
-
-@s16/abs ( v* -- abs* sign* )
-	OVR #80 AND ?{ #0001 JMP2r }
-	#0000 SWP2 SUB2 #ffff JMP2r
-
-@line/<move> ( x* y* -- )
-	,&y STR2
-	,&x STR2
-	JMP2r
-
-@line/<draw> ( x* y* -- )
-	,&y LDR2 SUB2 s16/abs ,&sy STR2
-	,&dy STR2
-	,&x LDR2 SUB2 s16/abs ,&sx STR2
-	DUP2 ,&dx STR2
-	,&dy LDR2 GTH2k [ JMP SWP2 ] POP2 DUP2 ,&n STR2
-	DUP2 #01 SFT2 DUP2 ,&ex STR2
-	,&ey STR2
-	&>l
-		[ LIT2 &x $2 ] [ LIT2 &y $2 ] canvas/<dab>
-		ORAk ?{ POP2 JMP2r }
-		[ LIT2 &ex $2 ] [ LIT2 &dx $2 ] ADD2 [ LIT2 &n $2 ] LTH2k ?{
-			SUB2 ,&x LDR2 [ LIT2 &sx $2 ] ADD2 ,&x STR2
-			DUP2 }
-		POP2 ,&ex STR2
-		[ LIT2 &ey $2 ] [ LIT2 &dy $2 ] ADD2 ,&n LDR2 LTH2k ?{
-			SUB2 ,&y LDR2 [ LIT2 &sy $2 ] ADD2 ,&y STR2
-			DUP2 }
-		POP2 ,&ey STR2
-		#0001 SUB2 !/>l
-
-(
-@|Window )
-
-@window/<draw> ( -- )
-	#0000 DUP2 Screen/<set-pos>
-	[ LIT2 80 -Screen/pixel ] DEO
-	( | dotted line )
-	;line/dot-icn .Screen/addr DEO2
-	[ LIT2 01 -Screen/auto ] DEO
-	#0000 ;tools/y-1 /get-y Screen/<set-pos>
-	;scrollbar/x /get-x #05 !rect/<draw-columns>
-
-@window/get-x ( anchor* -- x* )
-	.Screen/width DEI2 ADD2 JMP2r
-
-@window/get-y ( anchor* -- y* )
-	.Screen/height DEI2 ADD2 JMP2r
-
-(
-@|Cursor )
-
-@cursor/<update> ( color -- )
-	mouse/<update-focus>
-	( >> )
-
-@cursor/<update-trap> ( color -- )
-	[ LIT2 15 -Screen/auto ] DEO
-	;fill-icn .Screen/addr DEO2
-	#40 /<draw>
-	;&sprite-icn .Screen/addr DEO2
-	.Mouse/x DEI2 ,&x STR2
-	.Mouse/y DEI2 ,&y STR2
-	( >> )
-
-@cursor/<draw> ( color -- )
-	[ LIT2 &x $2 ] [ LIT2 &y $2 ] Screen/<set-pos>
-	.Screen/sprite DEO
-	JMP2r
-
-(
-@|Input )
 
 @input/<try-push> ( button key -- )
 	SWP #03 AND #00 EQU ?{ POP JMP2r }
@@ -1037,44 +748,70 @@
 	history/<reqdraw> !composer/<refresh>
 
 (
-@|Username )
+@|Tools )
+
+@tools/<press> ( -- )
+	.Mouse/y DEI2 ;&y+2 window/get-y SUB2 ;&pitch DIV2 NIP
+	( ) DUP #02 LTH ?brush/<set-tool>
+	DUP #02 NEQ ?{ POP !brush/<toggle-size> }
+	#03 EQU ?composer/<clear>
+	JMP2r
+
+@tools/<draw> ( -- )
+	#00 [ LIT2 00 -brush/tool ] LDZ EQU /<draw-tool>
+	#0102 .brush/tool LDZ ADD /<draw-tool>
+	( size ) #02 [ LIT2 06 -brush/size ] LDZ SUB /<draw-tool>
+	( clear ) #0306
+	( >> )
+
+@tools/<draw-tool> ( row icon -- )
+	#00 SWP #60 SFT2 ;tool-icns ADD2 STH2
+	#00 SWP ;&pitch MUL2 ;&y+2 window/get-y ADD2 ;&x window/get-x SWP2 STH2r #15 sprite/<set>
+	[ LIT2 81 -Screen/sprite ] DEOk DEO
+	JMP2r
+
+@brush/<toggle-tool> ( -- )
+	[ LIT2 00 -&tool ] LDZ EQU
+	( >> )
+
+@brush/<set-tool> ( tool -- )
+	.&tool STZ !composer/<reqdraw>
+
+@brush/<toggle-size> ( -- )
+	.&size LDZk #03 SWP SUB SWP STZ !composer/<reqdraw>
+
+(
+@|Config )
 
 @username/<init> ( -- )
 	;&path .File/name DEO2
-	#0001 .File/length DEO2
-	&>s
-		;&c .File/read DEO2
-		.File/success-lb DEI ?{
-			.&buf LDZ ?{ ;dict/guest !/<push-str> }
+	#0010 .File/length DEO2
+	;&buf .File/read DEO2
+	;&buf
+	&>w
+		LDAk #1f GTH ?{
+			STH2
+			#00 STH2r STA
+			.&buf LDZ ?{ ;dict/guest !/<copy> }
 			JMP2r }
-		[ LIT &c $1 ] /<push> !/>s
+		INC2 !/>w
+
+@username/<copy> ( str* -- )
+	,&src STR2
+	;&cmd .System/expansion DEO2
+	JMP2r
+
+	&cmd [ 01 0010 0000 &src $2 0000 =&buf ]
 
 @username/<set> ( str* -- )
-	[ LIT2 -&buf _&ptr ] STR
-	/<push-str>
+	/<copy>
 	;&path .File/name DEO2
 	;&buf str/len .File/length DEO2
 	;&buf .File/write DEO2
 	( close ) ;&path .File/name DEO2
 	JMP2r
 
-@username/<push-str> ( str* -- )
-	&>w
-		LDAk DUP ?{ POP POP2 JMP2r }
-		/<push>
-		INC2 !/>w
-
-@username/<push> ( c -- )
-	DUP #1f GTH ?{ POP JMP2r }
-	[ LIT2 00 &ptr -&buf ] DUP .&cap LTH ?{ POP2 POP JMP2r }
-	INCk ,&ptr STR
-	STZ2
-	JMP2r
-
 	&path ".nanotalk 00
-
-(
-@|Theme )
 
 @theme/<reset> ( -- )
 	#f0ad #f0ef #f0be
@@ -1100,48 +837,72 @@
 (
 @|Drawing )
 
-@<draw-times-addr> ( color times addr* auto -- )
+@window/<draw> ( -- )
+	#0000 DUP2 Screen/<set-pos>
+	[ LIT2 80 -Screen/pixel ] DEO
+	( | dotted line )
+	#0000 ;tools/y-1 /get-y ;line/dot-icn #01 sprite/<set>
+	;scrollbar/x /get-x [ LIT2 05 -Screen/x ] !sprite/<span>
+
+@window/get-x ( anchor* -- x* )
+	.Screen/width DEI2 ADD2 JMP2r
+
+@window/get-y ( anchor* -- y* )
+	.Screen/height DEI2 ADD2 JMP2r
+
+@cursor/<draw> ( color -- )
+	[ LIT2 &x $2 ] [ LIT2 &y $2 ] ;fill-icn #15 sprite/<set>
+	[ LIT2 40 -Screen/sprite ] DEO
+	.Mouse/x DEI2 DUP2 ,&x STR2
+	.Mouse/y DEI2 DUP2 ,&y STR2
+	;&sprite-icn #15 sprite/<set>
+	.Screen/sprite DEO
+	JMP2r
+
+@sprite/<set> ( x* y* addr* auto -- )
 	.Screen/auto DEO
-	,&addr STR2
-	SWP STH
-	[ LITr -Screen/sprite ]
-	&>l
-		[ LIT2 &addr $2 ] .Screen/addr DEO2
-		DEOkr
-		INC DUP ?/>l
-	POP POP2r JMP2r
-
-@rect/<fill> ( x* y* width* height* color -- )
-	,&color STR
-	DUP2 /get-auto .Screen/auto DEO
-	#0007 AND2 ,&odd STR2
-	,&width STR2
-	;fill-icn .Screen/addr DEO2
-	OVR2 OVR2 /<fill-columns>
-	[ LIT2 &odd $2 ] ADD2
-	( >> )
-
-@rect/<fill-columns> ( x* y* -- )
+	.Screen/addr DEO2
 	Screen/<set-pos>
-	[ LIT2 &width $2 ] [ LIT &color $1 ]
-	( >> )
+	JMP2r
 
-@rect/<draw-columns> ( width* color -- )
+@sprite/<span> ( length* color axis -- )
+	,&axis STR
 	STH
 	[ LITr -Screen/sprite ]
 	&>w
 		DUP2 #0008 GTH2 ?{
-			#0008 SUB2 .Screen/x DEI2 ADD2 .Screen/x DEO2
+			#0008 SUB2 [ LIT &axis $1 ] STHk DEI2 ADD2 STHr DEO2
 			DEOr
 			JMP2r }
 		DEOkr
 		#0008 SUB2 !/>w
 
-@rect/get-auto ( height* -- auto )
-	#10 SFT2 NIP #f0 AND #0f SUB JMP2r
+@rect/<fill> ( x* y* width* color -- )
+	STH
+	STH2
+	;fill-icn #11 sprite/<set>
+	STH2r STHr .Screen/x !sprite/<span>
 
-(
-@|Font )
+@line/<draw> ( x* y* -- )
+	,&y LDR2 SUB2 s16/abs ,&sy STR2
+	,&dy STR2
+	,&x LDR2 SUB2 s16/abs ,&sx STR2
+	DUP2 ,&dx STR2
+	,&dy LDR2 GTH2k [ JMP SWP2 ] POP2 DUP2 ,&n STR2
+	DUP2 #01 SFT2 DUP2 ,&ex STR2
+	,&ey STR2
+	&>l
+		[ LIT2 &x $2 ] [ LIT2 &y $2 ] canvas/<dab>
+		ORAk ?{ POP2 JMP2r }
+		[ LIT2 &ex $2 ] [ LIT2 &dx $2 ] ADD2 [ LIT2 &n $2 ] LTH2k ?{
+			SUB2 ,&x LDR2 [ LIT2 &sx $2 ] ADD2 ,&x STR2
+			DUP2 }
+		POP2 ,&ex STR2
+		[ LIT2 &ey $2 ] [ LIT2 &dy $2 ] ADD2 ,&n LDR2 LTH2k ?{
+			SUB2 ,&y LDR2 [ LIT2 &sy $2 ] ADD2 ,&y STR2
+			DUP2 }
+		POP2 ,&ey STR2
+		#0001 SUB2 !/>l
 
 @font/<draw-str> ( str*  -- )
 	&>w
@@ -1150,30 +911,25 @@
 		INC2 !/>w
 
 @font/<draw> ( c -- )
+	DUP #20 SUB #5f LTHk [ JMP SWP ] #08 SFT2 #50 SFT2 ;&glyphs ADD2 .Screen/addr DEO2
 	[ LIT2 15 -Screen/auto ] DEO
-	DUP /get-glyph .Screen/addr DEO2
 	/get-width .Screen/x DEI2 ADD2 [ LIT2r 05 -Screen/sprite ] DEOkr
 	DEOr
 	.Screen/x DEO2
 	JMP2r
 
-@font/get-glyph ( c -- addr* )
-	DUP #20 SUB #5f LTH ?{ POP ;check-icn JMP2r }
-	#20 SUB #00 SWP #50 SFT2 ;&glyphs ADD2 JMP2r
-
 @font/get-width ( c -- width* )
-	DUP #7f LTH ?{ POP #0008 JMP2r }
-	#00 SWP ;&widths ADD2 LDA #00 SWP JMP2r
-
-@font/get-str-width ( str* -- width* )
-	[ LIT2r 0000 ]
-	&>ww
-		LDAk DUP ?{ POP POP2 STH2r JMP2r }
-		/get-width STH2
-		ADD2r INC2 !/>ww
+	#7f LTHk [ JMP SWP ] #08 SFT2 ;&widths ADD2 LDA #00 SWP JMP2r
 
 (
 @|Standard )
+
+@s16/half ( v* -- half* )
+	( signed ) #8000 ADD2 #01 SFT2 #4000 SUB2 JMP2r
+
+@s16/abs ( v* -- abs* sign* )
+	OVR #80 AND ?{ #0001 JMP2r }
+	#0000 SWP2 SUB2 #ffff JMP2r
 
 @manifest/scan ( but key -- fn* )
 	ORAk ?{ POP2 #ffff JMP2r }
@@ -1206,13 +962,6 @@
 		LDAk LIT "0 SUB DUP #0a LTH ?{ POP STH2r JMP2r }
 		[ LIT2r 000a ] MUL2r [ LITr 00 ] STH
 		ADD2r INC2 !/>wd
-
-@str/cmp ( a* b* -- bool )
-	STH2
-	&>wc
-		LDAk LDAkr STHr EQU ?{ POP2 POP2r #00 JMP2r }
-		LDAk ?{ POP2 POP2r #01 JMP2r }
-		INC2 INC2r !/>wc
 
 @str/is-prefix ( str* prefix* -- bool )
 	STH2
@@ -1264,10 +1013,6 @@
 
 @cursor/sprite-icn [ 80c0 e0f0 f8fc feff f8d8 8c0c 0606 0000 ]
 
-@check-icn [8
-	aa55 aa55 aa55 aa55 aa55 aa55 aa55 aa55
-	0000 0000 0000 0000 0000 0000 0000 0000 ]
-
 @card/edge-icn [8
 	4040 4040 4040 4040 4040 4040 4040 4040
 	8000 0000 0000 0000 ]
@@ -1317,8 +1062,8 @@
 	4040 4040 4040 4041 0000 0000 0000 c0e0
 	4340 4040 4040 407f f000 0000 0000 00ff ]
 
-@scrollbar/bg-icn [8
-	556a 556a 556a 556a 55aa 55aa 55aa 55aa ]
+@scrollbar/bg-icn [ 556a 556a 556a 556a ]
+	&bg-icn+8 [ 55aa 55aa 55aa 55aa ]
 
 @scrollbar/drag-chr [8
 	7f7f 7f7f 7f7f 7f7f 003f 3f3f 3c3f 3c3f
@@ -1334,7 +1079,7 @@
 	0a09 0908 0807 0708 0806 0708 070b 0a08
 	0808 0808 0809 090b 0707 0706 0706 0408
 	0108 0807 0707 0607 0704 0606 040b 0707
-	0807 0607 0608 070a 0707 0705 0405 0801
+	0807 0607 0608 070a 0707 0705 0405 0808
 	0908 0807 0908 0908 0808 0808 0807 0707
 	0707 0505 0505 0707 0707 0707 0808 0808 ]
 	&glyphs [8
@@ -1527,14 +1272,14 @@
 	2010 1010 1008 1010 1010 2020 4000 0000
 	0000 0000 0000 0000 0000 0000 0000 0000
 	0000 3946 0000 0000 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
+	aa55 aa55 aa55 aa55 aa55 aa55 aa55 aa55
 	0000 0000 0000 0000 0000 0000 0000 0000 ]
 
 (
 @|Buffers )
 
-@src/connect "nc 20 &buf $40 &cap $2
-
-@net/line $200 &last $200
+@net/command "nc 20 &line $200 &last $200
 
 @input/buf $6 &buf+6 $7a &cap $2
 
