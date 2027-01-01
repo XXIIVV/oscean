@@ -4,9 +4,11 @@
 |a0 @File/vector $2 &success $2 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
 |b0 @File2/vector $2 &success $2 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
 |15 @YEAR
-|1000 @diary/buflen
+|2000 @diary/buflen
 |1000 @incoming/buflen
 |2000 @lexicon/buflen
+|0040 @link/overlap
+|8000 @workarea/buflen
 
 |000
 
@@ -333,14 +335,7 @@
 	;&buf DUP2 .File/success DEI2 ADD2 SWP2
 	&>lp
 		INC2 LDAk LIT "? EQU ?{
-			INC2 DUP2k ,&src STR2
-			path-src-htm/make workarea/make
-			&>ll
-				LDA2k [ LIT2 "hr ] NEQ2 ?{
-					INC2k INC2 LDA2 [ LIT2 "ef ] NEQ2 ?{
-						[ LIT2 &src $2 ] OVR2 #0006 ADD2 link/<parse> } }
-				INC2 GTH2k ?/>ll
-			POP2 POP2 }
+			INC2 DUP2 link/<scan> }
 		str/cap GTH2k ?/>lp
 	POP2 POP2 JMP2r
 
@@ -395,6 +390,28 @@
 		INC2 INC2 LDA2k [ LIT2 "tm ] NEQ2 ?{
 			INC2 INC2 LDA [ LIT "l ] EQU JMP2r } }
 	POP2 #00 JMP2r
+
+@link/<scan> ( src* -- )
+	DUP2 ,&src STR2
+	path-src-htm/make .File/name DEO2
+	;workarea/buflen .File/length DEO2
+	;workarea/buf ;&overlap mem/<clr>
+	&>s
+		;workarea/body .File/read DEO2
+		#0000 .File/success DEI2 STH2k ;workarea/body ADD2 STA2
+		( last ) STH2kr ORAk ?{ POP2 ;&overlap }
+		;workarea/buf ADD2 DUP2 ,&from STR2
+		;workarea/buf
+		&>l
+			LDA2k [ LIT2 "hr ] NEQ2 ?{
+				INC2k INC2 LDA2 [ LIT2 "ef ] NEQ2 ?{
+					[ LIT2 &src $2 ] OVR2 #0006 ADD2 /<parse> } }
+			INC2 GTH2k ?/>l
+		POP2 POP2 ;&mmu .System/expansion DEO2
+		ORAr STHr ?/>s
+	JMP2r
+
+	&mmu [ 01 =&overlap 0000 &from $2 0000 =workarea/buf ]
 
 @link/<parse> ( src* link* -- )
 	/is-not-self-relative ?{ #0008 ADD2 }
@@ -987,5 +1004,5 @@
 
 @incoming/buf $&buflen
 
-@workarea/buf
+@workarea/buf $link/overlap &body
 
